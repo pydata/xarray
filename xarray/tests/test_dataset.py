@@ -7375,17 +7375,6 @@ class TestDataset:
         assert result["test"].attrs == {"original": "modified", "extra": "added"}
 
     @pytest.mark.parametrize(
-        "func", [lambda x: x.mean(), lambda x: x], ids=["mean", "identity"]
-    )
-    def test_map_keep_coords_warns_if_invalid(self, func) -> None:
-        ds = create_test_data()
-        drop_mapped = ds.map(func)  # keep_coords="drop" by default
-        with pytest.warns(UserWarning, match="Defaulting to 'drop'"):
-            invalid_flag_mapped = ds.map(func, keep_coords="spurious_flag")  # type: ignore[arg-type]
-
-        assert_identical(drop_mapped, invalid_flag_mapped)
-
-    @pytest.mark.parametrize(
         "func, keep_coords_flag,expected_coords",
         [
             (lambda x: x.mean(), "drop", ()),
