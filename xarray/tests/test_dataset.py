@@ -7374,6 +7374,42 @@ class TestDataset:
         result = ds.map(modify_attr, keep_attrs=False)
         assert result["test"].attrs == {"original": "modified", "extra": "added"}
 
+    @pytest.mark.parametrize(
+        "func", [lambda x: x.mean(), lambda x: x], ids=["mean", "identity"]
+    )
+    def test_map_keep_coords_warns_if_invalid(self, func) -> None:
+        ds = create_test_data()
+        drop_mapped = ds.map(func)  # keep_coords="drop" by default
+        with pytest.warns(UserWarning, match="Defaulting to 'drop'"):
+            invalid_flag_mapped = ds.map(func, keep_coords="spurious_flag")  # type: ignore[arg-type]
+
+        assert_identical(drop_mapped, invalid_flag_mapped)
+
+    @pytest.mark.parametrize(
+        "func, keep_coords_flag,expected_coords",
+        [
+            (lambda x: x.mean(), "drop", ()),
+            (lambda x: x.mean(), "infer", ("time",)),
+            (lambda x: x.mean(), "keep_all", ("dim2", "dim3", "numbers", "time")),
+            (lambda x: x, "drop", ("dim2", "dim3", "numbers")),
+            (lambda x: x, "infer", ("dim2", "dim3", "numbers", "time")),
+            (lambda x: x, "keep_all", ("dim2", "dim3", "numbers", "time")),
+        ],
+        ids=[
+            "mean_drop",
+            "mean_infer",
+            "mean_keep_all",
+            "identity_drop",
+            "identity_infer",
+            "identity_keep_all",
+        ],
+    )
+    def test_map_keep_coords(self, func, keep_coords_flag, expected_coords) -> None:
+        ds = create_test_data()
+        mapped = ds.map(func, keep_coords=keep_coords_flag)
+
+        assert set(mapped.coords.keys()) == set(expected_coords)
+
     def test_apply_deprecated_map(self) -> None:
         data = create_test_data()
         data.attrs["foo"] = "bar"
