@@ -7394,6 +7394,7 @@ class Dataset(
         func: Callable,
         keep_attrs: bool | None = None,
         args: Iterable[Any] = (),
+        keep_coords: Literal["drop", "keep_all", "infer"] = "drop",
         **kwargs: Any,
     ) -> Self:
         """Apply a function to each data variable in this dataset.
@@ -7412,6 +7413,13 @@ class Dataset(
             the attributes set by the function.
         args : iterable, optional
             Positional arguments passed on to `func`.
+        keep_coords : {"drop", "keep_all", "infer"}, default: "drop"
+            - "drop": drop all coordinates that are not used by any data variable.
+            - "keep_all": keep all coordinates, even if they are not used by any data
+                variable or deliberately dropped by ``func``.
+            - "infer": keep coordinates that are used by any data variable, or that
+            are inferred to have been unused by ``func``.
+
         **kwargs : Any
             Keyword arguments passed on to `func`.
 
@@ -7474,20 +7482,33 @@ class Dataset(
 
         # Coordinates on dims that no data variable uses (before or after func)
         # are never seen by func, so restore them rather than dropping them (GH6445)
-        used_dims = {
-            dim
-            for v in (*self.data_vars.values(), *variables.values())
-            for dim in v.dims
-        }
-        unused = [
-            k
-            for k, v in self.coords.items()
-            if k in coords or not v.dims or not used_dims.isdisjoint(v.dims)
-        ]
+        if keep_coords not in ("drop", "keep_all", "infer"):
+            warnings.warn(
+                f"Invalid value for keep_coords: {keep_coords}. Defaulting to 'drop'.",
+                UserWarning,
+                stacklevel=2,
+            )
+            keep_coords = "drop"
+        if keep_coords == "infer":
+            used_dims = {
+                dim
+                for v in (*self.data_vars.values(), *variables.values())
+                for dim in v.dims
+            }
+            to_drop = [
+                k
+                for k, v in self.coords.items()
+                if k in coords or not v.dims or not used_dims.isdisjoint(v.dims)
+            ]
+        elif keep_coords == "drop":
+            # Drop everything which is not a coordinate of a data variable after applying func
+            to_drop = [k for k in self.coords if k not in coords]
+        elif keep_coords == "keep_all":
+            to_drop = []
 
         attrs = self.attrs if keep_attrs else None
         return type(self)(variables, coords=coords, attrs=attrs).assign_coords(
-            self.coords.drop_vars(unused)
+            self.coords.drop_vars(to_drop)
         )
 
     def apply(
