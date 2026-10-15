@@ -7482,14 +7482,10 @@ class Dataset(
 
         # Coordinates on dims that no data variable uses (before or after func)
         # are never seen by func, so restore them rather than dropping them (GH6445)
-        if keep_coords not in ("drop", "keep_all", "infer"):
-            warnings.warn(
-                f"Invalid value for keep_coords: {keep_coords}. Defaulting to 'drop'.",
-                UserWarning,
-                stacklevel=2,
-            )
-            keep_coords = "drop"
-        if keep_coords == "infer":
+        attrs = self.attrs if keep_attrs else None
+        if keep_coords == "drop":
+            return type(self)(variables, coords=coords, attrs=attrs)
+        elif keep_coords == "infer":
             used_dims = {
                 dim
                 for v in (*self.data_vars.values(), *variables.values())
@@ -7500,13 +7496,14 @@ class Dataset(
                 for k, v in self.coords.items()
                 if k in coords or not v.dims or not used_dims.isdisjoint(v.dims)
             ]
-        elif keep_coords == "drop":
-            # Drop everything which is not a coordinate of a data variable after applying func
-            to_drop = [k for k in self.coords if k not in coords]
         elif keep_coords == "keep_all":
             to_drop = []
+        else:
+            raise ValueError(
+                f"Invalid value for keep_coords: {keep_coords}. Must be one of 'drop"
+                "', 'keep_all', or 'infer'."
+            )
 
-        attrs = self.attrs if keep_attrs else None
         return type(self)(variables, coords=coords, attrs=attrs).assign_coords(
             self.coords.drop_vars(to_drop)
         )
