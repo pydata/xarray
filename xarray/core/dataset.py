@@ -67,6 +67,7 @@ from xarray.core.indexes import (
     create_default_index_implicit,
     drop_scalar_index_coords,
     filter_indexes_from_coords,
+    indexes_equal,
     is_full_ordered_product,
     isel_indexes,
     remove_unused_levels_categories,
@@ -7520,6 +7521,12 @@ class Dataset(
         """
         from xarray.core.dataarray import DataArray
 
+        if keep_coords not in ("drop", "keep_all", "infer"):
+            raise ValueError(
+                f"Invalid value for keep_coords: {keep_coords!r}. "
+                "Must be one of 'drop', 'keep_all', or 'infer'."
+            )
+
         if keep_attrs is None:
             keep_attrs = _get_keep_attrs(default=True)
         variables = {
@@ -7554,9 +7561,12 @@ class Dataset(
         # Coordinates on dims that no data variable uses (before or after func)
         # are never seen by func, so restore them rather than dropping them (GH6445)
         attrs = self.attrs if keep_attrs else None
+        mapped = type(self)(variables, coords=coords, attrs=attrs)
+
         if keep_coords == "drop":
-            return type(self)(variables, coords=coords, attrs=attrs)
-        elif keep_coords == "infer":
+            return mapped
+
+        if keep_coords == "infer":
             used_dims = {
                 dim
                 for v in (*self.data_vars.values(), *variables.values())
@@ -7568,16 +7578,25 @@ class Dataset(
                 if k in coords or not v.dims or not used_dims.isdisjoint(v.dims)
             ]
         elif keep_coords == "keep_all":
-            to_drop = []
-        else:
-            raise ValueError(
-                f"Invalid value for keep_coords: {keep_coords}. Must be one of 'drop"
-                "', 'keep_all', or 'infer'."
-            )
+            # Restore coords func dropped, unless func changed one of their dims
+            def _dim_unchanged(d: Hashable) -> bool:
+                if d not in mapped.dims:
+                    return True  # dim gone from the result, nothing to conflict with
+                if d in self.xindexes and d in mapped.xindexes:
+                    return indexes_equal(
+                        self.xindexes[d],
+                        mapped.xindexes[d],
+                        self.variables[d],
+                        mapped.variables[d],
+                    )
+                return False  # unindexed: no labels to check, so don't guess
 
-        return type(self)(variables, coords=coords, attrs=attrs).assign_coords(
-            self.coords.drop_vars(to_drop)
-        )
+            to_drop = [
+                k
+                for k, v in self.coords.items()
+                if k in coords or not all(_dim_unchanged(d) for d in v.dims)
+            ]
+        return mapped.assign_coords(self.coords.drop_vars(to_drop))
 
     def apply(
         self,
