@@ -20,15 +20,15 @@ from xarray.namedarray._array_api._dtypes import (
 
 if TYPE_CHECKING:
     from xarray.namedarray._typing import (
-        _Capabilities,
-        _DataTypes,
-        _DefaultDataTypes,
-        _Device,
+        Capabilities,
+        DataTypes,
+        DefaultDataTypes,
+        Device,
     )
 
 
 class __array_namespace_info__:
-    def capabilities(self) -> _Capabilities:
+    def capabilities(self) -> Capabilities:
         """
         Returns a dictionary of array library capabilities.
 
@@ -54,7 +54,7 @@ class __array_namespace_info__:
 
         return out
 
-    def default_device(self) -> _Device:
+    def default_device(self) -> Device:
         """
         Returns the default device.
 
@@ -72,8 +72,8 @@ class __array_namespace_info__:
     def default_dtypes(
         self,
         *,
-        device: _Device | None = None,  # TODO: not used?
-    ) -> _DefaultDataTypes:
+        device: Device | None = None,  # TODO: not used?
+    ) -> DefaultDataTypes:
         """
         Returns a dictionary containing default data types.
 
@@ -93,9 +93,9 @@ class __array_namespace_info__:
     def dtypes(
         self,
         *,
-        device: _Device | None = None,
+        device: Device | None = None,
         kind: str | tuple[str, ...] | None = None,
-    ) -> _DataTypes:
+    ) -> DataTypes:
         """
         Returns a dictionary of supported Array API data types.
 
@@ -173,13 +173,13 @@ class __array_namespace_info__:
                 "complex128": complex128,
             }
         if isinstance(kind, tuple):
-            res: _DataTypes = {}
+            res: DataTypes = {}
             for k in kind:
                 res.update(self.dtypes(kind=k))
             return res
         raise ValueError(f"unsupported kind: {kind!r}")
 
-    def devices(self) -> tuple[_Device, ...]:
+    def devices(self) -> tuple[Device, ...]:
         """
         Returns a list of supported devices which are available at runtime.
 

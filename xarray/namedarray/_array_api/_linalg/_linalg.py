@@ -7,7 +7,7 @@ from xarray.namedarray._array_api._utils import _get_data_namespace, _infer_dims
 from xarray.namedarray.core import NamedArray
 
 if TYPE_CHECKING:
-    from xarray.namedarray._typing import _Axes, _Axis, _DType, _ShapeType
+    from xarray.namedarray._typing import Axes, Axis, DType, ShapeType
 
 
 class EighResult(NamedTuple):
@@ -32,8 +32,8 @@ class SVDResult(NamedTuple):
 
 
 def cholesky(
-    x: NamedArray[_ShapeType, Any], /, *, upper: bool = False
-) -> NamedArray[_ShapeType, Any]:
+    x: NamedArray[ShapeType, Any], /, *, upper: bool = False
+) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _data = xp.linalg.cholesky(x._data, upper=upper)
     _dims = _infer_dims(_data.shape)  # TODO: Fix dims
@@ -42,7 +42,7 @@ def cholesky(
 
 # Note: cross is the numpy top-level namespace, not np.linalg
 def cross(
-    x1: NamedArray[Any, Any], x2: NamedArray[Any, Any], /, *, axis: _Axis = -1
+    x1: NamedArray[Any, Any], x2: NamedArray[Any, Any], /, *, axis: Axis = -1
 ) -> NamedArray[Any, Any]:
     xp = _get_data_namespace(x1)
     _data = xp.linalg.cross(x1._data, x2._data, axis=axis)
@@ -50,7 +50,7 @@ def cross(
     return x1._new(_dims, _data)
 
 
-def det(x: NamedArray[Any, _DType], /) -> NamedArray[Any, _DType]:
+def det(x: NamedArray[Any, DType], /) -> NamedArray[Any, DType]:
     xp = _get_data_namespace(x)
     _data = xp.linalg.det(x._data)
     _dims = _infer_dims(_data.shape)  # TODO: Fix dims
@@ -58,8 +58,8 @@ def det(x: NamedArray[Any, _DType], /) -> NamedArray[Any, _DType]:
 
 
 def diagonal(
-    x: NamedArray[Any, _DType], /, *, offset: int = 0
-) -> NamedArray[Any, _DType]:
+    x: NamedArray[Any, DType], /, *, offset: int = 0
+) -> NamedArray[Any, DType]:
     # Note: diagonal is the numpy top-level namespace, not np.linalg
     xp = _get_data_namespace(x)
     _data = xp.linalg.diagonal(x._data, offset=offset)
@@ -85,7 +85,7 @@ def eigvalsh(x: NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
     return x._new(_dims, _data)
 
 
-def inv(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def inv(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _data = xp.linalg.inv(x._data)
     _dims = _infer_dims(_data.shape)  # TODO: Fix dims
@@ -106,8 +106,8 @@ def matrix_norm(
 
 
 def matrix_power(
-    x: NamedArray[_ShapeType, Any], n: int, /
-) -> NamedArray[_ShapeType, Any]:
+    x: NamedArray[ShapeType, Any], n: int, /
+) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _data = xp.linalg.matrix_power(x._data, n=n)
     _dims = _infer_dims(_data.shape)  # TODO: Fix dims
@@ -123,7 +123,7 @@ def matrix_rank(
     return x._new(_dims, _data)
 
 
-def matrix_transpose(x: NamedArray[Any, _DType], /) -> NamedArray[Any, _DType]:
+def matrix_transpose(x: NamedArray[Any, DType], /) -> NamedArray[Any, DType]:
     from xarray.namedarray._array_api._linear_algebra_functions import matrix_transpose
 
     return matrix_transpose(x)
@@ -202,15 +202,15 @@ def svdvals(x: NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
 
 @overload
 def trace(
-    x: NamedArray[Any, Any], /, *, offset: int = 0, dtype: _DType
-) -> NamedArray[Any, _DType]: ...
+    x: NamedArray[Any, Any], /, *, offset: int = 0, dtype: DType
+) -> NamedArray[Any, DType]: ...
 @overload
 def trace(
-    x: NamedArray[Any, _DType], /, *, offset: int = 0, dtype: None
-) -> NamedArray[Any, _DType]: ...
+    x: NamedArray[Any, DType], /, *, offset: int = 0, dtype: None
+) -> NamedArray[Any, DType]: ...
 def trace(
-    x: NamedArray[Any, _DType | Any], /, *, offset: int = 0, dtype: _DType | None = None
-) -> NamedArray[Any, _DType]:
+    x: NamedArray[Any, DType | Any], /, *, offset: int = 0, dtype: DType | None = None
+) -> NamedArray[Any, DType]:
     xp = _get_data_namespace(x)
     _data = xp.linalg.trace(x._data, offset=offset)
     _dims = _infer_dims(_data.shape)  # TODO: Fix dims
@@ -238,7 +238,7 @@ def tensordot(
 
 
 def vecdot(
-    x1: NamedArray[Any, Any], x2: NamedArray[Any, Any], /, *, axis: _Axis = -1
+    x1: NamedArray[Any, Any], x2: NamedArray[Any, Any], /, *, axis: Axis = -1
 ) -> NamedArray[Any, Any]:
     from xarray.namedarray._array_api._linear_algebra_functions import vecdot
 
@@ -249,7 +249,7 @@ def vector_norm(
     x: NamedArray[Any, Any],
     /,
     *,
-    axis: _Axes | None = None,
+    axis: Axes | None = None,
     keepdims: bool = False,
     ord: int | float | None = 2,
 ) -> NamedArray[Any, Any]:

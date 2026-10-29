@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any, overload
 
+from numpy.typing import ArrayLike
+
 from xarray.namedarray._array_api._utils import (
     _broadcast_dims,
     _get_data_namespace,
@@ -13,14 +15,13 @@ from xarray.namedarray._array_api._utils import (
 )
 from xarray.namedarray._typing import (
     Default,
-    _ArrayLike,
+    Device,
+    DimsLike2,
+    DType,
+    Shape,
+    Shape1D,
+    ShapeType,
     _default,
-    _Device,
-    _DimsLike2,
-    _DType,
-    _Shape,
-    _Shape1D,
-    _ShapeType,
     duckarray,
 )
 from xarray.namedarray.core import NamedArray
@@ -32,10 +33,10 @@ def arange(
     stop: int | float | None = None,
     step: int | float = 1,
     *,
-    dtype: _DType | None = None,
-    device: _Device | None = None,
-    dims: _DimsLike2 | Default = _default,
-) -> NamedArray[_Shape1D, _DType]:
+    dtype: DType | None = None,
+    device: Device | None = None,
+    dims: DimsLike2 | Default = _default,
+) -> NamedArray[Shape1D, DType]:
     """
     Returns evenly spaced values within the half-open interval [start, stop) as a one-dimensional array.
 
@@ -68,53 +69,53 @@ def arange(
 
 @overload
 def asarray(
-    obj: duckarray[_ShapeType, Any],
+    obj: duckarray[ShapeType, Any],
     /,
     *,
-    dtype: _DType,
-    device: _Device | None = ...,
+    dtype: DType,
+    device: Device | None = ...,
     copy: bool | None = ...,
-    dims: _DimsLike2 | Default = ...,
-) -> NamedArray[_ShapeType, _DType]: ...
+    dims: DimsLike2 | Default = ...,
+) -> NamedArray[ShapeType, DType]: ...
 @overload
 def asarray(
-    obj: _ArrayLike,
+    obj: ArrayLike,
     /,
     *,
-    dtype: _DType,
-    device: _Device | None = ...,
+    dtype: DType,
+    device: Device | None = ...,
     copy: bool | None = ...,
-    dims: _DimsLike2 | Default = ...,
-) -> NamedArray[Any, _DType]: ...
+    dims: DimsLike2 | Default = ...,
+) -> NamedArray[Any, DType]: ...
 @overload
 def asarray(
-    obj: duckarray[_ShapeType, _DType],
+    obj: duckarray[ShapeType, DType],
     /,
     *,
     dtype: None,
-    device: _Device | None = None,
+    device: Device | None = None,
     copy: bool | None = None,
-    dims: _DimsLike2 | Default = ...,
-) -> NamedArray[_ShapeType, _DType]: ...
+    dims: DimsLike2 | Default = ...,
+) -> NamedArray[ShapeType, DType]: ...
 @overload
 def asarray(
-    obj: _ArrayLike,
+    obj: ArrayLike,
     /,
     *,
     dtype: None,
-    device: _Device | None = ...,
+    device: Device | None = ...,
     copy: bool | None = ...,
-    dims: _DimsLike2 | Default = ...,
-) -> NamedArray[Any, _DType]: ...
+    dims: DimsLike2 | Default = ...,
+) -> NamedArray[Any, DType]: ...
 def asarray(
-    obj: duckarray[_ShapeType, _DType] | _ArrayLike,
+    obj: duckarray[ShapeType, DType] | ArrayLike,
     /,
     *,
-    dtype: _DType | None = None,
-    device: _Device | None = None,
+    dtype: DType | None = None,
+    device: Device | None = None,
     copy: bool | None = None,
-    dims: _DimsLike2 | Default = _default,
-) -> NamedArray[_ShapeType, _DType] | NamedArray[Any, Any]:
+    dims: DimsLike2 | Default = _default,
+) -> NamedArray[ShapeType, DType] | NamedArray[Any, Any]:
     """
     Create a NamedArray from an array-like object.
 
@@ -180,12 +181,12 @@ def asarray(
 
 
 def empty(
-    shape: _ShapeType,
+    shape: ShapeType,
     *,
-    dtype: _DType | None = None,
-    device: _Device | None = None,
-    dims: _DimsLike2 | Default = _default,
-) -> NamedArray[_ShapeType, _DType]:
+    dtype: DType | None = None,
+    device: Device | None = None,
+    dims: DimsLike2 | Default = _default,
+) -> NamedArray[ShapeType, DType]:
     """
     Returns an uninitialized array having a specified shape.
 
@@ -212,12 +213,12 @@ def empty(
 
 
 def empty_like(
-    x: NamedArray[_ShapeType, _DType],
+    x: NamedArray[ShapeType, DType],
     /,
     *,
-    dtype: _DType | None = None,
-    device: _Device | None = None,
-) -> NamedArray[_ShapeType, _DType]:
+    dtype: DType | None = None,
+    device: Device | None = None,
+) -> NamedArray[ShapeType, DType]:
     """
     Returns an uninitialized array with the same shape as an input array x.
 
@@ -239,10 +240,10 @@ def eye(
     /,
     *,
     k: int = 0,
-    dtype: _DType | None = None,
-    device: _Device | None = None,
-    dims: _DimsLike2 | Default = _default,
-) -> NamedArray[_ShapeType, _DType]:
+    dtype: DType | None = None,
+    device: Device | None = None,
+    dims: DimsLike2 | Default = _default,
+) -> NamedArray[ShapeType, DType]:
     """
     Returns a two-dimensional array with ones on the kth diagonal and zeros elsewhere.
 
@@ -276,7 +277,7 @@ def from_dlpack(
     x: object,
     /,
     *,
-    device: _Device | None = None,
+    device: Device | None = None,
     copy: bool | None = None,
 ) -> NamedArray[Any, Any]:
     """
@@ -296,13 +297,13 @@ def from_dlpack(
 
 
 def full(
-    shape: _Shape,
+    shape: Shape,
     fill_value: bool | int | float | complex,
     *,
-    dtype: _DType | None = None,
-    device: _Device | None = None,
-    dims: _DimsLike2 | Default = _default,
-) -> NamedArray[_ShapeType, _DType]:
+    dtype: DType | None = None,
+    device: Device | None = None,
+    dims: DimsLike2 | Default = _default,
+) -> NamedArray[ShapeType, DType]:
     """
     Returns a new array having a specified shape and filled with fill_value.
 
@@ -331,13 +332,13 @@ def full(
 
 
 def full_like(
-    x: NamedArray[_ShapeType, _DType],
+    x: NamedArray[ShapeType, DType],
     /,
     fill_value: bool | int | float | complex,
     *,
-    dtype: _DType | None = None,
-    device: _Device | None = None,
-) -> NamedArray[_ShapeType, _DType]:
+    dtype: DType | None = None,
+    device: Device | None = None,
+) -> NamedArray[ShapeType, DType]:
     """
     Returns a new array filled with fill_value and having the same shape as an input array x.
 
@@ -369,11 +370,11 @@ def linspace(
     /,
     num: int,
     *,
-    dtype: _DType | None = None,
-    device: _Device | None = None,
+    dtype: DType | None = None,
+    device: Device | None = None,
     endpoint: bool = True,
-    dims: _DimsLike2 | Default = _default,
-) -> NamedArray[_Shape1D, _DType]:
+    dims: DimsLike2 | Default = _default,
+) -> NamedArray[Shape1D, DType]:
     """
     Returns evenly spaced numbers over a specified interval.
 
@@ -507,12 +508,12 @@ def meshgrid(
 
 
 def ones(
-    shape: _Shape,
+    shape: Shape,
     *,
-    dtype: _DType | None = None,
-    device: _Device | None = None,
-    dims: _DimsLike2 | Default = _default,
-) -> NamedArray[_ShapeType, _DType]:
+    dtype: DType | None = None,
+    device: Device | None = None,
+    dims: DimsLike2 | Default = _default,
+) -> NamedArray[ShapeType, DType]:
     """
     Returns a new array having a specified shape and filled with ones.
 
@@ -536,12 +537,12 @@ def ones(
 
 
 def ones_like(
-    x: NamedArray[_ShapeType, _DType],
+    x: NamedArray[ShapeType, DType],
     /,
     *,
-    dtype: _DType | None = None,
-    device: _Device | None = None,
-) -> NamedArray[_ShapeType, _DType]:
+    dtype: DType | None = None,
+    device: Device | None = None,
+) -> NamedArray[ShapeType, DType]:
     """
     Returns a new array filled with ones and having the same shape as an input array x.
 
@@ -559,8 +560,8 @@ def ones_like(
 
 
 def tril(
-    x: NamedArray[_ShapeType, _DType], /, *, k: int = 0
-) -> NamedArray[_ShapeType, _DType]:
+    x: NamedArray[ShapeType, DType], /, *, k: int = 0
+) -> NamedArray[ShapeType, DType]:
     """
     Returns the lower triangular part of a matrix (or a stack of matrices) x.
 
@@ -579,8 +580,8 @@ def tril(
 
 
 def triu(
-    x: NamedArray[_ShapeType, _DType], /, *, k: int = 0
-) -> NamedArray[_ShapeType, _DType]:
+    x: NamedArray[ShapeType, DType], /, *, k: int = 0
+) -> NamedArray[ShapeType, DType]:
     """
     Returns the upper triangular part of a matrix (or a stack of matrices) x.
 
@@ -599,12 +600,12 @@ def triu(
 
 
 def zeros(
-    shape: _Shape,
+    shape: Shape,
     *,
-    dtype: _DType | None = None,
-    device: _Device | None = None,
-    dims: _DimsLike2 | Default = _default,
-) -> NamedArray[_ShapeType, _DType]:
+    dtype: DType | None = None,
+    device: Device | None = None,
+    dims: DimsLike2 | Default = _default,
+) -> NamedArray[ShapeType, DType]:
     """
     Returns a new array having a specified shape and filled with ones.
 
@@ -628,12 +629,12 @@ def zeros(
 
 
 def zeros_like(
-    x: NamedArray[_ShapeType, _DType],
+    x: NamedArray[ShapeType, DType],
     /,
     *,
-    dtype: _DType | None = None,
-    device: _Device | None = None,
-) -> NamedArray[_ShapeType, _DType]:
+    dtype: DType | None = None,
+    device: Device | None = None,
+) -> NamedArray[ShapeType, DType]:
     """
     Returns a new array filled with zeros and having the same shape as an input array x.
 

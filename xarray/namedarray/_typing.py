@@ -4,21 +4,21 @@ import sys
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from types import EllipsisType, ModuleType
 from typing import (
+    TYPE_CHECKING,
     Any,
     Final,
     Literal,
     Never,
     Protocol,
     SupportsIndex,
+    TypedDict,
     Union,
     overload,
     runtime_checkable,
 )
 
 import numpy as np
-from numpy.typing import ArrayLike as _npArrayLike
 
-_ArrayLike = _npArrayLike
 if TYPE_CHECKING:
     from typing_extensions import TypeVar
 else:
@@ -63,8 +63,6 @@ class Default(list[Never]):
 
 _default: Final[Default] = Default()
 
-_T = TypeVar("_T")
-
 # Type variables of NamedArray. It does not use PEP 695 type parameters, because
 # their variance would be inferred as invariant, see the comment there.
 DType_co = TypeVar("DType_co", covariant=True, bound=np.dtype[Any])
@@ -76,13 +74,14 @@ if TYPE_CHECKING or sys.version_info >= (3, 13):
 else:
     DimType_co = TypeVar("DimType_co", bound=Hashable, covariant=True)
 
-_ScalarType = TypeVar("_ScalarType", bound=np.generic)
-_ScalarType_co = TypeVar("_ScalarType_co", bound=np.generic, covariant=True)
+# Type variables used by the array API functions, which are not generic in the PEP
+# 695 sense:
+T = TypeVar("T")
+ScalarType = TypeVar("ScalarType", bound=np.generic)
+DType = TypeVar("DType", bound=np.dtype[Any])
+ShapeType = TypeVar("ShapeType", bound=Any)
 
-_dtype = np.dtype
-_DType = TypeVar("_DType", bound=np.dtype[Any])
-_DType_co = TypeVar("_DType_co", covariant=True, bound=np.dtype[Any])
-# A subset of `npt.DTypeLike` that can be parametrized w.r.t. `np.generic`
+# A shorter spelling of `np.dtype`, which is used a lot:
 dtype = np.dtype
 
 
@@ -93,29 +92,6 @@ class SupportsDType[DType: np.dtype[Any]](Protocol):
     def dtype(self) -> DType: ...
 
 
-class _SupportsReal(Protocol[_T_co]):
-    @property
-    def real(self) -> _T_co: ...
-
-
-class _SupportsImag(Protocol[_T_co]):
-    @property
-    def imag(self) -> _T_co: ...
-
-
-_DTypeLike = Union[
-    np.dtype[_ScalarType],
-    type[_ScalarType],
-    _SupportsDType[np.dtype[_ScalarType]],
-]
-
-# For unknown shapes Dask uses np.nan, array_api uses None:
-_IntOrUnknown = int
-_Shape = tuple[_IntOrUnknown, ...]
-_ShapeLike = Union[SupportsIndex, Sequence[SupportsIndex]]
-_ShapeType = TypeVar("_ShapeType", bound=Any)
-_ShapeType_co = TypeVar("_ShapeType_co", bound=Any, covariant=True)
-_Shape1D = tuple[int]
 # A subset of `npt.DTypeLike` that can be parametrized w.r.t. `np.generic`
 type DTypeLike[ScalarType: np.generic] = (
     np.dtype[ScalarType] | type[ScalarType] | SupportsDType[np.dtype[ScalarType]]
@@ -125,6 +101,7 @@ type DTypeLike[ScalarType: np.generic] = (
 IntOrUnknown = int
 Shape = tuple[IntOrUnknown, ...]
 ShapeLike = Union[SupportsIndex, Sequence[SupportsIndex]]
+Shape1D = tuple[int]
 
 Axis = int
 Axes = tuple[Axis, ...]
@@ -147,10 +124,10 @@ type T_Chunks = (
     | tuple[T_ChunkDim, ...]
 )
 
-_Dim = Hashable
-_Dims = tuple[_Dim, ...]
-_DimsLike2 = Union[_Dim, _Dims]
-_DimsLike = Union[str, Iterable[_Dim]]
+Dim = Hashable
+Dims = tuple[Dim, ...]
+# A single dim or a tuple of dims, unlike the more permissive `DimsLike` below:
+DimsLike2 = Union[Dim, Dims]
 # single str is also allowed, but luckily str = Iterable[str]
 type DimsLike[DimType: Hashable] = Iterable[DimType] | EllipsisType | None
 
@@ -158,39 +135,36 @@ type DimsLike[DimType: Hashable] = Iterable[DimType] | EllipsisType | None
 # TODO: np.array_api was bugged and didn't allow (None,), but should!
 # https://github.com/numpy/numpy/pull/25022
 # https://github.com/data-apis/array-api/pull/674
-_IndexKeyNoEllipsis = Union[int, slice, None]
-_IndexKey = Union[_IndexKeyNoEllipsis, EllipsisType]
-_IndexKeysNoEllipsis = tuple[_IndexKeyNoEllipsis, ...]
-_IndexKeys = tuple[_IndexKey, ...]  #  tuple[Union[_IndexKey, None], ...]
-_IndexKeysDims = tuple[_IndexKey | _Dims, ...]
-_IndexKeyLike = Union[_IndexKey, _IndexKeys]
-IndexKey = Union[int, slice, EllipsisType]
-IndexKeys = tuple[IndexKey, ...]  #  tuple[Union[_IndexKey, None], ...]
+IndexKeyNoEllipsis = Union[int, slice, None]
+IndexKey = Union[IndexKeyNoEllipsis, EllipsisType]
+IndexKeysNoEllipsis = tuple[IndexKeyNoEllipsis, ...]
+IndexKeys = tuple[IndexKey, ...]
+IndexKeysDims = tuple[IndexKey | Dims, ...]
 IndexKeyLike = Union[IndexKey, IndexKeys]
 
 AttrsLike = Union[Mapping[Any, Any], None]
 
-_Device = Any
+Device = Any
 
 
-class _IInfo(Protocol):
+class IInfo(Protocol):
     bits: int
     max: int
     min: int
-    dtype: _dtype[Any]
+    dtype: np.dtype[Any]
 
 
-class _FInfo(Protocol):
+class FInfo(Protocol):
     bits: int
     eps: float
     max: float
     min: float
     smallest_normal: float
-    dtype: _dtype[Any]
+    dtype: np.dtype[Any]
 
 
-_Capabilities = TypedDict(
-    "_Capabilities",
+Capabilities = TypedDict(
+    "Capabilities",
     {
         "boolean indexing": bool,
         "data-dependent shapes": bool,
@@ -198,31 +172,31 @@ _Capabilities = TypedDict(
     },
 )
 
-_DefaultDataTypes = TypedDict(
-    "_DefaultDataTypes",
+DefaultDataTypes = TypedDict(
+    "DefaultDataTypes",
     {
-        "real floating": _dtype[Any],
-        "complex floating": _dtype[Any],
-        "integral": _dtype[Any],
-        "indexing": _dtype[Any],
+        "real floating": np.dtype[Any],
+        "complex floating": np.dtype[Any],
+        "integral": np.dtype[Any],
+        "indexing": np.dtype[Any],
     },
 )
 
 
-class _DataTypes(TypedDict, total=False):
-    bool: _dtype[Any]
-    float32: _dtype[Any]
-    float64: _dtype[Any]
-    complex64: _dtype[Any]
-    complex128: _dtype[Any]
-    int8: _dtype[Any]
-    int16: _dtype[Any]
-    int32: _dtype[Any]
-    int64: _dtype[Any]
-    uint8: _dtype[Any]
-    uint16: _dtype[Any]
-    uint32: _dtype[Any]
-    uint64: _dtype[Any]
+class DataTypes(TypedDict, total=False):
+    bool: np.dtype[Any]
+    float32: np.dtype[Any]
+    float64: np.dtype[Any]
+    complex64: np.dtype[Any]
+    complex128: np.dtype[Any]
+    int8: np.dtype[Any]
+    int16: np.dtype[Any]
+    int32: np.dtype[Any]
+    int64: np.dtype[Any]
+    uint8: np.dtype[Any]
+    uint16: np.dtype[Any]
+    uint32: np.dtype[Any]
+    uint64: np.dtype[Any]
 
 
 class SupportsReal[T](Protocol):
@@ -324,21 +298,21 @@ class arrayapi[ShapeType, DType: np.dtype[Any]](array[ShapeType, DType], Protoco
         self,
         key: (
             IndexKeyLike | Any
-        ),  # TODO: Any should be _arrayapi[Any, _dtype[np.integer]]
+        ),  # TODO: Any should be arrayapi[Any, np.dtype[np.integer]]
         /,
     ) -> arrayapi[Any, Any]: ...
 
     def __array_namespace__(self) -> ModuleType: ...
 
     def to_device(
-        self, device: _Device, /, stream: None = None
-    ) -> _arrayapi[_ShapeType_co, _DType_co]: ...
+        self, device: Device, /, stream: None = None
+    ) -> arrayapi[ShapeType, DType]: ...
 
     @property
-    def device(self) -> _Device: ...
+    def device(self) -> Device: ...
 
     @property
-    def mT(self) -> _arrayapi[Any, _DType_co]: ...
+    def mT(self) -> arrayapi[Any, DType]: ...
 
 
 # NamedArray can most likely use both __array_function__ and __array_namespace__:

@@ -10,30 +10,30 @@ from xarray.namedarray._array_api._utils import (
     _get_data_namespace,
 )
 from xarray.namedarray._typing import (
-    _DType,
-    _ScalarType,
-    _ShapeType,
-    _SupportsImag,
-    _SupportsReal,
+    DType,
+    ScalarType,
+    ShapeType,
+    SupportsImag,
+    SupportsReal,
 )
 from xarray.namedarray.core import NamedArray
 
 
-def abs(x: NamedArray[_ShapeType, _DType], /) -> NamedArray[_ShapeType, _DType]:
+def abs(x: NamedArray[ShapeType, DType], /) -> NamedArray[ShapeType, DType]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.abs(x._data)
     return x._new(_dims, _data)
 
 
-def acos(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def acos(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.acos(x._data)
     return x._new(_dims, _data)
 
 
-def acosh(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def acosh(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.acosh(x._data)
@@ -69,21 +69,21 @@ def add(
     return x1_arr._new(_dims, _data)
 
 
-def asin(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def asin(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.asin(x._data)
     return x._new(_dims, _data)
 
 
-def asinh(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def asinh(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.asinh(x._data)
     return x._new(_dims, _data)
 
 
-def atan(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def atan(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.atan(x._data)
@@ -103,7 +103,7 @@ def atan2(
     return x1_arr._new(_dims, _data)
 
 
-def atanh(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def atanh(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.atanh(x._data)
@@ -123,7 +123,7 @@ def bitwise_and(
     return x1_arr._new(_dims, _data)
 
 
-def bitwise_invert(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def bitwise_invert(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.bitwise_invert(x._data)
@@ -182,7 +182,7 @@ def bitwise_xor(
     return x1_arr._new(_dims, _data)
 
 
-def ceil(x: NamedArray[_ShapeType, _DType], /) -> NamedArray[_ShapeType, _DType]:
+def ceil(x: NamedArray[ShapeType, DType], /) -> NamedArray[ShapeType, DType]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.ceil(x._data)
@@ -201,7 +201,7 @@ def clip(
     return x._new(_dims, _data)
 
 
-def conj(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def conj(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.conj(x._data)
@@ -221,14 +221,14 @@ def copysign(
     return x1_arr._new(_dims, _data)
 
 
-def cos(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def cos(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.cos(x._data)
     return x._new(_dims, _data)
 
 
-def cosh(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def cosh(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.cosh(x._data)
@@ -248,14 +248,14 @@ def divide(
     return x1_arr._new(_dims, _data)
 
 
-def exp(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def exp(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.exp(x._data)
     return x._new(_dims, _data)
 
 
-def expm1(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def expm1(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.expm1(x._data)
@@ -275,7 +275,7 @@ def equal(
     return x1_arr._new(_dims, _data)
 
 
-def floor(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def floor(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.floor(x._data)
@@ -335,9 +335,9 @@ def hypot(
 
 
 def imag(
-    x: NamedArray[_ShapeType, np.dtype[_SupportsImag[_ScalarType]]],
+    x: NamedArray[ShapeType, np.dtype[SupportsImag[ScalarType]]],
     /,  # type: ignore[type-var]
-) -> NamedArray[_ShapeType, np.dtype[_ScalarType]]:
+) -> NamedArray[ShapeType, np.dtype[ScalarType]]:
     """
     Returns the imaginary component of a complex number for each element x_i of the
     input array x.
@@ -368,21 +368,21 @@ def imag(
     return x._new(_dims, _data)
 
 
-def isfinite(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def isfinite(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.isfinite(x._data)
     return x._new(_dims, _data)
 
 
-def isinf(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def isinf(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.isinf(x._data)
     return x._new(_dims, _data)
 
 
-def isnan(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def isnan(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.isnan(x._data)
@@ -415,28 +415,28 @@ def less_equal(
     return x1_arr._new(_dims, _data)
 
 
-def log(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def log(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.log(x._data)
     return x._new(_dims, _data)
 
 
-def log1p(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def log1p(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.log1p(x._data)
     return x._new(_dims, _data)
 
 
-def log2(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def log2(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.log2(x._data)
     return x._new(_dims, _data)
 
 
-def log10(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def log10(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.log10(x._data)
@@ -469,7 +469,7 @@ def logical_and(
     return x1_arr._new(_dims, _data)
 
 
-def logical_not(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def logical_not(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.logical_not(x._data)
@@ -541,7 +541,7 @@ def multiply(
     return x1_arr._new(_dims, _data)
 
 
-def negative(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def negative(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.negative(x._data)
@@ -549,10 +549,10 @@ def negative(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
 
 
 def nextafter(
-    x1: NamedArray[_ShapeType, _DType] | int | float,
-    x2: NamedArray[_ShapeType, _DType] | int | float,
+    x1: NamedArray[ShapeType, DType] | int | float,
+    x2: NamedArray[ShapeType, DType] | int | float,
     /,
-) -> NamedArray[_ShapeType, _DType]:
+) -> NamedArray[ShapeType, DType]:
     """
     Returns the next representable floating-point value for each element x1_i of the
     input array x1 in the direction of the respective element x2_i of the input
@@ -596,7 +596,7 @@ def not_equal(
     return x1_arr._new(_dims, _data)
 
 
-def positive(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def positive(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.positive(x._data)
@@ -617,9 +617,9 @@ def pow(
 
 
 def real(
-    x: NamedArray[_ShapeType, np.dtype[_SupportsReal[_ScalarType]]],
+    x: NamedArray[ShapeType, np.dtype[SupportsReal[ScalarType]]],
     /,  # type: ignore[type-var]
-) -> NamedArray[_ShapeType, np.dtype[_ScalarType]]:
+) -> NamedArray[ShapeType, np.dtype[ScalarType]]:
     """
     Returns the real component of a complex number for each element x_i of the
     input array x.
@@ -650,7 +650,7 @@ def real(
     return x._new(_dims, _data)
 
 
-def reciprocal(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def reciprocal(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.reciprocal(x._data)
@@ -670,49 +670,49 @@ def remainder(
     return x1_arr._new(_dims, _data)
 
 
-def round(x: NamedArray[_ShapeType, _DType], /) -> NamedArray[_ShapeType, _DType]:
+def round(x: NamedArray[ShapeType, DType], /) -> NamedArray[ShapeType, DType]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.round(x._data)
     return x._new(_dims, _data)
 
 
-def sign(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def sign(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.sign(x._data)
     return x._new(_dims, _data)
 
 
-def signbit(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def signbit(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.signbit(x._data)
     return x._new(_dims, _data)
 
 
-def sin(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def sin(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.sin(x._data)
     return x._new(_dims, _data)
 
 
-def sinh(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def sinh(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.sinh(x._data)
     return x._new(_dims, _data)
 
 
-def sqrt(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def sqrt(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.sqrt(x._data)
     return x._new(_dims, _data)
 
 
-def square(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def square(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.square(x._data)
@@ -732,21 +732,21 @@ def subtract(
     return x1_arr._new(_dims, _data)
 
 
-def tan(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def tan(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.tan(x._data)
     return x._new(_dims, _data)
 
 
-def tanh(x: NamedArray[_ShapeType, Any], /) -> NamedArray[_ShapeType, Any]:
+def tanh(x: NamedArray[ShapeType, Any], /) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.tanh(x._data)
     return x._new(_dims, _data)
 
 
-def trunc(x: NamedArray[_ShapeType, _DType], /) -> NamedArray[_ShapeType, _DType]:
+def trunc(x: NamedArray[ShapeType, DType], /) -> NamedArray[ShapeType, DType]:
     xp = _get_data_namespace(x)
     _dims = x.dims
     _data = xp.trunc(x._data)

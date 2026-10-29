@@ -7,25 +7,25 @@ from xarray.namedarray._array_api._utils import (
     _get_namespace_dtype,
 )
 from xarray.namedarray._typing import (
+    Device,
+    DType,
+    FInfo,
+    IInfo,
+    ShapeType,
     arrayapi,
-    _Device,
-    _DType,
-    _dtype,
-    _FInfo,
-    _IInfo,
-    _ShapeType,
+    dtype,
 )
 from xarray.namedarray.core import NamedArray
 
 
 def astype(
-    x: NamedArray[_ShapeType, Any],
-    dtype: _DType,
+    x: NamedArray[ShapeType, Any],
+    dtype: DType,
     /,
     *,
     copy: bool = True,
-    device: _Device | None = None,
-) -> NamedArray[_ShapeType, _DType]:
+    device: Device | None = None,
+) -> NamedArray[ShapeType, DType]:
     """
     Copies an array to a specified data type irrespective of Type Promotion Rules rules.
 
@@ -33,7 +33,7 @@ def astype(
     ----------
     x : NamedArray
         Array to cast.
-    dtype : _DType
+    dtype : DType
         Desired data type.
     copy : bool, optional
         Specifies whether to copy an array when the specified dtype matches the data
@@ -68,7 +68,7 @@ def astype(
     return x._new(data=x._data.astype(dtype, copy=copy))  # type: ignore[attr-defined]
 
 
-def can_cast(from_: _dtype[Any] | NamedArray[Any, Any], to: _dtype[Any], /) -> bool:
+def can_cast(from_: dtype[Any] | NamedArray[Any, Any], to: dtype[Any], /) -> bool:
     if isinstance(from_, NamedArray):
         xp = _get_data_namespace(from_)
         from_ = from_.dtype
@@ -78,7 +78,7 @@ def can_cast(from_: _dtype[Any] | NamedArray[Any, Any], to: _dtype[Any], /) -> b
         return cast(bool, xp.can_cast(from_, to))  # TODO: Why is cast necessary?
 
 
-def finfo(type: _dtype[Any] | NamedArray[Any, Any], /) -> _FInfo:
+def finfo(type: dtype[Any] | NamedArray[Any, Any], /) -> FInfo:
     """
     Machine limits for floating-point data types.
 
@@ -95,17 +95,17 @@ def finfo(type: _dtype[Any] | NamedArray[Any, Any], /) -> _FInfo:
     if isinstance(type, NamedArray):
         xp = _get_data_namespace(type)
         try:
-            return cast(_FInfo, xp.finfo(type._data))  # TODO: Why is cast necessary?
+            return cast(FInfo, xp.finfo(type._data))  # TODO: Why is cast necessary?
         except ValueError:
             # TODO: numpy 2.2 does not support arrays as input.
             # TODO: Why is cast necessary?
-            return cast(_FInfo, xp.finfo(type._data.dtype))
+            return cast(FInfo, xp.finfo(type._data.dtype))
     else:
         xp = _get_namespace_dtype(type)
-        return cast(_FInfo, xp.finfo(type))  # TODO: Why is cast necessary?
+        return cast(FInfo, xp.finfo(type))  # TODO: Why is cast necessary?
 
 
-def iinfo(type: _dtype[Any] | NamedArray[Any, Any], /) -> _IInfo:
+def iinfo(type: dtype[Any] | NamedArray[Any, Any], /) -> IInfo:
     """
     Machine limits for integer data types.
 
@@ -122,18 +122,18 @@ def iinfo(type: _dtype[Any] | NamedArray[Any, Any], /) -> _IInfo:
     if isinstance(type, NamedArray):
         xp = _get_data_namespace(type)
         try:
-            return cast(_IInfo, xp.iinfo(type._data))  # TODO: Why is cast necessary?
+            return cast(IInfo, xp.iinfo(type._data))  # TODO: Why is cast necessary?
         except ValueError:
             # TODO: numpy 2.2 does not support arrays as input.
             # TODO: Why is cast necessary?
-            return cast(_IInfo, xp.iinfo(type._data.dtype))
+            return cast(IInfo, xp.iinfo(type._data.dtype))
     else:
         xp = _get_namespace_dtype(type)
-        return cast(_IInfo, xp.iinfo(type))  # TODO: Why is cast necessary?
+        return cast(IInfo, xp.iinfo(type))  # TODO: Why is cast necessary?
 
 
 def isdtype(
-    dtype: _dtype[Any], kind: _dtype[Any] | str | tuple[_dtype[Any] | str, ...]
+    dtype: dtype[Any], kind: dtype[Any] | str | tuple[dtype[Any] | str, ...]
 ) -> bool:
     xp = _get_namespace_dtype(dtype)
     return cast(bool, xp.isdtype(dtype, kind))  # TODO: Why is cast necessary?
@@ -145,8 +145,8 @@ def result_type(
     | float
     | complex
     | bool
-    | _dtype[Any],
-) -> _dtype[Any]:
+    | dtype[Any],
+) -> dtype[Any]:
     """
     Returns the dtype that results from applying type promotion rules to the arguments.
 
@@ -198,7 +198,7 @@ def result_type(
     xp = _get_namespace_dtype(next(iter(dtypes), None))
 
     # TODO: Why is cast necessary?
-    return cast(_dtype[Any], xp.result_type(*dtypes + scalars))
+    return cast(dtype[Any], xp.result_type(*dtypes + scalars))
 
 
 # %% NamedArray helpers

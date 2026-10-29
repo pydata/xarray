@@ -106,10 +106,10 @@ _py_scalars = (bool, int, float, complex)
 #     | float
 #     | complex
 #     | bool
-#     | _dtype[Any],
+#     | dtype[Any],
 # ):
 #     arrays: list[NamedArray[Any, Any]] = []
-#     dtypes: list[_dtype[Any]] = []
+#     dtypes: list[dtype[Any]] = []
 #     scalars: list[bool | int | float | complex] = []
 #     for a in arrays_dtypes_scalars:
 #         if isinstance(a, NamedArray):

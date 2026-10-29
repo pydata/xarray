@@ -8,21 +8,21 @@ from types import ModuleType
 from typing import Any, TypeGuard, cast
 
 from xarray.namedarray._typing import (
-    _T,
+    Axes,
+    Axis,
+    AxisLike,
     Default,
-    arrayapi,
-    _Axes,
-    _Axis,
-    _AxisLike,
+    Dim,
+    Dims,
+    DimsLike2,
+    IndexKeys,
+    IndexKeysDims,
+    IndexKeysNoEllipsis,
+    Shape,
+    T,
     _default,
-    _Dim,
-    _Dims,
-    _DimsLike2,
-    _dtype,
-    _IndexKeys,
-    _IndexKeysDims,
-    _IndexKeysNoEllipsis,
-    _Shape,
+    arrayapi,
+    dtype,
 )
 from xarray.namedarray.core import NamedArray
 
@@ -51,7 +51,7 @@ def _get_data_namespace(x: NamedArray[Any, Any]) -> ModuleType:
     return _get_namespace(x._data)
 
 
-def _get_namespace_dtype(dtype: _dtype[Any] | None = None) -> ModuleType:
+def _get_namespace_dtype(dtype: dtype[Any] | None = None) -> ModuleType:
     """
     Attempt to get the namespace from dtype.
 
@@ -78,12 +78,12 @@ def _get_namespace_dtype(dtype: _dtype[Any] | None = None) -> ModuleType:
     return xp
 
 
-def _is_single_dim(dims: _DimsLike2) -> TypeGuard[_Dim]:
+def _is_single_dim(dims: DimsLike2) -> TypeGuard[Dim]:
     # TODO: https://peps.python.org/pep-0742/
     return isinstance(dims, str) or not isinstance(dims, Iterable)
 
 
-def _normalize_dimensions(dims: _DimsLike2) -> _Dims:
+def _normalize_dimensions(dims: DimsLike2) -> Dims:
     """
     Normalize dimensions.
 
@@ -105,13 +105,13 @@ def _normalize_dimensions(dims: _DimsLike2) -> _Dims:
     if _is_single_dim(dims):
         return (dims,)
     else:
-        return tuple(cast(_Dims, dims))
+        return tuple(cast(Dims, dims))
 
 
 def _infer_dims(
-    shape: _Shape,
-    dims: _DimsLike2 | Default = _default,
-) -> _Dims:
+    shape: Shape,
+    dims: DimsLike2 | Default = _default,
+) -> Dims:
     """
     Create default dim names if no dims were supplied.
 
@@ -202,11 +202,11 @@ def _normalize_axis_index(axis: int, ndim: int) -> int:
 
 
 def _normalize_axis_tuple(
-    axis: _AxisLike,
+    axis: AxisLike,
     ndim: int,
     argname: str | None = None,
     allow_duplicate: bool = False,
-) -> _Axes:
+) -> Axes:
     """
     Normalizes an axis argument into a tuple of non-negative integer axes.
 
@@ -258,7 +258,7 @@ def _normalize_axis_tuple(
 
 
 def _assert_either_dim_or_axis(
-    dims: _DimsLike2 | Default, axis: _AxisLike | None
+    dims: DimsLike2 | Default, axis: AxisLike | None
 ) -> None:
     if dims is not _default and axis is not None:
         raise ValueError("cannot supply both 'axis' and 'dim(s)' arguments")
@@ -267,12 +267,12 @@ def _assert_either_dim_or_axis(
 # @overload
 # def _dims_to_axis(x: NamedArray[Any, Any], dims: Default, axis: None) -> None: ...
 # @overload
-# def _dims_to_axis(x: NamedArray[Any, Any], dims: _DimsLike2, axis: None) -> _Axes: ...
+# def _dims_to_axis(x: NamedArray[Any, Any], dims: DimsLike2, axis: None) -> Axes: ...
 # @overload
-# def _dims_to_axis(x: NamedArray[Any, Any], dims: Default, axis: _AxisLike) -> _Axes: ...
+# def _dims_to_axis(x: NamedArray[Any, Any], dims: Default, axis: AxisLike) -> Axes: ...
 def _dims_to_axis(
-    x: NamedArray[Any, Any], dims: _DimsLike2 | Default, axis: _AxisLike | None
-) -> _Axes | None:
+    x: NamedArray[Any, Any], dims: DimsLike2 | Default, axis: AxisLike | None
+) -> Axes | None:
     """
     Convert dims to axis indices.
 
@@ -332,7 +332,7 @@ def _dims_to_axis(
 
 
 def _dim_to_optional_axis(
-    x: NamedArray[Any, Any], dim: _Dim | Default, axis: int | None
+    x: NamedArray[Any, Any], dim: Dim | Default, axis: int | None
 ) -> int | None:
     a = _dims_to_axis(x, dim, axis)
     if a is None:
@@ -343,7 +343,7 @@ def _dim_to_optional_axis(
 
 def _dim_to_axis(
     x: NamedArray[Any, Any],
-    dim: _Dim | Default,
+    dim: Dim | Default,
     axis: int,
     *,
     axis_default: int | None = None,
@@ -382,13 +382,13 @@ def _dim_to_axis(
         a = None if axis is axis_default else axis
         _assert_either_dim_or_axis(dim, a)
 
-    _dim: _Dim = x.dims[axis] if isinstance(dim, Default) else dim
+    _dim: Dim = x.dims[axis] if isinstance(dim, Default) else dim
     _axis = _dim_to_optional_axis(x, _dim, None)
     assert _axis is not None  # Not supposed to happen.
     return _axis
 
 
-def _new_unique_dim_name(dims: _Dims, i: int | None = None) -> _Dim:
+def _new_unique_dim_name(dims: Dims, i: int | None = None) -> Dim:
     """
     Get a new unique dimension name.
 
@@ -406,13 +406,13 @@ def _new_unique_dim_name(dims: _Dims, i: int | None = None) -> _Dim:
     'dim_4'
     """
     i = len(dims) if i is None else i
-    _dim: _Dim = f"dim_{i}"
+    _dim: Dim = f"dim_{i}"
     return _new_unique_dim_name(dims, i=i + 1) if _dim in dims else _dim
 
 
-def _insert_dim(dims: _Dims, dim: _Dim | Default, axis: _Axis) -> _Dims:
+def _insert_dim(dims: Dims, dim: Dim | Default, axis: Axis) -> Dims:
     if isinstance(dim, Default):
-        _dim: _Dim = _new_unique_dim_name(dims)
+        _dim: Dim = _new_unique_dim_name(dims)
     else:
         _dim = dim
 
@@ -422,8 +422,8 @@ def _insert_dim(dims: _Dims, dim: _Dim | Default, axis: _Axis) -> _Dims:
 
 
 def _filter_next_false(
-    predicate: Callable[..., bool], iterable: Iterable[_T]
-) -> Iterator[_T]:
+    predicate: Callable[..., bool], iterable: Iterable[T]
+) -> Iterator[T]:
     """
     Make an iterator that filters elements from the iterable returning only those
     for which the predicate returns a false value for the second time.
@@ -444,7 +444,7 @@ def _filter_next_false(
         yield x
 
 
-def _replace_ellipsis(key: _IndexKeys, ndim: int) -> _IndexKeysNoEllipsis:
+def _replace_ellipsis(key: IndexKeys, ndim: int) -> IndexKeysNoEllipsis:
     """
     Replace ... with slices, :, : ,:
 
@@ -463,7 +463,7 @@ def _replace_ellipsis(key: _IndexKeys, ndim: int) -> _IndexKeysNoEllipsis:
     extra_dimensions = ndim - (len(key) - expanded_dims - 1)
     replaced_slices = (slice(None, None, None),) * extra_dimensions
 
-    out: _IndexKeysNoEllipsis = ()
+    out: IndexKeysNoEllipsis = ()
     for k in key:
         if k is Ellipsis:
             out += replaced_slices
@@ -472,7 +472,7 @@ def _replace_ellipsis(key: _IndexKeys, ndim: int) -> _IndexKeysNoEllipsis:
     return out
 
 
-def _check_indexing_dims(original_dims: _Dims, indexing_dims: _Dims) -> None:
+def _check_indexing_dims(original_dims: Dims, indexing_dims: Dims) -> None:
     """
     Check if dims do not match. If it does not, something is likely wrong.
 
@@ -489,7 +489,7 @@ def _check_indexing_dims(original_dims: _Dims, indexing_dims: _Dims) -> None:
         )
 
 
-def _dims_from_tuple_indexing(dims: _Dims, key: _IndexKeysDims) -> _Dims:
+def _dims_from_tuple_indexing(dims: Dims, key: IndexKeysDims) -> Dims:
     """
     Get the expected dims when using tuples in __getitem__.
 
@@ -595,7 +595,7 @@ def _dims_from_tuple_indexing(dims: _Dims, key: _IndexKeysDims) -> _Dims:
     return tuple(new_dims)
 
 
-def _atleast1d_dims(dims: _Dims) -> _Dims:
+def _atleast1d_dims(dims: Dims) -> Dims:
     """
     Set dims atleast 1-dimensional.
 
@@ -611,7 +611,7 @@ def _atleast1d_dims(dims: _Dims) -> _Dims:
     return (_new_unique_dim_name(dims),) if len(dims) < 1 else dims
 
 
-def _flatten_dims(dims: _Dims) -> _Dims:
+def _flatten_dims(dims: Dims) -> Dims:
     """
     Flatten multidimensional dims to 1-dimensional.
 
@@ -627,7 +627,7 @@ def _flatten_dims(dims: _Dims) -> _Dims:
     return (dims,) if len(dims) > 1 else dims
 
 
-def _move_dims(dims: _Dims, source: _AxisLike, destination: _AxisLike) -> _Dims:
+def _move_dims(dims: Dims, source: AxisLike, destination: AxisLike) -> Dims:
     """
     Move dims position in source to the destination position.
 
@@ -654,7 +654,7 @@ def _move_dims(dims: _Dims, source: _AxisLike, destination: _AxisLike) -> _Dims:
     return tuple(dims[i] for i in order)
 
 
-def _reduce_dims(dims: _Dims, *, axis: _AxisLike | None, keepdims: bool) -> _Dims:
+def _reduce_dims(dims: Dims, *, axis: AxisLike | None, keepdims: bool) -> Dims:
     """
     Reduce dims according to axis.
 
@@ -681,7 +681,7 @@ def _reduce_dims(dims: _Dims, *, axis: _AxisLike | None, keepdims: bool) -> _Dim
     else:
         _axis = _normalize_axis_tuple(axis, ndim)
 
-    k: _IndexKeys = (slice(None),) * ndim
+    k: IndexKeys = (slice(None),) * ndim
     key = list(k)
     for v in _axis:
         key[v] = 0
@@ -689,7 +689,7 @@ def _reduce_dims(dims: _Dims, *, axis: _AxisLike | None, keepdims: bool) -> _Dim
     return _dims_from_tuple_indexing(dims, tuple(key))
 
 
-def _squeeze_dims(dims: _Dims, shape: _Shape, axis: _AxisLike) -> _Dims:
+def _squeeze_dims(dims: Dims, shape: Shape, axis: AxisLike) -> Dims:
     """
     Squeeze dims.
 
@@ -708,7 +708,7 @@ def _squeeze_dims(dims: _Dims, shape: _Shape, axis: _AxisLike) -> _Dims:
 
 
 def _raise_if_any_duplicate_dimensions(
-    dims: _Dims, err_context: str = "This function"
+    dims: Dims, err_context: str = "This function"
 ) -> None:
     if len(set(dims)) < len(dims):
         repeated_dims = {d for d in dims if dims.count(d) > 1}
@@ -718,7 +718,7 @@ def _raise_if_any_duplicate_dimensions(
         )
 
 
-def _isnone(shape: _Shape) -> tuple[bool, ...]:
+def _isnone(shape: Shape) -> tuple[bool, ...]:
     """
     Check if each element has None.
 
@@ -742,7 +742,7 @@ def _isnone(shape: _Shape) -> tuple[bool, ...]:
     return tuple(v is None or math.isnan(v) for v in shape)
 
 
-def _broadcast_dims(*arrays: NamedArray[Any, Any]) -> tuple[_Dims, _Shape]:
+def _broadcast_dims(*arrays: NamedArray[Any, Any]) -> tuple[Dims, Shape]:
     """
     Get the expected broadcasted dims.
 
@@ -828,8 +828,8 @@ def _broadcast_dims(*arrays: NamedArray[Any, Any]) -> tuple[_Dims, _Shape]:
 
             sizes[d] = max(s, s_prev)
 
-    out_dims: _Dims = tuple(reversed(sizes.keys()))
-    out_shape: _Shape = tuple(reversed(sizes.values()))
+    out_dims: Dims = tuple(reversed(sizes.keys()))
+    out_shape: Shape = tuple(reversed(sizes.values()))
     return out_dims, out_shape
 
 

@@ -62,14 +62,13 @@ if TYPE_CHECKING:
         AttrsLike,
         Chunks,
         Default,
+        Device,
         DimsLike,
+        DType,
+        IndexKey,
         IntOrUnknown,
         NestedList,
         Shape,
-        _Device,
-        _DType,
-        _IndexKey,
-        _IntOrUnknown,
         duckarray,
     )
     from xarray.namedarray.parallelcompat import ChunkManagerEntrypoint
@@ -732,7 +731,7 @@ class NamedArray(
 
     def __getitem__(
         self,
-        key: NamedArray[Any, Any] | _IndexKey | tuple[NamedArray[Any, Any] | _IndexKey],
+        key: NamedArray[Any, Any] | IndexKey | tuple[NamedArray[Any, Any] | IndexKey],
     ) -> NamedArray[Any, Any]:
         """
         Returns self[key].
@@ -995,7 +994,7 @@ class NamedArray(
 
     def __setitem__(
         self,
-        key: NamedArray[Any, Any] | _IndexKey | tuple[NamedArray[Any, Any] | _IndexKey],
+        key: NamedArray[Any, Any] | IndexKey | tuple[NamedArray[Any, Any] | IndexKey],
         value: float | bool | NamedArray[Any, Any],
         /,
     ) -> None:
@@ -1257,7 +1256,7 @@ class NamedArray(
 
         return bitwise_xor(other, self)
 
-    def to_device(self, device: _Device, /, stream: None = None) -> Self:
+    def to_device(self, device: Device, /, stream: None = None) -> Self:
         if isinstance(self._data, arrayapi):
             return self._replace(data=self._data.to_device(device, stream=stream))
         else:
@@ -1275,7 +1274,7 @@ class NamedArray(
         return self._data.dtype
 
     @property
-    def device(self) -> _Device:
+    def device(self) -> Device:
         """
         Device of the array’s elements.
 
@@ -1292,7 +1291,7 @@ class NamedArray(
                 raise NotImplementedError(f"{self._data=} missing device") from err
 
     @property
-    def mT(self) -> NamedArray[Any, _DType_co]:
+    def mT(self) -> NamedArray[Any, DType_co]:
         if isinstance(self._data, arrayapi):
             from xarray.namedarray._array_api._utils import _infer_dims
 
@@ -1329,7 +1328,7 @@ class NamedArray(
         return self._data.shape
 
     @property
-    def size(self) -> _IntOrUnknown:
+    def size(self) -> IntOrUnknown:
         """
         Number of elements in the array.
 
@@ -1342,7 +1341,7 @@ class NamedArray(
         return math.prod(self.shape)
 
     @property
-    def T(self) -> NamedArray[Any, _DType_co]:
+    def T(self) -> NamedArray[Any, DType_co]:
         """Return a new object with transposed dimensions."""
         if self.ndim != 2:
             raise ValueError(
@@ -1481,14 +1480,14 @@ class NamedArray(
     @overload
     def __array__(
         self, dtype: None = ..., /, *, copy: bool | None = ...
-    ) -> np.ndarray[Any, _DType_co]: ...
+    ) -> np.ndarray[Any, DType_co]: ...
     @overload
     def __array__(
-        self, dtype: _DType, /, *, copy: bool | None = ...
-    ) -> np.ndarray[Any, _DType]: ...
+        self, dtype: DType, /, *, copy: bool | None = ...
+    ) -> np.ndarray[Any, DType]: ...
     def __array__(
-        self, dtype: _DType | None = ..., /, *, copy: bool | None = ...
-    ) -> np.ndarray[Any, _DType] | np.ndarray[Any, _DType_co]:
+        self, dtype: DType | None = ..., /, *, copy: bool | None = ...
+    ) -> np.ndarray[Any, DType] | np.ndarray[Any, DType_co]:
         return np.asarray(self._data)
 
     def __dask_tokenize__(self) -> object:

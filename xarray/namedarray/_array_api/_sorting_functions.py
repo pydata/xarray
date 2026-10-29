@@ -8,23 +8,23 @@ from xarray.namedarray._array_api._utils import (
 )
 from xarray.namedarray._typing import (
     Default,
+    Dim,
+    DType,
+    ShapeType,
     _default,
-    _Dim,
-    _DType,
-    _ShapeType,
 )
 from xarray.namedarray.core import NamedArray
 
 
 def argsort(
-    x: NamedArray[_ShapeType, Any],
+    x: NamedArray[ShapeType, Any],
     /,
     *,
-    dim: _Dim | Default = _default,
+    dim: Dim | Default = _default,
     descending: bool = False,
     stable: bool = True,
     axis: int = -1,
-) -> NamedArray[_ShapeType, Any]:
+) -> NamedArray[ShapeType, Any]:
     xp = _get_data_namespace(x)
     _axis = _dim_to_axis(x, dim, axis)
 
@@ -44,14 +44,14 @@ def argsort(
 
 
 def sort(
-    x: NamedArray[_ShapeType, _DType],
+    x: NamedArray[ShapeType, DType],
     /,
     *,
-    dim: _Dim | Default = _default,
+    dim: Dim | Default = _default,
     descending: bool = False,
     stable: bool = True,
     axis: int = -1,
-) -> NamedArray[_ShapeType, _DType]:
+) -> NamedArray[ShapeType, DType]:
     xp = _get_data_namespace(x)
     _axis = _dim_to_axis(x, dim, axis)
 

@@ -12,10 +12,10 @@ from xarray.namedarray._array_api._utils import (
 )
 from xarray.namedarray._typing import (
     Default,
-    arrayapi,
+    Dim,
+    DimsLike2,
     _default,
-    _Dim,
-    _DimsLike2,
+    arrayapi,
 )
 from xarray.namedarray.core import (
     NamedArray,
@@ -29,7 +29,7 @@ def argmax(
     x: NamedArray[Any, Any],
     /,
     *,
-    dim: _Dim | Default = _default,
+    dim: Dim | Default = _default,
     keepdims: bool = False,
     axis: int | None = None,
 ) -> NamedArray[Any, Any]:
@@ -44,7 +44,7 @@ def argmin(
     x: NamedArray[Any, Any],
     /,
     *,
-    dim: _Dim | Default = _default,
+    dim: Dim | Default = _default,
     keepdims: bool = False,
     axis: int | None = None,
 ) -> NamedArray[Any, Any]:
@@ -59,7 +59,7 @@ def count_nonzero(
     x: NamedArray[Any, Any],
     /,
     *,
-    dims: _DimsLike2 | Default = _default,
+    dims: DimsLike2 | Default = _default,
     keepdims: bool = False,
     axis: int | tuple[int, ...] | None = None,
 ) -> NamedArray[Any, Any]:

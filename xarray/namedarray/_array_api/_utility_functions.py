@@ -9,13 +9,13 @@ from xarray.namedarray._array_api._utils import (
     _reduce_dims,
 )
 from xarray.namedarray._typing import (
+    Axis,
+    AxisLike,
     Default,
-    arrayapi,
-    _Axis,
-    _AxisLike,
+    Dim,
+    DimsLike2,
     _default,
-    _Dim,
-    _DimsLike2,
+    arrayapi,
 )
 from xarray.namedarray.core import NamedArray
 
@@ -24,9 +24,9 @@ def all(
     x: NamedArray[Any, Any],
     /,
     *,
-    dims: _DimsLike2 | Default = _default,
+    dims: DimsLike2 | Default = _default,
     keepdims: bool = False,
-    axis: _AxisLike | None = None,
+    axis: AxisLike | None = None,
 ) -> NamedArray[Any, Any]:
     """
     Tests whether all input array elements evaluate to True along a specified axis.
@@ -62,9 +62,9 @@ def any(
     x: NamedArray[Any, Any],
     /,
     *,
-    dims: _DimsLike2 | Default = _default,
+    dims: DimsLike2 | Default = _default,
     keepdims: bool = False,
-    axis: _AxisLike | None = None,
+    axis: AxisLike | None = None,
 ) -> NamedArray[Any, Any]:
     """
     Tests whether any input array element evaluates to True along a specified axis.
@@ -101,11 +101,11 @@ def diff(
     x: NamedArray[Any, Any],
     /,
     *,
-    dims: _Dim | Default = _default,
+    dims: Dim | Default = _default,
     n: int = 1,
     prepend: NamedArray[Any, Any] | None = None,
     append: NamedArray[Any, Any] | None = None,
-    axis: _Axis = -1,
+    axis: Axis = -1,
 ) -> NamedArray[Any, Any]:
     """
     Calculates the n-th discrete forward difference along a specified axis.

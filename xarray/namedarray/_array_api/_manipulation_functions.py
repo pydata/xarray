@@ -19,17 +19,17 @@ from xarray.namedarray._array_api._utils import (
     _squeeze_dims,
 )
 from xarray.namedarray._typing import (
+    Axes,
+    Axis,
+    AxisLike,
     Default,
-    _Axes,
-    _Axis,
-    _AxisLike,
+    Dim,
+    Dims,
+    DimsLike2,
+    DType,
+    Shape,
+    ShapeType,
     _default,
-    _Dim,
-    _Dims,
-    _DimsLike2,
-    _DType,
-    _Shape,
-    _ShapeType,
 )
 from xarray.namedarray.core import NamedArray
 
@@ -67,12 +67,12 @@ def broadcast_arrays(*arrays: NamedArray[Any, Any]) -> tuple[NamedArray[Any, Any
 
 
 def broadcast_to(
-    x: NamedArray[Any, _DType],
+    x: NamedArray[Any, DType],
     /,
-    shape: _ShapeType,
+    shape: ShapeType,
     *,
-    dims: _DimsLike2 | Default = _default,
-) -> NamedArray[_ShapeType, _DType]:
+    dims: DimsLike2 | Default = _default,
+) -> NamedArray[ShapeType, DType]:
     """
 
     Examples
@@ -97,7 +97,7 @@ def concat(
     arrays: tuple[NamedArray[Any, Any], ...] | list[NamedArray[Any, Any]],
     /,
     *,
-    axis: _Axis | None = 0,
+    axis: Axis | None = 0,
 ) -> NamedArray[Any, Any]:
     """
     Joins a sequence of arrays along an existing axis.
@@ -135,12 +135,12 @@ def concat(
 
 
 def expand_dims(
-    x: NamedArray[Any, _DType],
+    x: NamedArray[Any, DType],
     /,
     *,
-    axis: _Axis = 0,
-    dim: _Dim | Default = _default,
-) -> NamedArray[Any, _DType]:
+    axis: Axis = 0,
+    dim: Dim | Default = _default,
+) -> NamedArray[Any, DType]:
     """
     Expands the shape of an array by inserting a new dimension of size one at the
     position specified by dims.
@@ -185,8 +185,8 @@ def expand_dims(
 
 
 def flip(
-    x: NamedArray[_ShapeType, _DType], /, *, axis: _Axes | None = None
-) -> NamedArray[_ShapeType, _DType]:
+    x: NamedArray[ShapeType, DType], /, *, axis: Axes | None = None
+) -> NamedArray[ShapeType, DType]:
     """
     Reverse the order of elements in an array along the given axis.
 
@@ -212,8 +212,8 @@ def flip(
 
 
 def moveaxis(
-    x: NamedArray[Any, _DType], source: _Axes, destination: _Axes, /
-) -> NamedArray[Any, _DType]:
+    x: NamedArray[Any, DType], source: Axes, destination: Axes, /
+) -> NamedArray[Any, DType]:
     """
     Moves array axes (dimensions) to new positions, while leaving other axes
     in their original positions.
@@ -240,12 +240,12 @@ def moveaxis(
 
 
 def permute_dims(
-    x: NamedArray[Any, _DType],
+    x: NamedArray[Any, DType],
     /,
-    axes: _Axes | None = None,
+    axes: Axes | None = None,
     *,
-    dims: _Dims | Default = _default,
-) -> NamedArray[Any, _DType]:
+    dims: Dims | Default = _default,
+) -> NamedArray[Any, DType]:
     """
     Permutes the dimensions of an array.
 
@@ -294,13 +294,13 @@ def permute_dims(
 
 
 def repeat(
-    x: NamedArray[Any, _DType],
+    x: NamedArray[Any, DType],
     repeats: int | NamedArray[Any, Any],
     /,
     *,
-    axis: _Axis | None = None,
-    dim: _Dim | Default = _default,
-) -> NamedArray[Any, _DType]:
+    axis: Axis | None = None,
+    dim: Dim | Default = _default,
+) -> NamedArray[Any, DType]:
     """
     Repeats each element of an array a specified number of times on a per-element basis.
 
@@ -338,8 +338,8 @@ def repeat(
 
 
 def reshape(
-    x: NamedArray[Any, _DType], /, shape: _ShapeType, *, copy: bool | None = None
-) -> NamedArray[_ShapeType, _DType]:
+    x: NamedArray[Any, DType], /, shape: ShapeType, *, copy: bool | None = None
+) -> NamedArray[ShapeType, DType]:
     """
     Reshapes an array without changing its data.
 
@@ -383,13 +383,13 @@ def reshape(
 
 
 def roll(
-    x: NamedArray[_ShapeType, _DType],
+    x: NamedArray[ShapeType, DType],
     /,
     shift: int | tuple[int, ...],
     *,
-    axis: _AxisLike | None = None,
-    # dims: _DimsLike2 | Default = _default,
-) -> NamedArray[_ShapeType, _DType]:
+    axis: AxisLike | None = None,
+    # dims: DimsLike2 | Default = _default,
+) -> NamedArray[ShapeType, DType]:
     """
     Rolls array elements along a specified axis. Array elements that roll
     beyond the last position are re-introduced at the first position.
@@ -447,7 +447,7 @@ def roll(
     return x._new(data=_data)
 
 
-def squeeze(x: NamedArray[Any, _DType], /, axis: _AxisLike) -> NamedArray[Any, _DType]:
+def squeeze(x: NamedArray[Any, DType], /, axis: AxisLike) -> NamedArray[Any, DType]:
     """
     Removes singleton dimensions (axes) from x.
 
@@ -470,7 +470,7 @@ def stack(
     arrays: tuple[NamedArray[Any, Any], ...] | list[NamedArray[Any, Any]],
     /,
     *,
-    axis: _Axis = 0,
+    axis: Axis = 0,
 ) -> NamedArray[Any, Any]:
     x = arrays[0]
     xp = _get_data_namespace(x)
@@ -481,8 +481,8 @@ def stack(
 
 
 def tile(
-    x: NamedArray[Any, _DType], repetitions: tuple[int, ...], /
-) -> NamedArray[Any, _DType]:
+    x: NamedArray[Any, DType], repetitions: tuple[int, ...], /
+) -> NamedArray[Any, DType]:
     xp = _get_data_namespace(x)
     _data = xp.tile(x._data, repetitions)
     _dims = _infer_dims(_data.shape)  # TODO: Fix dims
@@ -490,7 +490,7 @@ def tile(
 
 
 def unstack(
-    x: NamedArray[Any, Any], /, *, axis: _Axis = 0
+    x: NamedArray[Any, Any], /, *, axis: Axis = 0
 ) -> tuple[NamedArray[Any, Any], ...]:
     """
     Splits an array into a sequence of arrays along the given axis.
@@ -524,7 +524,7 @@ _OPTIONS["arithmetic_broadcast"] = True
 
 
 def _set_dims(
-    x: NamedArray[Any, Any], dim: _Dims, shape: _Shape | None
+    x: NamedArray[Any, Any], dim: Dims, shape: Shape | None
 ) -> NamedArray[Any, Any]:
     """
     Return a new array with given set of dimensions.

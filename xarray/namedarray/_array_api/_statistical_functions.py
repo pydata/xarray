@@ -8,26 +8,26 @@ from xarray.namedarray._array_api._utils import (
     _reduce_dims,
 )
 from xarray.namedarray._typing import (
+    AxisLike,
     Default,
-    _AxisLike,
+    Dim,
+    Dims,
+    DType,
+    ShapeType,
     _default,
-    _Dim,
-    _Dims,
-    _DType,
-    _ShapeType,
 )
 from xarray.namedarray.core import NamedArray
 
 
 def cumulative_prod(
-    x: NamedArray[_ShapeType, _DType],
+    x: NamedArray[ShapeType, DType],
     /,
     *,
-    dim: _Dim | Default = _default,
-    dtype: _DType | None = None,
+    dim: Dim | Default = _default,
+    dtype: DType | None = None,
     include_initial: bool = False,
     axis: int | None = None,
-) -> NamedArray[_ShapeType, _DType]:
+) -> NamedArray[ShapeType, DType]:
     xp = _get_data_namespace(x)
 
     a = _dims_to_axis(x, dim, axis)
@@ -74,14 +74,14 @@ def cumulative_prod(
 
 
 def cumulative_sum(
-    x: NamedArray[_ShapeType, _DType],
+    x: NamedArray[ShapeType, DType],
     /,
     *,
-    dim: _Dim | Default = _default,
-    dtype: _DType | None = None,
+    dim: Dim | Default = _default,
+    dtype: DType | None = None,
     include_initial: bool = False,
     axis: int | None = None,
-) -> NamedArray[_ShapeType, _DType]:
+) -> NamedArray[ShapeType, DType]:
     xp = _get_data_namespace(x)
 
     a = _dims_to_axis(x, dim, axis)
@@ -128,13 +128,13 @@ def cumulative_sum(
 
 
 def max(
-    x: NamedArray[Any, _DType],
+    x: NamedArray[Any, DType],
     /,
     *,
-    dims: _Dims | Default = _default,
+    dims: Dims | Default = _default,
     keepdims: bool = False,
-    axis: _AxisLike | None = None,
-) -> NamedArray[Any, _DType]:
+    axis: AxisLike | None = None,
+) -> NamedArray[Any, DType]:
     xp = _get_data_namespace(x)
     _axis = _dims_to_axis(x, dims, axis)
     _data = xp.max(x._data, axis=_axis, keepdims=keepdims)
@@ -143,13 +143,13 @@ def max(
 
 
 def mean(
-    x: NamedArray[Any, _DType],
+    x: NamedArray[Any, DType],
     /,
     *,
-    dims: _Dims | Default = _default,
+    dims: Dims | Default = _default,
     keepdims: bool = False,
-    axis: _AxisLike | None = None,
-) -> NamedArray[Any, _DType]:
+    axis: AxisLike | None = None,
+) -> NamedArray[Any, DType]:
     """
     Calculates the arithmetic mean of the input array x.
 
@@ -211,13 +211,13 @@ def mean(
 
 
 def min(
-    x: NamedArray[Any, _DType],
+    x: NamedArray[Any, DType],
     /,
     *,
-    dims: _Dims | Default = _default,
+    dims: Dims | Default = _default,
     keepdims: bool = False,
-    axis: _AxisLike | None = None,
-) -> NamedArray[Any, _DType]:
+    axis: AxisLike | None = None,
+) -> NamedArray[Any, DType]:
     xp = _get_data_namespace(x)
     _axis = _dims_to_axis(x, dims, axis)
     _data = xp.min(x._data, axis=_axis, keepdims=keepdims)
@@ -226,14 +226,14 @@ def min(
 
 
 def prod(
-    x: NamedArray[Any, _DType],
+    x: NamedArray[Any, DType],
     /,
     *,
-    dims: _Dims | Default = _default,
-    dtype: _DType | None = None,
+    dims: Dims | Default = _default,
+    dtype: DType | None = None,
     keepdims: bool = False,
-    axis: _AxisLike | None = None,
-) -> NamedArray[Any, _DType]:
+    axis: AxisLike | None = None,
+) -> NamedArray[Any, DType]:
     xp = _get_data_namespace(x)
     _axis = _dims_to_axis(x, dims, axis)
     _data = xp.prod(x._data, axis=_axis, dtype=dtype, keepdims=keepdims)
@@ -242,14 +242,14 @@ def prod(
 
 
 def std(
-    x: NamedArray[Any, _DType],
+    x: NamedArray[Any, DType],
     /,
     *,
-    dims: _Dims | Default = _default,
+    dims: Dims | Default = _default,
     correction: int | float = 0.0,
     keepdims: bool = False,
-    axis: _AxisLike | None = None,
-) -> NamedArray[Any, _DType]:
+    axis: AxisLike | None = None,
+) -> NamedArray[Any, DType]:
     xp = _get_data_namespace(x)
     _axis = _dims_to_axis(x, dims, axis)
     _data = xp.std(x._data, axis=_axis, correction=correction, keepdims=keepdims)
@@ -258,14 +258,14 @@ def std(
 
 
 def sum(
-    x: NamedArray[Any, _DType],
+    x: NamedArray[Any, DType],
     /,
     *,
-    dims: _Dims | Default = _default,
-    dtype: _DType | None = None,
+    dims: Dims | Default = _default,
+    dtype: DType | None = None,
     keepdims: bool = False,
-    axis: _AxisLike | None = None,
-) -> NamedArray[Any, _DType]:
+    axis: AxisLike | None = None,
+) -> NamedArray[Any, DType]:
     """
     Calculates the sum of the input array x.
 
@@ -287,14 +287,14 @@ def sum(
 
 
 def var(
-    x: NamedArray[Any, _DType],
+    x: NamedArray[Any, DType],
     /,
     *,
-    dims: _Dims | Default = _default,
+    dims: Dims | Default = _default,
     correction: int | float = 0.0,
     keepdims: bool = False,
-    axis: _AxisLike | None = None,
-) -> NamedArray[Any, _DType]:
+    axis: AxisLike | None = None,
+) -> NamedArray[Any, DType]:
     xp = _get_data_namespace(x)
     _axis = _dims_to_axis(x, dims, axis)
     _data = xp.var(x._data, axis=_axis, correction=correction, keepdims=keepdims)

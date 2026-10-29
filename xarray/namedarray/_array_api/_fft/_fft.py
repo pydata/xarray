@@ -11,19 +11,19 @@ from xarray.namedarray._array_api._utils import (
 from xarray.namedarray.core import NamedArray
 
 if TYPE_CHECKING:
-    from xarray.namedarray._typing import _Axes, _Axis, _Device, _DType
+    from xarray.namedarray._typing import Axes, Axis, Device, DType
 
     _Norm = Literal["backward", "ortho", "forward"]
 
 
 def fft(
-    x: NamedArray[Any, _DType],
+    x: NamedArray[Any, DType],
     /,
     *,
     n: int | None = None,
-    axis: _Axis = -1,
+    axis: Axis = -1,
     norm: _Norm = "backward",
-) -> NamedArray[Any, _DType]:
+) -> NamedArray[Any, DType]:
     xp = _get_data_namespace(x)
     _data = xp.fft.fft(x._data, n=n, axis=axis, norm=norm)
     _dims = _infer_dims(_data.shape)  # TODO: Fix dims
@@ -31,13 +31,13 @@ def fft(
 
 
 def ifft(
-    x: NamedArray[Any, _DType],
+    x: NamedArray[Any, DType],
     /,
     *,
     n: int | None = None,
-    axis: _Axis = -1,
+    axis: Axis = -1,
     norm: _Norm = "backward",
-) -> NamedArray[Any, _DType]:
+) -> NamedArray[Any, DType]:
     xp = _get_data_namespace(x)
     _data = xp.fft.ifft(x._data, n=n, axis=axis, norm=norm)
     _dims = _infer_dims(_data.shape)  # TODO: Fix dims
@@ -45,13 +45,13 @@ def ifft(
 
 
 def fftn(
-    x: NamedArray[Any, _DType],
+    x: NamedArray[Any, DType],
     /,
     *,
     s: Sequence[int] | None = None,
     axes: Sequence[int] | None = None,
     norm: _Norm = "backward",
-) -> NamedArray[Any, _DType]:
+) -> NamedArray[Any, DType]:
     xp = _get_data_namespace(x)
     _data = xp.fft.fftn(x._data, s=s, axes=axes, norm=norm)
     _dims = _infer_dims(_data.shape)  # TODO: Fix dims
@@ -59,13 +59,13 @@ def fftn(
 
 
 def ifftn(
-    x: NamedArray[Any, _DType],
+    x: NamedArray[Any, DType],
     /,
     *,
     s: Sequence[int] | None = None,
     axes: Sequence[int] | None = None,
     norm: _Norm = "backward",
-) -> NamedArray[Any, _DType]:
+) -> NamedArray[Any, DType]:
     xp = _get_data_namespace(x)
     _data = xp.fft.ifftn(x._data, s=s, axes=axes, norm=norm)
     _dims = _infer_dims(_data.shape)  # TODO: Fix dims
@@ -77,7 +77,7 @@ def rfft(
     /,
     *,
     n: int | None = None,
-    axis: _Axis = -1,
+    axis: Axis = -1,
     norm: _Norm = "backward",
 ) -> NamedArray[Any, Any]:
     xp = _get_data_namespace(x)
@@ -91,7 +91,7 @@ def irfft(
     /,
     *,
     n: int | None = None,
-    axis: _Axis = -1,
+    axis: Axis = -1,
     norm: _Norm = "backward",
 ) -> NamedArray[Any, Any]:
     xp = _get_data_namespace(x)
@@ -133,7 +133,7 @@ def hfft(
     /,
     *,
     n: int | None = None,
-    axis: _Axis = -1,
+    axis: Axis = -1,
     norm: _Norm = "backward",
 ) -> NamedArray[Any, Any]:
     xp = _get_data_namespace(x)
@@ -147,7 +147,7 @@ def ihfft(
     /,
     *,
     n: int | None = None,
-    axis: _Axis = -1,
+    axis: Axis = -1,
     norm: _Norm = "backward",
 ) -> NamedArray[Any, Any]:
     xp = _get_data_namespace(x)
@@ -161,8 +161,8 @@ def fftfreq(
     /,
     *,
     d: float = 1.0,
-    dtype: _DType | None = None,
-    device: _Device | None = None,
+    dtype: DType | None = None,
+    device: Device | None = None,
 ) -> NamedArray[Any, Any]:
     xp = _maybe_default_namespace()  # TODO: Can use device?
     try:
@@ -180,8 +180,8 @@ def rfftfreq(
     /,
     *,
     d: float = 1.0,
-    dtype: _DType | None = None,
-    device: _Device | None = None,
+    dtype: DType | None = None,
+    device: Device | None = None,
 ) -> NamedArray[Any, Any]:
     xp = _maybe_default_namespace()  # TODO: Can use device?
     try:
@@ -195,8 +195,8 @@ def rfftfreq(
 
 
 def fftshift(
-    x: NamedArray[Any, _DType], /, *, axes: _Axes | None = None
-) -> NamedArray[Any, _DType]:
+    x: NamedArray[Any, DType], /, *, axes: Axes | None = None
+) -> NamedArray[Any, DType]:
     xp = _get_data_namespace(x)
     _data = xp.fft.fftshift(x._data, axes=axes)
     _dims = _infer_dims(_data.shape)  # TODO: Fix dims
@@ -204,8 +204,8 @@ def fftshift(
 
 
 def ifftshift(
-    x: NamedArray[Any, _DType], /, *, axes: _Axes | None = None
-) -> NamedArray[Any, _DType]:
+    x: NamedArray[Any, DType], /, *, axes: Axes | None = None
+) -> NamedArray[Any, DType]:
     xp = _get_data_namespace(x)
     _data = xp.fft.ifftshift(x._data, axes=axes)
     _dims = _infer_dims(_data.shape)  # TODO: Fix dims
