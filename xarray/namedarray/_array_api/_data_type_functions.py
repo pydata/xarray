@@ -7,7 +7,7 @@ from xarray.namedarray._array_api._utils import (
     _get_namespace_dtype,
 )
 from xarray.namedarray._typing import (
-    _arrayapi,
+    arrayapi,
     _Device,
     _DType,
     _dtype,
@@ -60,7 +60,7 @@ def astype(
     <xarray.NamedArray (x: 2)> Size: 8B
     array([1, 2], dtype=int32)
     """
-    if isinstance(x._data, _arrayapi):
+    if isinstance(x._data, arrayapi):
         xp = x._data.__array_namespace__()
         return x._new(data=xp.astype(x._data, dtype, copy=copy))
 

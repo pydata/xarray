@@ -10,7 +10,7 @@ from xarray.namedarray._array_api._utils import (
 )
 from xarray.namedarray._typing import (
     Default,
-    _arrayapi,
+    arrayapi,
     _Axis,
     _AxisLike,
     _default,
@@ -139,7 +139,7 @@ def diff(
         _data = xp.diff(x._data, axis=_axis, n=n, prepend=prepend, append=append)
     except TypeError as err:
         # NumPy does not support prepend=None or append=None
-        kwargs: dict[str, int | _arrayapi] = {"axis": _axis, "n": n}
+        kwargs: dict[str, int | arrayapi] = {"axis": _axis, "n": n}
         if prepend is not None:
             if prepend.device != x.device:
                 raise ValueError(

@@ -10,7 +10,7 @@ from typing import Any, TypeGuard, cast
 from xarray.namedarray._typing import (
     _T,
     Default,
-    _arrayapi,
+    arrayapi,
     _Axes,
     _Axis,
     _AxisLike,
@@ -41,7 +41,7 @@ def _maybe_default_namespace(xp: ModuleType | None = None) -> ModuleType:
 
 
 def _get_namespace(x: Any) -> ModuleType:
-    if isinstance(x, _arrayapi):
+    if isinstance(x, arrayapi):
         return x.__array_namespace__()
 
     return _maybe_default_namespace()

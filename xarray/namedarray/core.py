@@ -35,7 +35,6 @@ from xarray.namedarray._typing import (
     ShapeType_co,
     SupportsImag,
     SupportsReal,
-    _arrayapi,
     _arrayfunction_or_api,
     _default,
     _sparsearrayfunction_or_api,
@@ -1259,7 +1258,7 @@ class NamedArray(
         return bitwise_xor(other, self)
 
     def to_device(self, device: _Device, /, stream: None = None) -> Self:
-        if isinstance(self._data, _arrayapi):
+        if isinstance(self._data, arrayapi):
             return self._replace(data=self._data.to_device(device, stream=stream))
         else:
             raise NotImplementedError("Only array api are valid.")
@@ -1284,7 +1283,7 @@ class NamedArray(
         --------
         ndarray.device
         """
-        if isinstance(self._data, _arrayapi):
+        if isinstance(self._data, arrayapi):
             return self._data.device
         else:
             try:
@@ -1294,7 +1293,7 @@ class NamedArray(
 
     @property
     def mT(self) -> NamedArray[Any, _DType_co]:
-        if isinstance(self._data, _arrayapi):
+        if isinstance(self._data, arrayapi):
             from xarray.namedarray._array_api._utils import _infer_dims
 
             _data = self._data.mT
