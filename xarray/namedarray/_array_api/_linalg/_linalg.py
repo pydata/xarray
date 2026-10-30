@@ -15,6 +15,11 @@ class EighResult(NamedTuple):
     eigenvectors: NamedArray[Any, Any]
 
 
+class EigResult(NamedTuple):
+    eigenvalues: NamedArray[Any, Any]
+    eigenvectors: NamedArray[Any, Any]
+
+
 class QRResult(NamedTuple):
     Q: NamedArray[Any, Any]
     R: NamedArray[Any, Any]
@@ -76,6 +81,12 @@ def eigh(x: NamedArray[Any, Any], /) -> EighResult:
         x._new(_dims_vals, eigvals),
         x._new(_dims_vecs, eigvecs),
     )
+
+
+    xp = _get_data_namespace(x)
+    _data = xp.linalg.eigvals(x._data)
+    _dims = _infer_dims(_data.shape)  # TODO: Fix dims
+    return x._new(_dims, _data)
 
 
 def eigvalsh(x: NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
@@ -151,7 +162,7 @@ def qr(
     x: NamedArray[Any, Any], /, *, mode: Literal["reduced", "complete"] = "reduced"
 ) -> QRResult:
     xp = _get_data_namespace(x)
-    q, r = xp.linalg.qr(x._data)
+    q, r = xp.linalg.qr(x._data, mode=mode)
     _dims_q = _infer_dims(q.shape)  # TODO: Fix dims
     _dims_r = _infer_dims(r.shape)  # TODO: Fix dims
     return QRResult(
