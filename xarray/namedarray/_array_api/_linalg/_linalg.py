@@ -72,6 +72,7 @@ def diagonal(
     return x._new(_dims, _data)
 
 
+def eig(x: NamedArray[Any, Any], /) -> EigResult:
 def eigh(x: NamedArray[Any, Any], /) -> EighResult:
     xp = _get_data_namespace(x)
     eigvals, eigvecs = xp.linalg.eigh(x._data)
@@ -83,6 +84,7 @@ def eigh(x: NamedArray[Any, Any], /) -> EighResult:
     )
 
 
+def eigvals(x: NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
     xp = _get_data_namespace(x)
     _data = xp.linalg.eigvals(x._data)
     _dims = _infer_dims(_data.shape)  # TODO: Fix dims
