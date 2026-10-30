@@ -105,6 +105,10 @@ xarray-docs/
 # pixi environments
 .pixi
 pixi.lock
+
+# array-api-tests checkout (pixi task: clone-xp-tests)
+/array-api-tests/
+
 # recipe
 /ci/recipe/recipe.yaml
 /doc/environment.yml
