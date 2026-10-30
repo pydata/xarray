@@ -242,7 +242,7 @@ __all__ += [
 
 import xarray.namedarray._array_api._fft as fft
 
-__all__ = ["fft"]
+__all__ += ["fft"]
 
 from xarray.namedarray._array_api._indexing_functions import take, take_along_axis
 
@@ -256,7 +256,7 @@ __all__ += [
 
 import xarray.namedarray._array_api._linalg as linalg
 
-__all__ = ["linalg"]
+__all__ += ["linalg"]
 
 
 from xarray.namedarray._array_api._linear_algebra_functions import (
@@ -275,6 +275,7 @@ __all__ += [
 
 from xarray.namedarray._array_api._manipulation_functions import (
     broadcast_arrays,
+    broadcast_shapes,
     broadcast_to,
     concat,
     expand_dims,
@@ -292,6 +293,7 @@ from xarray.namedarray._array_api._manipulation_functions import (
 
 __all__ += [
     "broadcast_arrays",
+    "broadcast_shapes",
     "broadcast_to",
     "concat",
     "expand_dims",

@@ -495,7 +495,7 @@ def meshgrid(
     ((3, 2, 3), ('dim_0', 'x', 'y'))
     """
     if len(arrays) == 0:
-        return []
+        return ()
 
     arr = arrays[0]
     xp = _get_data_namespace(arr)
@@ -504,7 +504,7 @@ def meshgrid(
     _dims = _infer_dims(_data_list[0].shape, _dims)
     if indexing == "xy" and len(_dims) > 1:
         _dims = _move_dims(_dims, 0, 1)
-    return [arr._new(_dims, _data) for _data in _data_list]
+    return tuple(arr._new(_dims, _data) for _data in _data_list)
 
 
 def ones(
