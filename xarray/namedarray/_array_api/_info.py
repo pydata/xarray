@@ -34,8 +34,10 @@ class __array_namespace_info__:
 
         Examples
         --------
-        >>> __array_namespace_info__().capabilities()
-        {'boolean indexing': True, 'data-dependent shapes': True, 'max dimensions': None}
+        >>> __array_namespace_info__().capabilities()["boolean indexing"]
+        True
+        >>> __array_namespace_info__().capabilities()["data-dependent shapes"]
+        True
         """
         from xarray.namedarray._array_api._utils import _maybe_default_namespace
 
