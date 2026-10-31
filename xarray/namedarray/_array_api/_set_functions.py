@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
+from xarray.namedarray._array_api._data_type_functions import _promote_scalars
 from xarray.namedarray._array_api._utils import (
     _atleast1d_dims,
     _flatten_dims,
@@ -28,21 +29,55 @@ class UniqueInverseResult(NamedTuple):
 
 
 def unique_all(x: NamedArray[Any, Any], /) -> UniqueAllResult:
+    """Return all unique elements and the metadata to reconstruct ``x``.
+
+    The returned namedtuple contains the unique elements of ``x``, the indices
+    used to reconstruct ``x`` from the unique elements, the inverse indices used
+    to do the same, and the counts for each unique element in ``x``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> x = NamedArray(("x",), np.array([0, 1, 2, 2], dtype=int))
+    >>> x_unique = unique_all(x)
+    >>> x_unique.values
+    <xarray.NamedArray (x: 3)> Size: 24B
+    array([0, 1, 2])
+    >>> x_unique.indices
+    <xarray.NamedArray (x: 3)> Size: 24B
+    array([0, 1, 2])
+    >>> x_unique.inverse_indices
+    <xarray.NamedArray (x: 4)> Size: 32B
+    array([0, 1, 2, 2])
+    >>> x_unique.counts
+    <xarray.NamedArray (x: 3)> Size: 24B
+    array([1, 1, 2])
+
+    Multidimensional arrays keep the original dims for ``inverse_indices``:
+
+    >>> x = NamedArray(("x", "y"), np.array([[0, 1], [2, 2]], dtype=int))
+    >>> x_unique = unique_all(x)
+    >>> x_unique.values
+    <xarray.NamedArray (('x', 'y'): 3)> Size: 24B
+    array([0, 1, 2])
+    >>> x_unique.inverse_indices
+    <xarray.NamedArray (x: 2, y: 2)> Size: 32B
+    array([[0, 1],
+           [2, 2]])
+    """
     xp = _get_data_namespace(x)
     values, indices, inverse_indices, counts = xp.unique_all(x._data)
     _dims = _flatten_dims(_atleast1d_dims(x.dims))
     return UniqueAllResult(
         NamedArray(_dims, values),
         NamedArray(_dims, indices),
-        NamedArray(_flatten_dims(x.dims), inverse_indices),
+        NamedArray(x.dims, inverse_indices),
         NamedArray(_dims, counts),
     )
 
 
 def unique_counts(x: NamedArray[Any, Any], /) -> UniqueCountsResult:
-    """
-    Returns the unique elements of an input array x and the corresponding
-    counts for each unique element in x.
+    """Return the unique elements of an input array x and the corresponding counts for each unique element in x.
 
     Examples
     --------
@@ -75,9 +110,7 @@ def unique_counts(x: NamedArray[Any, Any], /) -> UniqueCountsResult:
 
 
 def unique_inverse(x: NamedArray[Any, Any], /) -> UniqueInverseResult:
-    """
-    Returns the unique elements of an input array x and the indices
-    from the set of unique elements that reconstruct x.
+    """Return the unique elements of an input array x and the indices from the set of unique elements that reconstruct x.
 
     Examples
     --------
@@ -110,8 +143,7 @@ def unique_inverse(x: NamedArray[Any, Any], /) -> UniqueInverseResult:
 
 
 def unique_values(x: NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
-    """
-    Returns the unique elements of an input array x.
+    """Return the unique elements of an input array x.
 
     Examples
     --------
@@ -145,12 +177,22 @@ def isin(
     *,
     invert: bool = False,
 ) -> NamedArray[Any, Any]:
-    """
-    Tests for each element in x1 whether the element is in x2.
+    """Test for each element in x1 whether the element is in x2.
 
     Examples
     --------
-    >>> 1
+    >>> import numpy as np
+    >>> x1 = NamedArray(("x",), np.array([1, 2, 3]))
+    >>> x2 = NamedArray(("y",), np.array([2, 5]))
+    >>> isin(x1, x2)
+    <xarray.NamedArray (x: 3)> Size: 3B
+    array([False,  True, False])
+
+    Python scalars are promoted to the data type of the other argument:
+
+    >>> isin(x1, 2)
+    <xarray.NamedArray (x: 3)> Size: 3B
+    array([False,  True, False])
     """
     x1_arr, x2_arr = _promote_scalars(x1, x2, "integer", "isin")
 
