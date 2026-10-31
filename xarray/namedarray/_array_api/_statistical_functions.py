@@ -48,28 +48,9 @@ def cumulative_prod(
     else:
         _axis = _axis_none
 
-    try:
-        _data = xp.cumulative_prod(
-            x._data, axis=_axis, dtype=dtype, include_initial=include_initial
-        )
-    except AttributeError:
-        # Use np.cumprod until new name is introduced:
-        # np.cumsum does not support include_initial
-        if include_initial:
-            if _axis < 0:
-                _axis += x.ndim
-            d = xp.concat(
-                [
-                    xp.ones(
-                        x.shape[:_axis] + (1,) + x.shape[_axis + 1 :], dtype=x.dtype
-                    ),
-                    x._data,
-                ],
-                axis=_axis,
-            )
-        else:
-            d = x._data
-        _data = xp.cumprod(d, axis=_axis, dtype=dtype)
+    _data = xp.cumulative_prod(
+        x._data, axis=_axis, dtype=dtype, include_initial=include_initial
+    )
     return x._new(dims=x.dims, data=_data)
 
 
@@ -102,28 +83,9 @@ def cumulative_sum(
     else:
         _axis = _axis_none
 
-    try:
-        _data = xp.cumulative_sum(
-            x._data, axis=_axis, dtype=dtype, include_initial=include_initial
-        )
-    except AttributeError:
-        # Use np.cumsum until new name is introduced:
-        # np.cumsum does not support include_initial
-        if include_initial:
-            if _axis < 0:
-                _axis += x.ndim
-            d = xp.concat(
-                [
-                    xp.zeros(
-                        x.shape[:_axis] + (1,) + x.shape[_axis + 1 :], dtype=x.dtype
-                    ),
-                    x._data,
-                ],
-                axis=_axis,
-            )
-        else:
-            d = x._data
-        _data = xp.cumsum(d, axis=_axis, dtype=dtype)
+    _data = xp.cumulative_sum(
+        x._data, axis=_axis, dtype=dtype, include_initial=include_initial
+    )
     return x._new(dims=x.dims, data=_data)
 
 
@@ -150,8 +112,7 @@ def mean(
     keepdims: bool = False,
     axis: AxisLike | None = None,
 ) -> NamedArray[Any, DType]:
-    """
-    Calculates the arithmetic mean of the input array x.
+    """Calculate the arithmetic mean of the input array x.
 
     Parameters
     ----------
@@ -266,8 +227,7 @@ def sum(
     keepdims: bool = False,
     axis: AxisLike | None = None,
 ) -> NamedArray[Any, DType]:
-    """
-    Calculates the sum of the input array x.
+    """Calculate the sum of the input array x.
 
     Examples
     --------
