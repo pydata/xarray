@@ -58,3 +58,11 @@ array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is +infinity a
 array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is NaN and imag(x_i) is +0) -> NaN + 0j]
 array_api_tests/test_special_cases.py::test_unary[tanh(real(x_i) is +0 and imag(x_i) is +infinity) -> +0 + NaN j]
 array_api_tests/test_special_cases.py::test_unary[tanh(real(x_i) is +0 and imag(x_i) is NaN) -> +0 + NaN j]
+
+# The test suite checks these functions by comparing slices positionally, and
+# rebuilds the expected slices with freshly created (auto-named) arrays.
+# NamedArray dims are labels, so such comparisons broadcast by name instead of
+# by position, which does not work for functions that relabel or reorder axes.
+array_api_tests/test_linalg.py::test_cross
+array_api_tests/test_linalg.py::test_matrix_transpose
+array_api_tests/test_linalg.py::test_linalg_matrix_transpose
