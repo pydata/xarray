@@ -15,9 +15,9 @@ from xarray.namedarray._typing import (
     Dim,
     Dims,
     DimsLike2,
+    IndexKey,
     IndexKeys,
     IndexKeysDims,
-    IndexKeysNoEllipsis,
     Shape,
     T,
     _default,
@@ -52,8 +52,7 @@ def _get_data_namespace(x: NamedArray[Any, Any]) -> ModuleType:
 
 
 def _get_namespace_dtype(dtype: dtype[Any] | None = None) -> ModuleType:
-    """
-    Attempt to get the namespace from dtype.
+    """Attempt to get the namespace from dtype.
 
     Examples
     --------
@@ -84,8 +83,7 @@ def _is_single_dim(dims: DimsLike2) -> TypeGuard[Dim]:
 
 
 def _normalize_dimensions(dims: DimsLike2) -> Dims:
-    """
-    Normalize dimensions.
+    """Normalize dimensions.
 
     Examples
     --------
@@ -112,8 +110,7 @@ def _infer_dims(
     shape: Shape,
     dims: DimsLike2 | Default = _default,
 ) -> Dims:
-    """
-    Create default dim names if no dims were supplied.
+    """Create default dim names if no dims were supplied.
 
     Examples
     --------
@@ -151,8 +148,7 @@ def _infer_dims(
 
 
 def _normalize_axis_index(axis: int, ndim: int) -> int:
-    """
-    Normalize axis index to positive values.
+    """Normalize axis index to positive values.
 
     Parameters
     ----------
@@ -194,7 +190,6 @@ def _normalize_axis_index(axis: int, ndim: int) -> int:
      ...
     ValueError: axis -4 is out of bounds for array of dimension 3
     """
-
     if -ndim > axis or axis >= ndim:
         raise ValueError(f"axis {axis} is out of bounds for array of dimension {ndim}")
 
@@ -207,8 +202,7 @@ def _normalize_axis_tuple(
     argname: str | None = None,
     allow_duplicate: bool = False,
 ) -> Axes:
-    """
-    Normalizes an axis argument into a tuple of non-negative integer axes.
+    """Normalize an axis argument into a tuple of non-negative integer axes.
 
     This handles shorthands such as ``1`` and converts them to ``(1,)``,
     as well as performing the handling of negative indices covered by
@@ -273,12 +267,10 @@ def _assert_either_dim_or_axis(
 def _dims_to_axis(
     x: NamedArray[Any, Any], dims: DimsLike2 | Default, axis: AxisLike | None
 ) -> Axes | None:
-    """
-    Convert dims to axis indices.
+    """Convert dims to axis indices.
 
     Examples
     --------
-
     Convert to dims to axis values
     >>> import numpy as np
     >>> x = NamedArray(("x", "y", "z"), np.zeros((1, 2, 3)))
@@ -348,8 +340,7 @@ def _dim_to_axis(
     *,
     axis_default: int | None = None,
 ) -> int:
-    """
-    Convert dim to axis.
+    """Convert dim to axis.
 
     Examples
     --------
@@ -389,8 +380,7 @@ def _dim_to_axis(
 
 
 def _new_unique_dim_name(dims: Dims, i: int | None = None) -> Dim:
-    """
-    Get a new unique dimension name.
+    """Get a new unique dimension name.
 
     Examples
     --------
@@ -424,11 +414,15 @@ def _insert_dim(dims: Dims, dim: Dim | Default, axis: Axis) -> Dims:
 def _filter_next_false(
     predicate: Callable[..., bool], iterable: Iterable[T]
 ) -> Iterator[T]:
-    """
-    Make an iterator that filters elements from the iterable returning only those
-    for which the predicate returns a false value for the second time.
+    """Make an iterator that filters elements from the iterable returning only those for which the predicate returns a false value for the second time.
 
     Variant on itertools.filterfalse but doesn't filter until the 2 second False.
+
+    Yields
+    ------
+    element
+        Elements of ``iterable``, except the ones from the second false value of
+        ``predicate`` onwards.
 
     Examples
     --------
@@ -444,9 +438,8 @@ def _filter_next_false(
         yield x
 
 
-def _replace_ellipsis(key: IndexKeys, ndim: int) -> IndexKeysNoEllipsis:
-    """
-    Replace ... with slices, :, : ,:
+def _replace_ellipsis(key: IndexKeysDims, ndim: int) -> IndexKeysDims:
+    """Replace ... with slices, :, : ,:.
 
     Examples
     --------
@@ -456,6 +449,8 @@ def _replace_ellipsis(key: IndexKeys, ndim: int) -> IndexKeysNoEllipsis:
     (slice(None, None, None), slice(None, None, None), None)
     >>> _replace_ellipsis((Ellipsis, None, Ellipsis), 2)
     (slice(None, None, None), slice(None, None, None), None)
+    >>> _replace_ellipsis((Ellipsis, ("x", "y")), 2)
+    (slice(None, None, None), ('x', 'y'))
     """
     # https://github.com/dask/dask/blob/569abf8e8048cbfb1d750900468dda0de7c56358/dask/array/slicing.py#L701
     key = tuple(_filter_next_false(lambda x: x is not Ellipsis, key))
@@ -490,8 +485,7 @@ def _check_indexing_dims(original_dims: Dims, indexing_dims: Dims) -> None:
 
 
 def _dims_from_tuple_indexing(dims: Dims, key: IndexKeysDims) -> Dims:
-    """
-    Get the expected dims when using tuples in __getitem__.
+    """Get the expected dims when using tuples in __getitem__.
 
     Examples
     --------
@@ -533,6 +527,25 @@ def _dims_from_tuple_indexing(dims: Dims, key: IndexKeysDims) -> Dims:
     >>> key = (NamedArray(("x", "y"), np.array([[0]])).dims,)
     >>> _dims_from_tuple_indexing(("x",), key)
     ('x', 'y')
+
+    Multiple indexing arrays are broadcast against one another, and their dims
+    replace the indexed dims. When the indexing arrays are separated by slices
+    their dims come first. (The dim names of the indexing arrays do not match
+    the indexed dims, which raises a warning that is ignored here):
+
+    >>> import warnings
+    >>> key = (NamedArray(("i",), np.array([0])).dims, slice(None),
+    ...        NamedArray(("i",), np.array([0, 1])).dims)
+    >>> with warnings.catch_warnings():
+    ...     _ = warnings.simplefilter("ignore")
+    ...     _dims_from_tuple_indexing(("x", "y", "z"), key)
+    ('i', 'y')
+    >>> key = (NamedArray(("i",), np.array([0])).dims,
+    ...        NamedArray(("i",), np.array([0, 1])).dims, slice(None))
+    >>> with warnings.catch_warnings():
+    ...     _ = warnings.simplefilter("ignore")
+    ...     _dims_from_tuple_indexing(("x", "y", "z"), key)
+    ('i', 'z')
     """
     key_no_ellipsis = _replace_ellipsis(key, len(dims))
 
@@ -596,8 +609,7 @@ def _dims_from_tuple_indexing(dims: Dims, key: IndexKeysDims) -> Dims:
 
 
 def _atleast1d_dims(dims: Dims) -> Dims:
-    """
-    Set dims atleast 1-dimensional.
+    """Set dims atleast 1-dimensional.
 
     Examples
     --------
@@ -612,8 +624,7 @@ def _atleast1d_dims(dims: Dims) -> Dims:
 
 
 def _flatten_dims(dims: Dims) -> Dims:
-    """
-    Flatten multidimensional dims to 1-dimensional.
+    """Flatten multidimensional dims to 1-dimensional.
 
     Examples
     --------
@@ -628,8 +639,7 @@ def _flatten_dims(dims: Dims) -> Dims:
 
 
 def _move_dims(dims: Dims, source: AxisLike, destination: AxisLike) -> Dims:
-    """
-    Move dims position in source to the destination position.
+    """Move dims position in source to the destination position.
 
     Examples
     --------
@@ -655,8 +665,7 @@ def _move_dims(dims: Dims, source: AxisLike, destination: AxisLike) -> Dims:
 
 
 def _reduce_dims(dims: Dims, *, axis: AxisLike | None, keepdims: bool) -> Dims:
-    """
-    Reduce dims according to axis.
+    """Reduce dims according to axis.
 
     Examples
     --------
@@ -690,8 +699,7 @@ def _reduce_dims(dims: Dims, *, axis: AxisLike | None, keepdims: bool) -> Dims:
 
 
 def _squeeze_dims(dims: Dims, shape: Shape, axis: AxisLike) -> Dims:
-    """
-    Squeeze dims.
+    """Squeeze dims.
 
     Examples
     --------
@@ -743,8 +751,7 @@ def _isnone(shape: Shape) -> tuple[bool, ...]:
 
 
 def _broadcast_dims(*arrays: NamedArray[Any, Any]) -> tuple[Dims, Shape]:
-    """
-    Get the expected broadcasted dims.
+    """Get the expected broadcasted dims.
 
     Examples
     --------
