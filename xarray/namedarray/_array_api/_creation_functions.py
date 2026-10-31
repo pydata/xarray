@@ -37,8 +37,7 @@ def arange(
     device: Device | None = None,
     dims: DimsLike2 | Default = _default,
 ) -> NamedArray[Shape1D, DType]:
-    """
-    Returns evenly spaced values within the half-open interval [start, stop) as a one-dimensional array.
+    """Return evenly spaced values within the half-open interval [start, stop) as a one-dimensional array.
 
     Examples
     --------
@@ -92,7 +91,7 @@ def asarray(
     obj: duckarray[ShapeType, DType],
     /,
     *,
-    dtype: None,
+    dtype: None = None,
     device: Device | None = None,
     copy: bool | None = None,
     dims: DimsLike2 | Default = ...,
@@ -102,7 +101,7 @@ def asarray(
     obj: ArrayLike,
     /,
     *,
-    dtype: None,
+    dtype: None = None,
     device: Device | None = ...,
     copy: bool | None = ...,
     dims: DimsLike2 | Default = ...,
@@ -116,8 +115,7 @@ def asarray(
     copy: bool | None = None,
     dims: DimsLike2 | Default = _default,
 ) -> NamedArray[ShapeType, DType] | NamedArray[Any, Any]:
-    """
-    Create a NamedArray from an array-like object.
+    """Create a NamedArray from an array-like object.
 
     Examples
     --------
@@ -171,7 +169,10 @@ def asarray(
             return data
         else:
             return NamedArray(
-                data.dims if isinstance(dims, Default) else dims, new_data, data.attrs
+                # a single dim such as "xy" must not be iterated into ("x", "y"):
+                data.dims if isinstance(dims, Default) else _normalize_dimensions(dims),
+                new_data,
+                data.attrs,
             )
 
     xp = _get_namespace(data)
@@ -187,8 +188,7 @@ def empty(
     device: Device | None = None,
     dims: DimsLike2 | Default = _default,
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Returns an uninitialized array having a specified shape.
+    """Return an uninitialized array having a specified shape.
 
     Examples
     --------
@@ -219,8 +219,7 @@ def empty_like(
     dtype: DType | None = None,
     device: Device | None = None,
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Returns an uninitialized array with the same shape as an input array x.
+    """Return an uninitialized array with the same shape as an input array x.
 
     Examples
     --------
@@ -244,8 +243,7 @@ def eye(
     device: Device | None = None,
     dims: DimsLike2 | Default = _default,
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Returns a two-dimensional array with ones on the kth diagonal and zeros elsewhere.
+    """Return a two-dimensional array with ones on the kth diagonal and zeros elsewhere.
 
     Examples
     --------
@@ -280,9 +278,7 @@ def from_dlpack(
     device: Device | None = None,
     copy: bool | None = None,
 ) -> NamedArray[Any, Any]:
-    """
-    Returns a new array containing the data from another (array) object with a __dlpack__ method.
-    """
+    """Return a new array containing the data from another (array) object with a __dlpack__ method."""
     if isinstance(x, NamedArray):
         xp = _get_data_namespace(x)
         _device = x.device if device is None else device
@@ -304,8 +300,7 @@ def full(
     device: Device | None = None,
     dims: DimsLike2 | Default = _default,
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Returns a new array having a specified shape and filled with fill_value.
+    """Return a new array having a specified shape and filled with fill_value.
 
     Examples
     --------
@@ -339,8 +334,7 @@ def full_like(
     dtype: DType | None = None,
     device: Device | None = None,
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Returns a new array filled with fill_value and having the same shape as an input array x.
+    """Return a new array filled with fill_value and having the same shape as an input array x.
 
     Examples
     --------
@@ -375,8 +369,7 @@ def linspace(
     endpoint: bool = True,
     dims: DimsLike2 | Default = _default,
 ) -> NamedArray[Shape1D, DType]:
-    """
-    Returns evenly spaced numbers over a specified interval.
+    """Return evenly spaced numbers over a specified interval.
 
     Examples
     --------
@@ -410,8 +403,7 @@ def linspace(
 def meshgrid(
     *arrays: NamedArray[Any, Any], indexing: str = "xy"
 ) -> tuple[NamedArray[Any, Any], ...]:
-    """
-    Returns coordinate matrices from coordinate vectors.
+    """Return coordinate matrices from coordinate vectors.
 
     Note: broadcast_arrays might be a better option for namedarrays.
 
@@ -514,10 +506,10 @@ def ones(
     device: Device | None = None,
     dims: DimsLike2 | Default = _default,
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Returns a new array having a specified shape and filled with ones.
+    """Return a new array having a specified shape and filled with ones.
 
     Examples
+    --------
     >>> import numpy as np
     >>> ones((2, 2))
     <xarray.NamedArray (dim_1: 2, dim_0: 2)> Size: 32B
@@ -543,8 +535,7 @@ def ones_like(
     dtype: DType | None = None,
     device: Device | None = None,
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Returns a new array filled with ones and having the same shape as an input array x.
+    """Return a new array filled with ones and having the same shape as an input array x.
 
     Examples
     --------
@@ -562,8 +553,7 @@ def ones_like(
 def tril(
     x: NamedArray[ShapeType, DType], /, *, k: int = 0
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Returns the lower triangular part of a matrix (or a stack of matrices) x.
+    """Return the lower triangular part of a matrix (or a stack of matrices) x.
 
     Examples
     --------
@@ -582,8 +572,7 @@ def tril(
 def triu(
     x: NamedArray[ShapeType, DType], /, *, k: int = 0
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Returns the upper triangular part of a matrix (or a stack of matrices) x.
+    """Return the upper triangular part of a matrix (or a stack of matrices) x.
 
     Examples
     --------
@@ -606,10 +595,10 @@ def zeros(
     device: Device | None = None,
     dims: DimsLike2 | Default = _default,
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Returns a new array having a specified shape and filled with ones.
+    """Return a new array having a specified shape and filled with ones.
 
     Examples
+    --------
     >>> import numpy as np
     >>> zeros((2, 2))
     <xarray.NamedArray (dim_1: 2, dim_0: 2)> Size: 32B
@@ -635,8 +624,7 @@ def zeros_like(
     dtype: DType | None = None,
     device: Device | None = None,
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Returns a new array filled with zeros and having the same shape as an input array x.
+    """Return a new array filled with zeros and having the same shape as an input array x.
 
     Examples
     --------
