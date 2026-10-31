@@ -45,9 +45,7 @@ def add(
     x2: NamedArray[Any, Any] | bool | int | float | complex,
     /,
 ) -> NamedArray[Any, Any]:
-    """
-    Calculates the sum for each element x1_i of the input array x1 with the
-    respective element x2_i of the input array x2.
+    """Calculate the sum for each element x1_i of the input array x1 with the respective element x2_i of the input array x2.
 
     Examples
     --------
@@ -335,12 +333,10 @@ def hypot(
 
 
 def imag(
-    x: NamedArray[ShapeType, np.dtype[SupportsImag[ScalarType]]],
-    /,  # type: ignore[type-var]
+    x: NamedArray[ShapeType, np.dtype[SupportsImag[ScalarType]]],  # type: ignore[type-var]
+    /,
 ) -> NamedArray[ShapeType, np.dtype[ScalarType]]:
-    """
-    Returns the imaginary component of a complex number for each element x_i of the
-    input array x.
+    """Return the imaginary component of a complex number for each element x_i of the input array x.
 
     Parameters
     ----------
@@ -553,10 +549,7 @@ def nextafter(
     x2: NamedArray[ShapeType, DType] | int | float,
     /,
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Returns the next representable floating-point value for each element x1_i of the
-    input array x1 in the direction of the respective element x2_i of the input
-    array x2.
+    """Return the next representable floating-point value for each element x1_i of the input array x1 in the direction of the respective element x2_i of the input array x2.
 
     Examples
     --------
@@ -617,12 +610,10 @@ def pow(
 
 
 def real(
-    x: NamedArray[ShapeType, np.dtype[SupportsReal[ScalarType]]],
-    /,  # type: ignore[type-var]
+    x: NamedArray[ShapeType, np.dtype[SupportsReal[ScalarType]]],  # type: ignore[type-var]
+    /,
 ) -> NamedArray[ShapeType, np.dtype[ScalarType]]:
-    """
-    Returns the real component of a complex number for each element x_i of the
-    input array x.
+    """Return the real component of a complex number for each element x_i of the input array x.
 
     Parameters
     ----------
