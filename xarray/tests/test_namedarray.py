@@ -12,6 +12,8 @@ from packaging.version import Version
 
 from xarray.core.indexing import ExplicitlyIndexed
 from xarray.namedarray._typing import (
+    DUMMY_DEVICE,
+    Default,
     DimType_co,
     DType_co,
     ShapeType_co,
@@ -29,7 +31,7 @@ if TYPE_CHECKING:
 
     from xarray.namedarray._typing import (
         AttrsLike,
-        Default,
+        Device,
         DuckArray,
         IndexKeyLike,
         IntOrUnknown,
@@ -82,6 +84,21 @@ class CustomArrayIndexable[ShapeType_co, DType_co: np.dtype[Any]](
 
     def __array_namespace__(self) -> ModuleType:
         return np
+
+    # Members required by the arrayapi protocol, matching numpy:
+    def to_device(
+        self, device: Device, /, stream: None = None
+    ) -> CustomArrayIndexable[Any, DType_co]:
+        # the wrapped array is always host-resident:
+        return self
+
+    @property
+    def device(self) -> Device:
+        return getattr(self.array, "device", DUMMY_DEVICE)
+
+    @property
+    def mT(self) -> CustomArrayIndexable[Any, DType_co]:
+        return type(self)(array=np.swapaxes(cast(Any, self.array), -1, -2))
 
 
 def check_duck_array_typevar[DType: np.dtype[Any]](
@@ -450,7 +467,7 @@ class TestNamedArray(NamedArraySubclassobjects):
                 dims_ = copy.copy(self._dims) if dims is _default else dims
 
                 attrs_: Mapping[Any, Any] | None
-                if attrs is _default:
+                if isinstance(attrs, Default):
                     attrs_ = None if self._attrs is None else self._attrs.copy()
                 else:
                     attrs_ = attrs
@@ -533,7 +550,7 @@ class TestNamedArray(NamedArraySubclassobjects):
                 dims_ = copy.copy(self._dims) if dims is _default else dims
 
                 attrs_: Mapping[Any, Any] | None
-                if attrs is _default:
+                if isinstance(attrs, Default):
                     attrs_ = None if self._attrs is None else self._attrs.copy()
                 else:
                     attrs_ = attrs
