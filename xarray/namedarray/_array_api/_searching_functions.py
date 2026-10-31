@@ -63,8 +63,7 @@ def count_nonzero(
     keepdims: bool = False,
     axis: int | tuple[int, ...] | None = None,
 ) -> NamedArray[Any, Any]:
-    """
-    Counts the number of array elements which are non-zero.
+    """Count the number of array elements which are non-zero.
 
     Examples
     --------
@@ -95,15 +94,19 @@ def nonzero(x: NamedArray[Any, Any], /) -> tuple[NamedArray[Any, Any], ...]:
 
 
 def searchsorted(
-    x1: NamedArray[Any, Any],
-    x2: NamedArray[Any, Any],
+    x1: NamedArray[Any, Any] | int | float | complex | bool,
+    x2: NamedArray[Any, Any] | int | float | complex | bool,
     /,
     *,
     side: Literal["left", "right"] = "left",
     sorter: NamedArray[Any, Any] | None = None,
 ) -> NamedArray[Any, Any]:
-    xp = _get_data_namespace(x1)
-    _data = xp.searchsorted(x1._data, x2._data, side=side, sorter=sorter)
+    x1_arr, x2_arr = _promote_scalars(x1, x2, "real numeric", "searchsorted")
+    xp = _get_data_namespace(x1_arr)
+    _sorter = sorter._data if isinstance(sorter, NamedArray) else sorter
+    _data = xp.asarray(
+        xp.searchsorted(x1_arr._data, x2_arr._data, side=side, sorter=_sorter)
+    )
     # TODO: Check dims, probably can do it smarter:
     _dims = _infer_dims(_data.shape)
     return NamedArray(_dims, _data)
