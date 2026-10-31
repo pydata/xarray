@@ -29,8 +29,7 @@ if TYPE_CHECKING:
 
 class __array_namespace_info__:
     def capabilities(self) -> Capabilities:
-        """
-        Returns a dictionary of array library capabilities.
+        """Return a dictionary of array library capabilities.
 
         Examples
         --------
@@ -45,7 +44,7 @@ class __array_namespace_info__:
         info = xp.__array_namespace_info__()
 
         # Default capabilities:
-        out = {
+        out: Capabilities = {
             "boolean indexing": False,
             "data-dependent shapes": False,
             "max dimensions": None,
@@ -57,8 +56,7 @@ class __array_namespace_info__:
         return out
 
     def default_device(self) -> Device:
-        """
-        Returns the default device.
+        """Return the default device.
 
         Examples
         --------
@@ -76,8 +74,7 @@ class __array_namespace_info__:
         *,
         device: Device | None = None,  # TODO: not used?
     ) -> DefaultDataTypes:
-        """
-        Returns a dictionary containing default data types.
+        """Return a dictionary containing default data types.
 
         Examples
         --------
@@ -98,8 +95,7 @@ class __array_namespace_info__:
         device: Device | None = None,
         kind: str | tuple[str, ...] | None = None,
     ) -> DataTypes:
-        """
-        Returns a dictionary of supported Array API data types.
+        """Return a dictionary of supported Array API data types.
 
         Examples
         --------
@@ -182,8 +178,7 @@ class __array_namespace_info__:
         raise ValueError(f"unsupported kind: {kind!r}")
 
     def devices(self) -> tuple[Device, ...]:
-        """
-        Returns a list of supported devices which are available at runtime.
+        """Return a list of supported devices which are available at runtime.
 
         Examples
         --------
