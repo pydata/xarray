@@ -26,8 +26,7 @@ def astype(
     copy: bool = True,
     device: Device | None = None,
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Copies an array to a specified data type irrespective of Type Promotion Rules rules.
+    """Copy an array to a specified data type irrespective of Type Promotion Rules rules.
 
     Parameters
     ----------
@@ -79,8 +78,7 @@ def can_cast(from_: dtype[Any] | NamedArray[Any, Any], to: dtype[Any], /) -> boo
 
 
 def finfo(type: dtype[Any] | NamedArray[Any, Any], /) -> FInfo:
-    """
-    Machine limits for floating-point data types.
+    """Machine limits for floating-point data types.
 
     Examples
     --------
@@ -106,8 +104,7 @@ def finfo(type: dtype[Any] | NamedArray[Any, Any], /) -> FInfo:
 
 
 def iinfo(type: dtype[Any] | NamedArray[Any, Any], /) -> IInfo:
-    """
-    Machine limits for integer data types.
+    """Machine limits for integer data types.
 
     Examples
     --------
@@ -147,12 +144,10 @@ def result_type(
     | bool
     | dtype[Any],
 ) -> dtype[Any]:
-    """
-    Returns the dtype that results from applying type promotion rules to the arguments.
+    """Return the dtype that results from applying type promotion rules to the arguments.
 
     Examples
     --------
-
     Array and Array
 
     >>> import numpy as np
@@ -208,8 +203,11 @@ def _promote_scalars(
     dtype_category: str | None = None,
     func_name: str = "",
 ) -> tuple[NamedArray[Any, Any], NamedArray[Any, Any]]:
-    """
-    Promote at most one of x1 or x2 to an array from a Python scalar
+    """Promote at most one of x1 or x2 to an array from a Python scalar.
+
+    Only arrays and numbers are accepted, as in the array API. Dimension-less
+    array-likes such as lists are passed through untouched; xarray's permissive
+    operators on Variable are the ones that accept them.
 
     Examples
     --------
@@ -219,16 +217,20 @@ def _promote_scalars(
     (<xarray.NamedArray ()> Size: 1B
     array(-2, dtype=int8), <xarray.NamedArray ()> Size: 1B
     array(3, dtype=int8))
+    >>> x = NamedArray(("x",), np.array([1, 2, 3]))
+    >>> _promote_scalars(x, [1, 2, 3])[1]
+    [1, 2, 3]
 
     """
-    x1_is_scalar = isinstance(x1, bool | int | float | complex)
-    x2_is_scalar = isinstance(x2, bool | int | float | complex)
-    if x1_is_scalar and x2_is_scalar:
-        raise TypeError(f"At least one of x1 and x2 must be an array in {func_name}")
-    elif x1_is_scalar:
+    if isinstance(x1, bool | int | float | complex):
+        if isinstance(x2, bool | int | float | complex):
+            raise TypeError(
+                f"At least one of x1 and x2 must be an array in {func_name}"
+            )
         x1 = x2._promote_scalar(x1, dtype_category, func_name)
-    elif x2_is_scalar:
+    elif isinstance(x2, bool | int | float | complex):
         x2 = x1._promote_scalar(x2, dtype_category, func_name)
+
     return x1, x2
 
 
