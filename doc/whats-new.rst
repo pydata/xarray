@@ -113,6 +113,14 @@ Breaking Changes
   one, as announced in v2025.01.2. Pass ``time_unit="ns"`` to retain the previous
   behavior (:issue:`11721`).
   By `Jakub Omylak <https://github.com/jomylak>`_.
+- When combining or comparing attributes, e.g. with
+  ``combine_attrs="drop_conflicts"`` or :py:meth:`DataArray.identical`, ``None``
+  is no longer considered equal to other missing values like ``NaN``, ``NaT``
+  or ``pd.NA``. Attributes that are non-NumPy duck arrays, e.g. pint quantities
+  or sparse arrays, are now compared by value like NumPy arrays, so equal
+  values are kept instead of dropped. Lazy arrays, such as dask arrays, are
+  never computed for these comparisons (:issue:`11841`, :pull:`11845`).
+  By `David Hoese <https://github.com/djhoese>`_.
 
 
 Deprecations
@@ -401,11 +409,12 @@ Bug Fixes
   :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
   when grouping by a chunked array (:issue:`12152`, :pull:`12153`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
-- Comparing attributes that hold dask arrays, e.g. in arithmetic with
-  ``keep_attrs=True`` or ``combine_attrs="drop_conflicts"``, no longer computes
-  them. Such attributes are only considered equal if their dask tokens match.
+- Comparing attributes that hold dask arrays or dask-backed xarray objects,
+  e.g. in arithmetic with ``keep_attrs=True`` or
+  ``combine_attrs="drop_conflicts"``, no longer computes them. Such attributes
+  are only considered equal if they are dask arrays with matching dask tokens.
   :py:meth:`DataArray.identical` and :py:meth:`Dataset.identical` also no longer
-  raise ``ValueError`` for these attributes (:issue:`11841`).
+  raise ``ValueError`` for these attributes (:issue:`11841`, :pull:`11845`).
   By `David Hoese <https://github.com/djhoese>`_.
 
 
