@@ -401,6 +401,12 @@ Bug Fixes
   :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
   when grouping by a chunked array (:issue:`12152`, :pull:`12153`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Comparing attributes that hold dask arrays, e.g. in arithmetic with
+  ``keep_attrs=True`` or ``combine_attrs="drop_conflicts"``, no longer computes
+  them. Such attributes are only considered equal if their dask tokens match.
+  :py:meth:`DataArray.identical` and :py:meth:`Dataset.identical` also no longer
+  raise ``ValueError`` for these attributes (:issue:`11841`).
+  By `David Hoese <https://github.com/djhoese>`_.
 
 
 Documentation
