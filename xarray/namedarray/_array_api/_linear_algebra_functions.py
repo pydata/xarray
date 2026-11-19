@@ -71,8 +71,7 @@ def tensordot(
 
 
 def matrix_transpose(x: NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
-    """
-    Transposes a matrix (or a stack of matrices) x.
+    """Transposes a matrix (or a stack of matrices) x.
 
     Examples
     --------
@@ -101,8 +100,7 @@ def matrix_transpose(x: NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
 def vecdot(
     x1: NamedArray[Any, Any], x2: NamedArray[Any, Any], /, *, axis: int = -1
 ) -> NamedArray[Any, Any]:
-    """
-    Computes the (vector) dot product of two arrays.
+    """Compute the (vector) dot product of two arrays.
 
     Examples
     --------
