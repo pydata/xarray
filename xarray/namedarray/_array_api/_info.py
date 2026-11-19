@@ -17,6 +17,7 @@ from xarray.namedarray._array_api._dtypes import (
     uint32,
     uint64,
 )
+from xarray.namedarray._array_api._utils import _maybe_default_namespace
 
 if TYPE_CHECKING:
     from xarray.namedarray._typing import (
@@ -38,8 +39,6 @@ class __array_namespace_info__:
         >>> __array_namespace_info__().capabilities()["data-dependent shapes"]
         True
         """
-        from xarray.namedarray._array_api._utils import _maybe_default_namespace
-
         xp = _maybe_default_namespace()
         info = xp.__array_namespace_info__()
 
@@ -63,8 +62,6 @@ class __array_namespace_info__:
         >>> __array_namespace_info__().default_device()
         'cpu'
         """
-        from xarray.namedarray._array_api._utils import _maybe_default_namespace
-
         xp = _maybe_default_namespace()
         info = xp.__array_namespace_info__()
         return info.default_device()
