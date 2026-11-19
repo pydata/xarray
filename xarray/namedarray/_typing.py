@@ -26,10 +26,11 @@ else:
 
 
 class Default(list[Never]):
-    """
-    Non-Hashable default value.
+    """Non-Hashable default value.
 
-    A replacement value for Optional None since it is Hashable.
+    A replacement value for Optional None since it is Hashable. Subclasses
+    ``list`` solely for its non-hashability; none of ``list``'s behavior is
+    used.
     Same idea as https://github.com/python/typing/pull/240
 
     Examples
