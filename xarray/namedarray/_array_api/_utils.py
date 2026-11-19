@@ -411,12 +411,11 @@ def _insert_dim(dims: Dims, dim: Dim | Default, axis: Axis) -> Dims:
     return tuple(d)
 
 
-def _filter_next_false(
-    predicate: Callable[..., bool], iterable: Iterable[T]
-) -> Iterator[T]:
-    """Make an iterator that filters elements from the iterable returning only those for which the predicate returns a false value for the second time.
+def _drop_repeats(predicate: Callable[..., bool], iterable: Iterable[T]) -> Iterator[T]:
+    """Keep all elements, except those for which the predicate returned a false value for the second time onwards.
 
-    Variant on itertools.filterfalse but doesn't filter until the 2 second False.
+    Variant on itertools.filterfalse: the first false value of ``predicate``
+    is kept, only the second and subsequent ones are filtered.
 
     Yields
     ------
@@ -726,9 +725,11 @@ def _raise_if_any_duplicate_dimensions(
         )
 
 
-def _isnone(shape: Shape) -> tuple[bool, ...]:
-    """
-    Check if each element has None.
+def _isunknown_size(size: int | float | None) -> bool:
+    """Check if a size is unknown.
+
+    Lazy chunk managers (e.g. dask) use nan for unknown chunk sizes, while
+    ``None`` is used by the Array API for unknown sizes.
 
     Examples
     --------
