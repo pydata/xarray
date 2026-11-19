@@ -595,7 +595,7 @@ def zeros(
     device: Device | None = None,
     dims: DimsLike2 | Default = _default,
 ) -> NamedArray[ShapeType, DType]:
-    """Return a new array having a specified shape and filled with ones.
+    """Return a new array having a specified shape and filled with zeros.
 
     Examples
     --------
