@@ -15,8 +15,7 @@ from xarray.namedarray.core import NamedArray
 def matmul(
     x1: NamedArray[Any, Any], x2: NamedArray[Any, Any], /
 ) -> NamedArray[Any, Any]:
-    """
-    Matrix product of two arrays.
+    """Matrix product of two arrays.
 
     Examples
     --------
