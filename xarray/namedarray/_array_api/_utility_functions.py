@@ -28,8 +28,7 @@ def all(
     keepdims: bool = False,
     axis: AxisLike | None = None,
 ) -> NamedArray[Any, Any]:
-    """
-    Tests whether all input array elements evaluate to True along a specified axis.
+    """Test whether all input array elements evaluate to True along a specified axis.
 
     Examples
     --------
@@ -66,8 +65,7 @@ def any(
     keepdims: bool = False,
     axis: AxisLike | None = None,
 ) -> NamedArray[Any, Any]:
-    """
-    Tests whether any input array element evaluates to True along a specified axis.
+    """Test whether any input array element evaluates to True along a specified axis.
 
     Examples
     --------
@@ -107,8 +105,7 @@ def diff(
     append: NamedArray[Any, Any] | None = None,
     axis: Axis = -1,
 ) -> NamedArray[Any, Any]:
-    """
-    Calculates the n-th discrete forward difference along a specified axis.
+    """Calculate the n-th discrete forward difference along a specified axis.
 
     Examples
     --------
