@@ -581,9 +581,7 @@ class NamedArray(
         dtype_category: str | None = None,
         func_name: str = "",
     ) -> NamedArray[Any, Any]:
-        """
-        Returns a promoted version of a Python scalar appropriate for use with
-        operations on x.
+        """Return a promoted version of a Python scalar appropriate for use with operations on x.
 
         This may raise an OverflowError in cases where the scalar is an
         integer that is too large to fit in a NumPy integer dtype, or
@@ -998,12 +996,10 @@ class NamedArray(
         value: float | bool | NamedArray[Any, Any],
         /,
     ) -> None:
-        """
-        Sets self[key] to value.
+        """Set self[key] to value.
 
         Examples
         --------
-
         1D array
 
         >>> import numpy as np
