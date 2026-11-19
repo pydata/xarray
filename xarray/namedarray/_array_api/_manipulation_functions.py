@@ -35,8 +35,7 @@ from xarray.namedarray.core import NamedArray
 
 
 def broadcast_arrays(*arrays: NamedArray[Any, Any]) -> tuple[NamedArray[Any, Any], ...]:
-    """
-    Broadcasts one or more arrays against one another.
+    """Broadcasts one or more arrays against one another.
 
     Examples
     --------
@@ -73,7 +72,7 @@ def broadcast_to(
     *,
     dims: DimsLike2 | Default = _default,
 ) -> NamedArray[ShapeType, DType]:
-    """
+    """Broadcast an array to a new shape, optionally overriding dim names.
 
     Examples
     --------
@@ -99,8 +98,7 @@ def concat(
     *,
     axis: Axis | None = 0,
 ) -> NamedArray[Any, Any]:
-    """
-    Joins a sequence of arrays along an existing axis.
+    """Join a sequence of arrays along an existing axis.
 
     Examples
     --------
@@ -141,9 +139,7 @@ def expand_dims(
     axis: Axis = 0,
     dim: Dim | Default = _default,
 ) -> NamedArray[Any, DType]:
-    """
-    Expands the shape of an array by inserting a new dimension of size one at the
-    position specified by dims.
+    """Expand the shape of an array by inserting a new dimension of size one at the position specified by dims.
 
     Parameters
     ----------
@@ -187,8 +183,7 @@ def expand_dims(
 def flip(
     x: NamedArray[ShapeType, DType], /, *, axis: Axes | None = None
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Reverse the order of elements in an array along the given axis.
+    """Reverse the order of elements in an array along the given axis.
 
     Examples
     --------
@@ -214,9 +209,7 @@ def flip(
 def moveaxis(
     x: NamedArray[Any, DType], source: Axes, destination: Axes, /
 ) -> NamedArray[Any, DType]:
-    """
-    Moves array axes (dimensions) to new positions, while leaving other axes
-    in their original positions.
+    """Move array axes (dimensions) to new positions, while leaving other axes in their original positions.
 
     Examples
     --------
@@ -246,8 +239,7 @@ def permute_dims(
     *,
     dims: Dims | Default = _default,
 ) -> NamedArray[Any, DType]:
-    """
-    Permutes the dimensions of an array.
+    """Permutes the dimensions of an array.
 
     Parameters
     ----------
@@ -301,8 +293,7 @@ def repeat(
     axis: Axis | None = None,
     dim: Dim | Default = _default,
 ) -> NamedArray[Any, DType]:
-    """
-    Repeats each element of an array a specified number of times on a per-element basis.
+    """Repeats each element of an array a specified number of times on a per-element basis.
 
     Examples
     --------
@@ -340,8 +331,7 @@ def repeat(
 def reshape(
     x: NamedArray[Any, DType], /, shape: ShapeType, *, copy: bool | None = None
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Reshapes an array without changing its data.
+    """Reshapes an array without changing its data.
 
     Examples
     --------
@@ -390,11 +380,7 @@ def roll(
     axis: AxisLike | None = None,
     # dims: DimsLike2 | Default = _default,
 ) -> NamedArray[ShapeType, DType]:
-    """
-    Rolls array elements along a specified axis. Array elements that roll
-    beyond the last position are re-introduced at the first position.
-    Array elements that roll beyond the first position are re-introduced
-    at the last position.
+    """Roll array elements along a specified axis. Array elements that roll beyond the last position are re-introduced at the first position. Array elements that roll beyond the first position are re-introduced at the last position.
 
     Examples
     --------
@@ -448,8 +434,7 @@ def roll(
 
 
 def squeeze(x: NamedArray[Any, DType], /, axis: AxisLike) -> NamedArray[Any, DType]:
-    """
-    Removes singleton dimensions (axes) from x.
+    """Remove singleton dimensions (axes) from x.
 
     Examples
     --------
@@ -492,8 +477,7 @@ def tile(
 def unstack(
     x: NamedArray[Any, Any], /, *, axis: Axis = 0
 ) -> tuple[NamedArray[Any, Any], ...]:
-    """
-    Splits an array into a sequence of arrays along the given axis.
+    """Split an array into a sequence of arrays along the given axis.
 
     Examples
     --------
@@ -526,9 +510,7 @@ _OPTIONS["arithmetic_broadcast"] = True
 def _set_dims(
     x: NamedArray[Any, Any], dim: Dims, shape: Shape | None
 ) -> NamedArray[Any, Any]:
-    """
-    Return a new array with given set of dimensions.
-    This method might be used to attach new dimension(s) to array.
+    """Return a new array with given set of dimensions. This method might be used to attach new dimension(s) to array.
 
     When possible, this operation does not copy this variable's data.
 
@@ -629,9 +611,8 @@ def _broadcast_arrays(*arrays: NamedArray[Any, Any]) -> NamedArray[Any, Any]:
 
 def _broadcast_arrays_with_minimal_size(
     *arrays: NamedArray[Any, Any],
-) -> NamedArray[Any, Any]:
-    """
-    Given any number of variables, return variables with matching dimensions.
+) -> tuple[NamedArray[Any, Any], ...]:
+    """Given any number of variables, return variables with matching dimensions.
 
     Unlike the result of broadcast_variables(), variables with missing dimensions
     will have them added with size 1 instead of the size of the broadcast dimension.
@@ -642,9 +623,12 @@ def _broadcast_arrays_with_minimal_size(
 
 def _arithmetic_broadcast(
     x1: NamedArray[Any, Any], x2: NamedArray[Any, Any]
-) -> NamedArray[Any, Any]:
-    """
-    Fu
+) -> tuple[NamedArray[Any, Any], ...]:
+    """Broadcast two operands against one another for an arithmetic operation.
+
+    Dims missing from one operand are added with a size of 1 rather than with the
+    size of the broadcast dim, so the operands stay small and the data namespace
+    does the broadcasting.
 
     Examples
     --------
