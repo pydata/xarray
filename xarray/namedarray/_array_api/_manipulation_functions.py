@@ -64,9 +64,11 @@ def broadcast_arrays(*arrays: NamedArray[Any, Any]) -> tuple[NamedArray[Any, Any
     _dims, _ = _broadcast_dims(*arrays)
     _arrays = tuple(a._data for a in arrays)
     _data_list = xp.broadcast_arrays(*_arrays)
-    return [
+    return tuple(
         arr._new(_dims, _data) for arr, _data in zip(arrays, _data_list, strict=False)
-    ]
+    )
+
+
 
 
 def broadcast_to(
