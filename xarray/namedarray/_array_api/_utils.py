@@ -188,12 +188,19 @@ def _normalize_axis_index(axis: int, ndim: int) -> int:
     >>> _normalize_axis_index(-4, ndim=3)
     Traceback (most recent call last):
      ...
-    ValueError: axis -4 is out of bounds for array of dimension 3
+    IndexError: axis -4 is out of bounds for array of dimension 3
     """
     if -ndim > axis or axis >= ndim:
-        raise ValueError(f"axis {axis} is out of bounds for array of dimension {ndim}")
+        raise IndexError(f"axis {axis} is out of bounds for array of dimension {ndim}")
 
     return axis % ndim
+
+
+def _normalize_axes(axis: AxisLike) -> Axes:
+    if isinstance(axis, tuple):
+        return axis
+    else:
+        return (axis,)
 
 
 def _normalize_axis_tuple(
@@ -236,10 +243,7 @@ def _normalize_axis_tuple(
     ValueError
         If an axis is repeated
     """
-    if isinstance(axis, tuple):
-        _axis = axis
-    else:
-        _axis = (axis,)
+    _axis = _normalize_axes(axis)
 
     # Going via an iterator directly is slower than via list comprehension.
     _axis = tuple([_normalize_axis_index(ax, ndim) for ax in _axis])
@@ -256,6 +260,13 @@ def _assert_either_dim_or_axis(
 ) -> None:
     if dims is not _default and axis is not None:
         raise ValueError("cannot supply both 'axis' and 'dim(s)' arguments")
+
+
+def _assert_dim_and_axis_same_size(dims: Dims, axes: Axes) -> None:
+    if len(dims) != len(axes):
+        raise ValueError(
+            f"dims and axes must have the same length, got {dims=}, {axes=}."
+        )
 
 
 # @overload
@@ -401,6 +412,15 @@ def _new_unique_dim_name(dims: Dims, i: int | None = None) -> Dim:
 
 
 def _insert_dim(dims: Dims, dim: Dim | Default, axis: Axis) -> Dims:
+    """Insert a single dim at an already normalized axis position.
+
+    Examples
+    --------
+    >>> _insert_dim(("x", "y"), "z", 1)
+    ('x', 'z', 'y')
+    >>> _insert_dim(("x", "y"), _default, 2)
+    ('x', 'y', 'dim_2')
+    """
     if isinstance(dim, Default):
         _dim: Dim = _new_unique_dim_name(dims)
     else:
