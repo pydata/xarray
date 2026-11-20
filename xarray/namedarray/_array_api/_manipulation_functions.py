@@ -5,6 +5,7 @@ from typing import Any
 
 from xarray.namedarray._array_api._data_type_functions import result_type
 from xarray.namedarray._array_api._utils import (
+    _assert_dim_and_axis_same_size,
     _atleast1d_dims,
     _broadcast_dims,
     _dim_to_optional_axis,
@@ -16,6 +17,9 @@ from xarray.namedarray._array_api._utils import (
     _insert_dim,
     _move_dims,
     _new_unique_dim_name,
+    _normalize_axes,
+    _normalize_axis_tuple,
+    _normalize_dimensions,
     _squeeze_dims,
 )
 from xarray.namedarray._typing import (
@@ -135,9 +139,9 @@ def concat(
 def expand_dims(
     x: NamedArray[Any, DType],
     /,
+    axis: AxisLike = 0,
     *,
-    axis: Axis = 0,
-    dim: Dim | Default = _default,
+    dim: DimsLike2 | Default = _default,
 ) -> NamedArray[Any, DType]:
     """Expand the shape of an array by inserting a new dimension of size one at the position specified by dims.
 
@@ -145,10 +149,13 @@ def expand_dims(
     ----------
     x :
         Array to expand.
-    dim :
-        Dimension name. New dimension will be stored in the axis position.
     axis :
-        Axis position (zero-based). Default is 0.
+        Axis position (zero-based). Default is 0. Multiple axes can be given as a
+        tuple, in which case one new dimension is inserted per axis.
+    dim :
+        Dimension name(s). Each new dimension is stored in the axis position it is
+        paired with: with multiple axes, supply as many dim names as axes, in the
+        order the axes are given in.
 
     Returns
     -------
@@ -170,10 +177,61 @@ def expand_dims(
     <xarray.NamedArray (z: 1, x: 2, y: 2)> Size: 32B
     array([[[1., 2.],
             [3., 4.]]])
+
+    Multiple axes at once
+
+    >>> expand_dims(x, (0, -1))
+    <xarray.NamedArray (dim_2: 1, x: 2, y: 2, dim_3: 1)> Size: 32B
+    array([[[[1.],
+             [2.]],
+    <BLANKLINE>
+            [[3.],
+             [4.]]]])
+
+    With one dim name per axis, each dim goes to the axis it is paired with,
+    whatever order the axes are given in:
+
+    >>> expand_dims(x, (-1, 0), dim=("w", "z"))
+    <xarray.NamedArray (z: 1, x: 2, y: 2, w: 1)> Size: 32B
+    array([[[[1.],
+             [2.]],
+    <BLANKLINE>
+            [[3.],
+             [4.]]]])
+
+    Out-of-bounds and repeated axes are rejected:
+
+    >>> expand_dims(x, 3)
+    Traceback (most recent call last):
+     ...
+    IndexError: axis 3 is out of bounds for array of dimension 3
+    >>> expand_dims(x, (1, 1))
+    Traceback (most recent call last):
+     ...
+    ValueError: repeated axis in `expand_dims` argument
     """
-    # Array Api does not support multiple axes, but maybe in the future:
-    # https://github.com/data-apis/array-api/issues/760
-    # xref: https://github.com/numpy/numpy/blob/3b246c6488cf246d488bbe5726ca58dc26b6ea74/numpy/lib/_shape_base_impl.py#L509C17-L509C24
+    _axes = _normalize_axes(axis)
+    _new_axes = _normalize_axis_tuple(
+        _axes, len(x.dims) + len(_axes), argname="expand_dims"
+    )
+
+    _new_dims: list[Dim | Default]
+    if isinstance(dim, Default):
+        _new_dims = [dim] * len(_new_axes)
+    else:
+        _dim = _normalize_dimensions(dim)
+        _assert_dim_and_axis_same_size(_dim, _new_axes)
+        _new_dims = list(_dim)
+
+    # Insert at each axis in ascending order, pairing every axis with the dim
+    # that was supplied for it, so that the pairing is not reshuffled by the
+    # sorting and each dim keeps the axis position it was paired with:
+    _dims = x.dims
+    for _new_axis, _new_dim in sorted(
+        zip(_new_axes, _new_dims, strict=True), key=lambda pair: pair[0]
+    ):
+        _dims = _insert_dim(_dims, _new_dim, _new_axis)
+
     xp = _get_data_namespace(x)
     _data = xp.expand_dims(x._data, axis=axis)
     _dims = _insert_dim(x.dims, dim, axis)
