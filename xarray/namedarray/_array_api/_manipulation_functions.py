@@ -696,9 +696,13 @@ def _set_dims(
         return permute_dims(out, dims=dim)
 
 
-def _broadcast_arrays(*arrays: NamedArray[Any, Any]) -> NamedArray[Any, Any]:
-    """
-    TODO: Can this become xp.broadcast_arrays?
+def _broadcast_arrays(
+    *arrays: NamedArray[Any, Any],
+) -> tuple[NamedArray[Any, Any], ...]:
+    """Broadcast any number of arrays against one another, by dim name.
+
+    TODO: Can this become xp.broadcast_arrays? That would only broadcast the
+    shapes positionally, while this joins the dims by name.
 
     Given any number of variables, return variables with matching dimensions
     and broadcast data.
