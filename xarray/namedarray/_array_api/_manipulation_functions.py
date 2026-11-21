@@ -32,6 +32,7 @@ from xarray.namedarray._typing import (
     Dims,
     DimsLike2,
     DType,
+    IndexKey,
     Shape,
     ShapeType,
     _default,
@@ -462,7 +463,7 @@ def reshape(
         # Flattening operations merges all dimensions to 1:
         dims_flattened = _flatten_dims(x.dims)
         dim = dims_flattened[0]
-        d = []
+        d: list[Dim] = []
         for v in shape:
             d.append(dim if v == -1 else _new_unique_dim_name(tuple(d)))
         _dims = tuple(d)
@@ -594,7 +595,7 @@ def unstack(
     """
     xp = _get_data_namespace(x)
     _data_list = xp.unstack(x._data, axis=axis)
-    key = [slice(None)] * x.ndim
+    key: list[IndexKey] = [slice(None)] * x.ndim
     key[axis] = 0
     _dims = _dims_from_tuple_indexing(x.dims, tuple(key))
     out: tuple[NamedArray[Any, Any], ...] = ()
