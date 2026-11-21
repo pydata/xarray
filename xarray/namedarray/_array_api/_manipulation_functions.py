@@ -176,7 +176,7 @@ def concat(
     dtype = result_type(*arrays)
     _arrays = tuple(a._data for a in arrays)
     _data = xp.concat(_arrays, axis=_axis, dtype=dtype)
-    _dims = _atleast1d_dims(x.dims) if axis is None else x.dims
+    _dims = _flatten_dims(_atleast1d_dims(x.dims)) if axis is None else x.dims
     return NamedArray(_dims, _data)
 
 
@@ -688,9 +688,11 @@ def _set_dims(
         return permute_dims(broadcast_to(x, tmp_shape, dims=expanded_dims), dims=dim)
     else:
         # Add dimensions, with size 1 only:
-        out = x
-        for d in extra_dims:
-            out = expand_dims(out, dim=d)
+        out = (
+            expand_dims(x, axis=tuple(range(len(extra_dims))), dim=extra_dims)
+            if extra_dims
+            else x
+        )
         return permute_dims(out, dims=dim)
 
 
