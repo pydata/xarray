@@ -278,7 +278,6 @@ def expand_dims(
 
     xp = _get_data_namespace(x)
     _data = xp.expand_dims(x._data, axis=axis)
-    _dims = _insert_dim(x.dims, dim, axis)
     return x._new(_dims, _data)
 
 
