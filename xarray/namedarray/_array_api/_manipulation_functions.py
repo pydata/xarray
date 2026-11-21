@@ -8,6 +8,7 @@ from xarray.namedarray._array_api._utils import (
     _assert_dim_and_axis_same_size,
     _atleast1d_dims,
     _broadcast_dims,
+    _broadcast_dims_and_shapes,
     _dim_to_optional_axis,
     _dims_from_tuple_indexing,
     _dims_to_axis,
@@ -57,7 +58,7 @@ def broadcast_arrays(*arrays: NamedArray[Any, Any]) -> tuple[NamedArray[Any, Any
     >>> x_new, y_new = broadcast_arrays(x, y)
     Traceback (most recent call last):
      ...
-    ValueError: operands could not be broadcast together with dims = (('x',), ('x',)) and shapes = ((3,), (2,))
+    ValueError: operands could not be broadcast together with dims = (('x',), ('x',)) and shapes = ((3,), (2,)): conflicting dim 'x' has sizes 2 and 3
     """
     x = arrays[0]
     xp = _get_data_namespace(x)
@@ -69,6 +70,47 @@ def broadcast_arrays(*arrays: NamedArray[Any, Any]) -> tuple[NamedArray[Any, Any
     )
 
 
+def broadcast_shapes(*shapes: Shape) -> Shape:
+    """Broadcast one or more shapes against one another.
+
+    Parameters
+    ----------
+    *shapes :
+        Shapes to broadcast against one another.
+
+    Returns
+    -------
+    out :
+        The broadcasted shape.
+
+    Examples
+    --------
+    >>> broadcast_shapes((5, 3), (1, 3))
+    (5, 3)
+    >>> broadcast_shapes((2, 3), (3,))
+    (2, 3)
+    >>> broadcast_shapes((), (5, 3))
+    (5, 3)
+    >>> broadcast_shapes()
+    ()
+
+    Errors
+
+    >>> broadcast_shapes((5, 3), (2, 4))
+    Traceback (most recent call last):
+     ...
+    ValueError: operands could not be broadcast together with dims = (('dim_1', 'dim_0'), ('dim_1', 'dim_0')) and shapes = ((5, 3), (2, 4)): conflicting dim 'dim_0' has sizes 4 and 3
+
+    Unknown sizes (``None`` for the Array API, ``nan`` for lazy dask) never
+    clash with known sizes:
+
+    >>> broadcast_shapes((5, 3), (None, 3))
+    (5, 3)
+    """
+    dims = [_infer_dims(shape) for shape in shapes]
+    _, broadcasted_shape = _broadcast_dims_and_shapes(*zip(dims, shapes, strict=True))
+
+    return broadcasted_shape
 
 
 def broadcast_to(
