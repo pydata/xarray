@@ -184,7 +184,7 @@ def _normalize_axis_index(axis: int, ndim: int) -> int:
     >>> _normalize_axis_index(3, ndim=3)
     Traceback (most recent call last):
      ...
-    ValueError: axis 3 is out of bounds for array of dimension 3
+    IndexError: axis 3 is out of bounds for array of dimension 3
     >>> _normalize_axis_index(-4, ndim=3)
     Traceback (most recent call last):
      ...
@@ -445,7 +445,7 @@ def _drop_repeats(predicate: Callable[..., bool], iterable: Iterable[T]) -> Iter
 
     Examples
     --------
-    >>> tuple(_filter_next_false(lambda x: x is not None, (1, None, 3, None, 4)))
+    >>> tuple(_drop_repeats(lambda x: x is not None, (1, None, 3, None, 4)))
     (1, None, 3, 4)
     """
     predicate_has_been_false = False
@@ -472,9 +472,9 @@ def _replace_ellipsis(key: IndexKeysDims, ndim: int) -> IndexKeysDims:
     (slice(None, None, None), ('x', 'y'))
     """
     # https://github.com/dask/dask/blob/569abf8e8048cbfb1d750900468dda0de7c56358/dask/array/slicing.py#L701
-    key = tuple(_filter_next_false(lambda x: x is not Ellipsis, key))
-    expanded_dims = sum(i is None for i in key)
-    extra_dimensions = ndim - (len(key) - expanded_dims - 1)
+    _key = tuple(_drop_repeats(lambda x: x is not Ellipsis, key))
+    expanded_dims = sum(i is None for i in _key)
+    extra_dimensions = ndim - (len(_key) - expanded_dims - 1)
     replaced_slices = (slice(None, None, None),) * extra_dimensions
 
     out: IndexKeysNoEllipsis = ()
