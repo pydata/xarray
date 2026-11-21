@@ -15,7 +15,6 @@ from xarray.namedarray._typing import (
     Dim,
     DimsLike2,
     _default,
-    arrayapi,
 )
 from xarray.namedarray.core import NamedArray
 
@@ -132,26 +131,16 @@ def diff(
     """
     xp = _get_data_namespace(x)
     _axis = _dim_to_axis(x, dims, axis, axis_default=-1)
-    try:
-        _data = xp.diff(x._data, axis=_axis, n=n, prepend=prepend, append=append)
-    except TypeError as err:
-        # NumPy does not support prepend=None or append=None
-        kwargs: dict[str, int | arrayapi] = {"axis": _axis, "n": n}
-        if prepend is not None:
-            if prepend.device != x.device:
-                raise ValueError(
-                    f"Arrays from two different devices ({prepend.device} and {x.device}) can not be combined."
-                ) from err
-            kwargs["prepend"] = prepend._data
-        if append is not None:
-            if append.device != x.device:
-                raise ValueError(
-                    f"Arrays from two different devices ({append.device} and {x.device}) can not be combined."
-                ) from err
-            kwargs["append"] = append._data
 
-        _data = xp.diff(x._data, **kwargs)
+    # Numpy for example does not support prepend/append=None,
+    # so using a dict to pass only the non-None values to the underlying function
+    kwargs: dict[str, Any] = {}
+    if prepend is not None:
+        kwargs["prepend"] = prepend._data
+    if append is not None:
+        kwargs["append"] = append._data
 
+    _data = xp.diff(x._data, n=n, axis=_axis, **kwargs)
     return NamedArray(x.dims, _data)
 
 
