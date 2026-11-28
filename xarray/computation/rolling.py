@@ -767,29 +767,6 @@ class DataArrayRolling(Rolling["DataArray"]):
         variable = self.obj.variable._replace(data=values, attrs=attrs, encoding={})
         return self._restore_input_chunks(self.obj._replace(variable))
 
-    def _array_reduce(
-        self,
-        array_agg_func,
-        bottleneck_move_func,
-        numbagg_move_func,
-        rolling_agg_func,
-        keep_attrs,
-        fillna,
-        **kwargs,
-    ):
-        result = self._array_reduce_impl(
-            array_agg_func,
-            bottleneck_move_func,
-            numbagg_move_func,
-            rolling_agg_func,
-            keep_attrs,
-            fillna,
-            **kwargs,
-        )
-        if array_agg_func in (duck_array_ops.argmin, duck_array_ops.argmax):
-            result = self._unpad_window_index(result)
-        return result
-
     def _unpad_window_index(self, result: DataArray) -> DataArray:
         """Make indices within the padded windows relative to the array.
 
