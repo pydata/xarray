@@ -613,7 +613,7 @@ class Variable(
         dims_ = copy.copy(self._dims) if dims is _default else dims
 
         attrs_: AttrsLike
-        if attrs is _default:
+        if isinstance(attrs, Default):
             attrs_ = None if self._attrs is None else self._attrs.copy()
         else:
             attrs_ = attrs

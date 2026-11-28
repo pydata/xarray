@@ -631,7 +631,7 @@ class DataArray(
             coords = self._coords
         if indexes is None:
             indexes = self._indexes
-        if name is _default:
+        if isinstance(name, Default):
             name = self.name
         if attrs is _default:
             attrs = copy.copy(self.attrs)
