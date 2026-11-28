@@ -579,6 +579,20 @@ class TestDataArrayRolling:
             actual = rolling_obj.max()
         assert_identical(actual, expected)
 
+    @requires_numbagg
+    @pytest.mark.parametrize("center", [False, True])
+    def test_rolling_numbagg_small_int(self, center: bool) -> None:
+        # numbagg computed small integers (e.g. int16) in float32, losing precision
+        data = np.array([32767, 32767, 32767, 1] * 300, dtype="int16")
+        rolling_obj = DataArray(data, dims="x").rolling(x=1001, center=center)
+        with set_options(use_numbagg=True):
+            # the last complete window is data[-1001:], whether centered or not
+            actual_sum = rolling_obj.sum().dropna("x")[-1]
+            actual_mean = rolling_obj.mean().dropna("x")[-1]
+        assert actual_sum.dtype == actual_mean.dtype == np.float64
+        assert actual_sum.item() == 24575501
+        assert actual_mean.item() == 24575501 / 1001
+
     def test_rolling_mean_bool(self) -> None:
         bool_raster = DataArray(
             data=[0, 1, 1, 0, 1, 0],

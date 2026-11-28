@@ -223,6 +223,13 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Rolling ``sum``, ``mean``, ``std`` and ``var`` of
+  :py:class:`~computation.rolling.DataArrayRolling` and
+  :py:class:`~computation.rolling.DatasetRolling` computed with numbagg now return
+  ``float64`` instead of ``float32`` for ``int8``, ``int16``, ``uint8`` and
+  ``uint16`` data, as without numbagg, so large sums no longer lose precision
+  (:issue:`XXXXX`).
+  By `lance-lii <https://github.com/lance-lii>`_.
 - :py:meth:`DataArray.sel` and :py:meth:`Dataset.sel` with a string slice on a
   ``datetime64`` index that uses a unit coarser than nanoseconds, e.g. one
   produced by :py:class:`~xarray.coders.CFDatetimeCoder`, no longer raise

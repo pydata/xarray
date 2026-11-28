@@ -649,6 +649,9 @@ class DataArrayRolling(Rolling["DataArray"]):
         axis = self.obj.get_axis_num(self.dim[0])
 
         padded = self.obj.variable
+        # numbagg (and padding) would compute small ints, e.g. int16, in float32
+        if padded.dtype.kind in "iu":
+            padded = padded.astype(np.float64)
         if self.center[0]:
             if is_duck_dask_array(padded.data):
                 # workaround to make the padded chunk size larger than
