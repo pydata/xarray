@@ -282,6 +282,26 @@ class TestPandasIndex:
         index2 = PandasIndex([1, 2, 3], "x")
         assert index1.equals(index2) is True
 
+    @pytest.mark.parametrize("kind", ["datetime64", "timedelta64"])
+    def test_equals_different_time_units(self, kind: str) -> None:
+        # GH10045
+        values = np.arange(1, 4).astype(f"{kind}[D]")
+        index_s = PandasIndex(values.astype(f"{kind}[s]"), "x")
+        index_ns = PandasIndex(values.astype(f"{kind}[ns]"), "x")
+        assert index_s.equals(index_ns) is True
+        assert index_ns.equals(index_s) is True
+
+        shifted = values + np.timedelta64(1, "D")
+        other = PandasIndex(shifted.astype(f"{kind}[ns]"), "x")
+        assert index_s.equals(other) is False
+
+    def test_equals_different_time_units_out_of_bounds(self) -> None:
+        # values outside the datetime64[ns] range cannot equal a ns index
+        index_s = PandasIndex(np.array(["3000-01-01"], dtype="datetime64[s]"), "x")
+        index_ns = PandasIndex(np.array(["2000-01-01"], dtype="datetime64[ns]"), "x")
+        assert index_s.equals(index_ns) is False
+        assert index_ns.equals(index_s) is False
+
     def test_join(self) -> None:
         index1 = PandasIndex(["a", "aa", "aaa"], "x", coord_dtype="<U3")
         index2 = PandasIndex(["aa", "aaa", "aaaa"], "x", coord_dtype="<U4")

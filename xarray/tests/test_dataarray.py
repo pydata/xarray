@@ -706,6 +706,15 @@ class TestDataArray:
         assert not orig.identical(123)  # type: ignore[arg-type]
         assert not orig.broadcast_equals({1: 2})  # type: ignore[arg-type]
 
+    def test_equals_datetime_coords_different_units(self) -> None:
+        # GH10045
+        times = np.array(["2025-01-01"], dtype="datetime64[s]")
+        a = DataArray([0], coords={"x": times}, dims="x")
+        b = DataArray([0], coords={"x": times.astype("datetime64[ns]")}, dims="x")
+        assert a.equals(b)
+        assert b.equals(a)
+        assert a.broadcast_equals(b)
+
     def test_broadcast_equals(self) -> None:
         a = DataArray([0, 0], {"y": 0}, dims="x")
         b = DataArray([0, 0], {"y": ("x", [0, 0])}, dims="x")
