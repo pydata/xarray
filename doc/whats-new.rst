@@ -227,6 +227,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`Dataset.std` and :py:meth:`Dataset.var` no longer fail with numbagg
+  for variables without the reduced dimensions (:pull:`11926`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 - Binary operations with a NumPy masked array now treat masked values as missing,
   as when the masked array is first wrapped in a :py:class:`DataArray`, so
   comparisons return booleans (:issue:`1792`).
