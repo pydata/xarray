@@ -32,7 +32,7 @@ from xarray.computation.arithmetic import VariableArithmetic
 from xarray.core import common, dtypes, duck_array_ops, indexing, nputils, utils
 from xarray.core.common import AbstractArray
 from xarray.core.extension_array import PandasExtensionArray
-from xarray.core.indexes import is_full_ordered_product
+from xarray.core.indexes import is_full_ordered_product, pandas_index_equals
 from xarray.core.indexing import (
     BasicIndexer,
     CoordinateTransformIndexingAdapter,
@@ -3306,7 +3306,7 @@ class IndexVariable(Variable[ShapeType_co, DType_co, DimType_co]):
             return False
 
     def _data_equals(self, other):
-        return self._to_index().equals(other._to_index())
+        return pandas_index_equals(self._to_index(), other._to_index())
 
     @override
     def to_index_variable(self) -> IndexVariable[ShapeType_co, DType_co, DimType_co]:

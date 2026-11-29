@@ -227,6 +227,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.equals`, :py:meth:`Dataset.equals` and alignment no longer
+  treat ``datetime64`` or ``timedelta64`` index coordinates as different when
+  they hold the same values with different units (e.g. ``s`` and ``ns``) with
+  pandas < 3 (:issue:`10045`).
+  By `ved1j <https://github.com/ved1j>`_.
 - :py:meth:`Dataset.std` and :py:meth:`Dataset.var` no longer fail with numbagg
   for variables without the reduced dimensions (:pull:`11926`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.

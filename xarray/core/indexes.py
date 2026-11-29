@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, cast, overload, override
 
 import numpy as np
 import pandas as pd
-from pandas.errors import OutOfBoundsDatetime
+from pandas.errors import OutOfBoundsDatetime, OutOfBoundsTimedelta
 
 from xarray.core import formatting, nputils, utils
 from xarray.core.coordinate_transform import CoordinateTransform
@@ -671,6 +671,30 @@ def get_indexer_nd(index: pd.Index, labels, method=None, tolerance=None) -> np.n
     return indexer
 
 
+def pandas_index_equals(left: pd.Index, right: pd.Index) -> bool:
+    """Compare two pandas indexes, ignoring differences in datetime/timedelta units.
+
+    With pandas < 3, ``DatetimeIndex.equals`` and ``TimedeltaIndex.equals``
+    return False when the indexes have different resolutions (e.g. ``s`` vs
+    ``ns``), even if their values are identical. Cast both to the finer unit
+    before comparing so that index equality matches ``Variable.equals``.
+    """
+    if (
+        isinstance(left, pd.DatetimeIndex | pd.TimedeltaIndex)
+        and type(left) is type(right)
+        and left.unit != right.unit
+    ):
+        resolutions = ("s", "ms", "us", "ns")
+        unit = max(left.unit, right.unit, key=resolutions.index)
+        try:
+            left, right = left.as_unit(unit), right.as_unit(unit)
+        except (OutOfBoundsDatetime, OutOfBoundsTimedelta):
+            # a value of the coarser index is not representable in the finer
+            # unit, so it cannot be equal to any value of the finer index
+            return False
+    return left.equals(right)
+
+
 class PandasIndex(Index):
     """Wrap a pandas.Index as an xarray compatible index."""
 
@@ -933,7 +957,7 @@ class PandasIndex(Index):
     def equals(self, other: Index, *, exclude: frozenset[Hashable] | None = None):
         if not isinstance(other, PandasIndex):
             return False
-        return self.index.equals(other.index) and self.dim == other.dim
+        return self.dim == other.dim and pandas_index_equals(self.index, other.index)
 
     @override
     def join(
