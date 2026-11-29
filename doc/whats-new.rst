@@ -75,6 +75,10 @@ New Features
   By `Alfonso Ladino <https://github.com/aladinor>`_.
 - Use ``check_string_dtype()`` to detect variable-length strings in h5netcdf backend (:pull:`11789`).
   By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
+- :py:class:`~xarray.DataTree` now implements the Dask collection protocol, so
+  ``dask.compute``, ``dask.persist``, ``dask.optimize`` and ``dask.tokenize``
+  accept a whole tree as one collection (:issue:`9355`).
+  By `Sainath Singineedi <https://github.com/sainad2222>`_.
 - Add static type hints for the accessors of popular external packages:
   ``.cf`` (cf-xarray), ``.hvplot`` (hvplot), ``.metpy`` (MetPy), ``.odc``
   (odc-geo), ``.pint`` (pint-xarray), ``.plotly`` (xarray-plotly), ``.rio``
@@ -225,6 +229,13 @@ Bug Fixes
 ~~~~~~~~~
 - :py:meth:`DataArray.chunk` and :py:meth:`Dataset.chunk` now convert scalar data
   variables to chunked arrays, preserving eager scalar coordinates (:issue:`8251`).
+- :py:meth:`Dataset.std` and :py:meth:`Dataset.var` no longer fail with numbagg
+  for variables without the reduced dimensions (:pull:`11926`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Binary operations with a NumPy masked array now treat masked values as missing,
+  as when the masked array is first wrapped in a :py:class:`DataArray`, so
+  comparisons return booleans (:issue:`1792`).
+  By `Zackary Loevseth <https://github.com/ZackaryLoevseth>`_.
 - :py:meth:`DataArray.sel` and :py:meth:`Dataset.sel` with a string slice on a
   ``datetime64`` index that uses a unit coarser than nanoseconds, e.g. one
   produced by :py:class:`~xarray.coders.CFDatetimeCoder`, no longer raise
@@ -283,6 +294,10 @@ Bug Fixes
   raising ``PermissionError`` while checking file-based backends. Permission
   errors for ordinary files still propagate (:issue:`11799`, :pull:`11802`).
   By `Gabriel Demetrios Lafis <https://github.com/galafis>`_.
+- :py:meth:`DataArray.to_unstacked_dataset` now restores multiple feature
+  dimensions, preserves singleton dimensions, and keeps variables in their
+  stacked order (:issue:`3495`, :pull:`11837`).
+  By `Amadeus Brandes <https://github.com/AMBRA7592>`_.
 - Fix CuPy indexers with pandas-backed coordinates, basic and label-based
   assignment to CuPy arrays, and scalar truth conversion
   (:issue:`11739`, :pull:`11797`).
@@ -731,6 +746,10 @@ Internal Changes
 - Use the public ``zarr.Array.async_array`` of zarr 3.1.4 and later instead of
   the private ``_async_array`` (:issue:`11259`, :pull:`11684`).
   By `rutabaga <https://github.com/0xrutabaga>`_.
+- Convert arrays with non-native byte order to native byte order before
+  creating a :py:class:`pandas.Index` from them, which pandas deprecated
+  (:issue:`11749`).
+  By `glaziermag <https://github.com/glaziermag>`_.
 - ``module_available`` returns ``False`` for a submodule of a package that is not
   installed instead of raising ``ModuleNotFoundError``. Since :pull:`11838` the
   test suite failed to import without pydap.
