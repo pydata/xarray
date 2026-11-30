@@ -1098,7 +1098,20 @@ class TestCombineDatasetsbyCoords:
             Dataset({"a": ("x", [0.0, 1.0])}, {"x": x1}),
             Dataset({"a": ("x", [2.0, 3.0])}, {"x": x2}),
         ]
-        with pytest.raises(ValueError, match="overlapping values"):
+        with pytest.raises(ValueError, match="overlap along dimension 'x'"):
+            combine_by_coords(objs)
+
+    def test_combine_by_coords_overlapping_coords_2d_dataarray(self) -> None:
+        # the two arrays share the timestamp 2000-01-03
+        objs = [
+            DataArray(
+                np.ones((3, 2)),
+                dims=("time", "y"),
+                coords={"time": pd.date_range(start, periods=3), "y": [0, 1]},
+            )
+            for start in ["2000-01-01", "2000-01-03"]
+        ]
+        with pytest.raises(ValueError, match="overlap along dimension 'time'"):
             combine_by_coords(objs)
 
     def test_combine_by_coords_repeated_labels_within_datasets(self) -> None:
