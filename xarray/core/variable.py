@@ -405,7 +405,7 @@ def as_compatible_data(
         hasattr(data, "__array_function__") or hasattr(data, "__array_namespace__")
     ):
         duck_data = cast("duckarray[Any, Any]", data)
-        if duck_data.dtype.kind in "mM":
+        if isinstance(duck_data.dtype, np.dtype) and duck_data.dtype.kind in "mM":
             # match the unit conversion of numpy data in _possibly_convert_objects
             dtype = _pandas_compatible_time_dtype(duck_data.dtype)
             if dtype != duck_data.dtype:
