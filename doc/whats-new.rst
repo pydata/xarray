@@ -236,7 +236,8 @@ Bug Fixes
   By `Zackary Loevseth <https://github.com/ZackaryLoevseth>`_.
 - In-place binary operations with a NumPy masked array, e.g. ``da += masked``,
   now also treat masked values as missing instead of using the data underneath
-  the mask, consistent with ``da + masked`` and ``ds += masked``.
+  the mask, consistent with ``da + masked`` and ``ds += masked``
+  (:pull:`11955`).
   By `Asadullah Maliyawala <https://github.com/AsadullahMaliyawala>`_.
 - :py:meth:`DataArray.sel` and :py:meth:`Dataset.sel` with a string slice on a
   ``datetime64`` index that uses a unit coarser than nanoseconds, e.g. one
