@@ -71,9 +71,9 @@ class DaskManager(ChunkManagerEntrypoint["DaskArray"]):
         import dask.array as da
 
         if isinstance(data, ImplicitToExplicitIndexingAdapter):
+            xp = data.__array_namespace__()
             # lazily loaded backend array classes should use NumPy array operations.
             kwargs["meta"] = np.ndarray
-            xp = data.__array_namespace__()
 
         if (
             isinstance(chunks, tuple)
