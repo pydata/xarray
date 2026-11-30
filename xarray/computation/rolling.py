@@ -784,6 +784,27 @@ class DataArrayRolling(Rolling["DataArray"]):
             )
             del kwargs["dim"]
 
+        # std, var and median pad the windows with NaN, which would promote
+        # booleans to object. Reduce floats instead. Do this before the
+        # bottleneck dispatch: centered 1d-rolling of a multi-dimensional
+        # bool array still pads with NaN there.
+        if fillna is None and rolling_agg_func is None and self.obj.dtype.kind == "b":
+            rolling = type(self)(
+                self.obj.astype(np.float64),
+                windows=dict(zip(self.dim, self.window, strict=True)),
+                min_periods=self.min_periods,
+                center=dict(zip(self.dim, self.center, strict=True)),
+            )
+            return rolling._array_reduce(
+                array_agg_func,
+                bottleneck_move_func,
+                numbagg_move_func,
+                rolling_agg_func,
+                keep_attrs,
+                fillna,
+                **kwargs,
+            )
+
         xp = duck_array_ops.get_array_namespace(self.obj.data)
         if (
             OPTIONS["use_numbagg"]

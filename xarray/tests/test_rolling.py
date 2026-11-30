@@ -396,6 +396,51 @@ class TestDataArrayRolling:
             result = da.to_dataset(name="var1").rolling(**kwarg).count()["var1"]
             assert_equal(result, expected)
 
+    @pytest.mark.parametrize("name", ("std", "var", "median"))
+    @pytest.mark.parametrize("center", (True, False))
+    @pytest.mark.parametrize("min_periods", (None, 1))
+    @pytest.mark.parametrize(
+        "windows, array_ndim",
+        (({"x": 3}, 1), ({"x": 3}, 2), ({"x": 3, "y": 2}, 2)),
+    )
+    def test_rolling_reduce_bool(
+        self,
+        name: str,
+        center: bool,
+        min_periods: int | None,
+        windows: dict[str, int],
+        array_ndim: int,
+        compute_backend: str | None,
+    ) -> None:
+        # booleans were promoted to object without bottleneck; centered
+        # bottleneck std/median also failed on multi-dimensional arrays
+        values = np.array(
+            [
+                [True, False, True, True, False, False],
+                [False, False, True, True, True, False],
+            ]
+        )
+        if array_ndim == 1:
+            da = DataArray(values[0], dims="x", attrs={"foo": "bar"})
+        else:
+            da = DataArray(values, dims=("y", "x"), attrs={"foo": "bar"})
+        kwargs: dict[str, Any] = dict(center=center, min_periods=min_periods)
+
+        actual = getattr(da.rolling(windows, **kwargs), name)(keep_attrs=True)
+        expected = getattr(da.astype(np.float64).rolling(windows, **kwargs), name)(
+            keep_attrs=True
+        )
+        assert actual.dtype == np.float64
+        # bottleneck's move_std is only accurate to about 1e-8 for floats
+        assert_allclose(actual, expected, atol=1e-7)
+        assert actual.attrs == expected.attrs
+
+        ds = da.to_dataset(name="a")
+        actual_ds = getattr(ds.rolling(windows, **kwargs), name)(keep_attrs=True)
+        assert actual_ds["a"].dtype == np.float64
+        assert_allclose(actual_ds["a"], expected, atol=1e-7)
+        assert actual_ds["a"].attrs == expected.attrs
+
     @pytest.mark.parametrize("da", (1,), indirect=True)
     @pytest.mark.parametrize("center", (True, False))
     @pytest.mark.parametrize("min_periods", (None, 1))
@@ -511,33 +556,11 @@ class TestDataArrayRolling:
     @requires_bottleneck
     @requires_dask
     @pytest.mark.parametrize(
-        "name, center, dtype",
-        [
-            pytest.param(
-                name,
-                center,
-                dtype,
-                marks=pytest.mark.skip(
-                    reason="centered bool bottleneck path fails for numpy-backed arrays"
-                )
-                if center and dtype is bool and name in ("std", "median")
-                else (),
-            )
-            for name in (
-                "sum",
-                "mean",
-                "std",
-                "var",
-                "min",
-                "max",
-                "median",
-                "argmin",
-                "argmax",
-            )
-            for center in (False, True)
-            for dtype in (bool, np.int8, np.int64)
-        ],
+        "name",
+        ("sum", "mean", "std", "var", "min", "max", "median", "argmin", "argmax"),
     )
+    @pytest.mark.parametrize("center", (False, True))
+    @pytest.mark.parametrize("dtype", (bool, np.int8, np.int64))
     def test_rolling_bottleneck_dask_dtype_matches_numpy(
         self, name, center, dtype
     ) -> None:

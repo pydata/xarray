@@ -227,6 +227,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Rolling ``std``, ``var`` and ``median`` of boolean arrays no longer raise,
+  including with the default ``use_bottleneck=False`` and for
+  multi-dimensional arrays, and return floats like the other rolling
+  reductions.
+  By `Lance Li <https://github.com/lance-lii>`_.
 - :py:meth:`Dataset.std` and :py:meth:`Dataset.var` no longer fail with numbagg
   for variables without the reduced dimensions (:pull:`11926`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
