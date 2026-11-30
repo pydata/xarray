@@ -75,6 +75,10 @@ New Features
   By `Alfonso Ladino <https://github.com/aladinor>`_.
 - Use ``check_string_dtype()`` to detect variable-length strings in h5netcdf backend (:pull:`11789`).
   By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
+- :py:class:`~xarray.DataTree` now implements the Dask collection protocol, so
+  ``dask.compute``, ``dask.persist``, ``dask.optimize`` and ``dask.tokenize``
+  accept a whole tree as one collection (:issue:`9355`).
+  By `Sainath Singineedi <https://github.com/sainad2222>`_.
 - Add static type hints for the accessors of popular external packages:
   ``.cf`` (cf-xarray), ``.hvplot`` (hvplot), ``.metpy`` (MetPy), ``.odc``
   (odc-geo), ``.pint`` (pint-xarray), ``.plotly`` (xarray-plotly), ``.rio``
@@ -225,6 +229,28 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`Dataset.std` and :py:meth:`Dataset.var` no longer fail with numbagg
+  for variables without the reduced dimensions (:pull:`11926`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Binary operations with a NumPy masked array now treat masked values as missing,
+  as when the masked array is first wrapped in a :py:class:`DataArray`, so
+  comparisons return booleans (:issue:`1792`).
+  By `Zackary Loevseth <https://github.com/ZackaryLoevseth>`_.
+- :py:meth:`DataArray.sel` and :py:meth:`Dataset.sel` with a string slice on a
+  ``datetime64`` index that uses a unit coarser than nanoseconds, e.g. one
+  produced by :py:class:`~xarray.coders.CFDatetimeCoder`, no longer raise
+  ``OutOfBoundsDatetime`` for dates outside pandas' nanosecond range
+  (:issue:`10975`).
+- Dataset weighted arithmetic reductions now select data variables with numeric,
+  boolean, or timedelta dtypes and skip variables such as datetimes and strings
+  (:issue:`9322`).
+- Weighted variance, standard deviation and sums of squared deviations now
+  use conjugated deviations for complex data, matching unweighted reductions
+  and correcting weighted self-correlation.
+  By `zhouziyu-cn <https://github.com/zhouziyu-cn>`_.
+- :py:meth:`DataArray.plot.pcolormesh` preserves the Matplotlib axes grid
+  settings, including those set by a plotting style (:issue:`11919`).
+  By `Arham Begani <https://github.com/Arham-Begani>`_.
 - The error raised when plotting coordinates of an unsupported type now lists
   every supported type, including ``numpy.timedelta64`` and strings, and
   explains that ``pandas.Interval`` values are plotted at their midpoints or
@@ -233,6 +259,10 @@ Bug Fixes
 - The HTML representation of a :py:class:`Dataset` no longer fails when a data
   variable has non-string dimension names, e.g. tuples (:issue:`10613`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- Performing a binary operation with a :py:class:`~xarray.core.groupby.DataArrayGroupBy`
+  object no longer mutates scalar coordinates on the right-hand operand in-place
+  (:issue:`11878`).
+  By `uvcode01-max <https://github.com/uvcode01-max>`_.
 - Indexed coordinates can now have non-string names, e.g. integers or tuples,
   instead of raising ``TypeError: keywords must be strings`` (:pull:`11876`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
@@ -264,6 +294,10 @@ Bug Fixes
   raising ``PermissionError`` while checking file-based backends. Permission
   errors for ordinary files still propagate (:issue:`11799`, :pull:`11802`).
   By `Gabriel Demetrios Lafis <https://github.com/galafis>`_.
+- :py:meth:`DataArray.to_unstacked_dataset` now restores multiple feature
+  dimensions, preserves singleton dimensions, and keeps variables in their
+  stacked order (:issue:`3495`, :pull:`11837`).
+  By `Amadeus Brandes <https://github.com/AMBRA7592>`_.
 - Fix CuPy indexers with pandas-backed coordinates, basic and label-based
   assignment to CuPy arrays, and scalar truth conversion
   (:issue:`11739`, :pull:`11797`).
@@ -540,6 +574,16 @@ Bug Fixes
 - Fix numpy ufuncs and :py:func:`apply_ufunc` raising for a :py:class:`DataArray`
   with a coordinate or attribute named ``"keys"`` (:pull:`11908`).
   By `Pieter Eendebak <https://github.com/eendebakpt>`_.
+- :py:meth:`Dataset.to_netcdf` and :py:meth:`DataArray.to_netcdf` accept
+  ``format="NETCDF3_64BIT_DATA"`` (CDF5) without an ``engine`` and use the
+  netCDF4 engine, the only one that writes it. Previously this raised
+  ``ValueError: unexpected format``. The ``format`` docstrings now list it
+  (:issue:`8985`).
+  By `Vanshaj Poonia <https://github.com/VanshajPoonia>`_.
+- Rolling reductions with bottleneck no longer fail for windows larger than the
+  array, or with dask larger than its first chunk, and no longer name the result
+  after the dask array (:pull:`11925`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Documentation
@@ -656,6 +700,12 @@ Performance
   ``pd.NA``) in such arrays are no longer converted to ``NaN``
   (:issue:`11470`, :pull:`11484`).
   By `Florian Knappers <https://github.com/JJFlorian>`_.
+- Creating the first index no longer imports dask, pint and sparse if they are
+  installed, which took about half a second (:pull:`11838`).
+- Rolling ``argmin`` and ``argmax`` with bottleneck compute the indices relative
+  to the array directly, which undoes the slowdown from the fix for :issue:`11336`
+  (:pull:`11925`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Internal Changes
@@ -696,6 +746,14 @@ Internal Changes
 - Use the public ``zarr.Array.async_array`` of zarr 3.1.4 and later instead of
   the private ``_async_array`` (:issue:`11259`, :pull:`11684`).
   By `rutabaga <https://github.com/0xrutabaga>`_.
+- Convert arrays with non-native byte order to native byte order before
+  creating a :py:class:`pandas.Index` from them, which pandas deprecated
+  (:issue:`11749`).
+  By `glaziermag <https://github.com/glaziermag>`_.
+- ``module_available`` returns ``False`` for a submodule of a package that is not
+  installed instead of raising ``ModuleNotFoundError``. Since :pull:`11838` the
+  test suite failed to import without pydap.
+  By `Vanshaj Poonia <https://github.com/VanshajPoonia>`_.
 
 
 .. _whats-new.2026.09.0:
