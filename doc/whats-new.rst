@@ -584,7 +584,7 @@ Bug Fixes
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 - :py:meth:`DataArray.interpolate_na` and :py:meth:`Dataset.interpolate_na` no longer
   lose precision for datetime coordinates far from 1970, e.g. nanosecond timestamps
-  are now distinguished (:issue:`11749`).
+  are now distinguished (:issue:`11749`, :pull:`11958`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
