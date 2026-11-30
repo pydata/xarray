@@ -229,8 +229,12 @@ Bug Fixes
 ~~~~~~~~~
 - Rolling ``std``, ``var`` and ``median`` of boolean arrays no longer raise,
   including with the default ``use_bottleneck=False`` and for
-  multi-dimensional arrays, and return floats like the other rolling
-  reductions (:pull:`11956`).
+  multi-dimensional arrays. Rolling reductions of boolean and of ``int8``,
+  ``int16``, ``uint8`` and ``uint16`` arrays now return ``float64`` on every
+  compute path, instead of ``float32`` or ``float64`` depending on the path.
+  With numbagg, rolling ``sum``, ``mean``,
+  ``std`` and ``var`` of these integer types therefore no longer lose precision
+  in ``float32`` (:pull:`11956`).
   By `Lance Li <https://github.com/lance-lii>`_.
 - :py:meth:`Dataset.std` and :py:meth:`Dataset.var` no longer fail with numbagg
   for variables without the reduced dimensions (:pull:`11926`).

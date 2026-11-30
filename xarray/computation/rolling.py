@@ -784,11 +784,18 @@ class DataArrayRolling(Rolling["DataArray"]):
             )
             del kwargs["dim"]
 
-        # std, var and median pad the windows with NaN, which would promote
-        # booleans to object. Reduce floats instead. Do this before the
-        # bottleneck dispatch: centered 1d-rolling of a multi-dimensional
-        # bool array still pads with NaN there.
-        if fillna is None and rolling_agg_func is None and self.obj.dtype.kind == "b":
+        # Reduce booleans and integers narrower than 32 bits as float64, so that
+        # the result is float64 on every compute path (numbagg, bottleneck and
+        # numpy otherwise disagree between float32 and float64). The values are
+        # exact in float64, so only the result dtype changes. This also avoids
+        # promoting booleans to object when the windows are padded with NaN, and
+        # bottleneck's slow fallback, as it has no compiled loops for these dtypes.
+        # TODO: skip this cast on the numbagg path once
+        # https://github.com/numbagg/numbagg/issues/928 is resolved. numpy copies
+        # these dtypes to float32 before calling numbagg, so casting to float64
+        # here costs 4 more bytes per element.
+        dtype = self.obj.dtype
+        if dtype.kind == "b" or (dtype.kind in "iu" and dtype.itemsize < 4):
             rolling = type(self)(
                 self.obj.astype(np.float64),
                 windows=dict(zip(self.dim, self.window, strict=True)),
