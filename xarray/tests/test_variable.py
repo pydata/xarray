@@ -3402,6 +3402,18 @@ def test_comparison_with_masked_scalar(mask: bool) -> None:
     assert_identical(actual, Variable("x", expected))
 
 
+@pytest.mark.parametrize("constructor", [Variable, DataArray])
+def test_inplace_binary_op_with_masked_array(
+    constructor: type[Variable | DataArray],
+) -> None:
+    array = constructor(dims="x", data=[1.0, 2.0, 3.0])
+    masked = np.ma.array([1.0, 2.0, 3.0], mask=[False, True, False])
+    array += masked
+    assert_identical(array, constructor(dims="x", data=[2.0, np.nan, 6.0]))
+    assert_array_equal(masked.data, [1.0, 2.0, 3.0])
+    assert_array_equal(masked.mask, [False, True, False])
+
+
 def test_comparison_with_masked_array_broadcast() -> None:
     array = Variable(("x", "y"), [[0, 1, 2], [2, 1, 0]])
     masked = np.ma.array([0, 0, 2], mask=[True, False, False])
