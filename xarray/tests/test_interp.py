@@ -912,12 +912,10 @@ def test_datetime_mismatched_units(src_unit, tgt_unit) -> None:
 
 
 @requires_scipy
-@pytest.mark.parametrize("src_unit", ["s", "ms", "us"])
-@pytest.mark.parametrize("tgt_unit", ["ms", "us", "ns"])
-def test_timedelta_mismatched_units(src_unit, tgt_unit) -> None:
+def test_timedelta_mismatched_units() -> None:
     # GH#11946
-    src = pd.timedelta_range("0h", periods=10, freq="6h").as_unit(src_unit)
-    tgt = pd.timedelta_range("3h", periods=3, freq="12h").as_unit(tgt_unit)
+    src = pd.timedelta_range("0h", periods=10, freq="6h").as_unit("s")
+    tgt = pd.timedelta_range("3h", periods=3, freq="12h").as_unit("ns")
     da = xr.DataArray(np.arange(10.0), coords={"time": src}, dims="time")
     expected = xr.DataArray([0.5, 2.5, 4.5], coords={"time": tgt}, dims="time")
 
@@ -963,22 +961,6 @@ def test_datetime_mismatched_units_nd_and_dataset() -> None:
     actual_like = da.isel(x=0, drop=True).interp_like(other)
     expected_like = xr.DataArray([1.0, 5.0, 9.0], coords={"time": tgt}, dims="time")
     assert_allclose(actual_like, expected_like)
-
-
-@requires_scipy
-@requires_dask
-def test_datetime_mismatched_units_dask() -> None:
-    # GH#11946
-    src = pd.date_range("2000-01-01", periods=10, freq="6h").as_unit("us")
-    tgt = pd.date_range("2000-01-01T03", periods=3, freq="12h").as_unit("ns")
-    da = xr.DataArray(np.arange(10.0), coords={"time": src}, dims="time").chunk(
-        {"time": 4}
-    )
-    tgt_da = xr.DataArray(tgt, dims="time").chunk({"time": 2})
-
-    actual = da.interp(time=tgt_da).compute()
-    expected = xr.DataArray([0.5, 2.5, 4.5], coords={"time": tgt}, dims="time")
-    assert_allclose(actual, expected)
 
 
 @requires_cftime

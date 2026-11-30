@@ -610,8 +610,6 @@ def _floatize_x(
             datetime_unit = (
                 np.datetime_data(x[i].dtype)[0] if x[i].dtype.kind in "mM" else None
             )
-            if datetime_unit == "generic":
-                datetime_unit = None
             x[i] = x[i]._to_numeric(
                 offset=xmin, datetime_unit=datetime_unit, dtype=np.float64
             )
