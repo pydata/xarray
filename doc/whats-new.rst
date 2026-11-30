@@ -227,6 +227,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:func:`combine_by_coords` and :py:func:`open_mfdataset` now raise a
+  ``ValueError`` when the dimension coordinates of the datasets overlap, e.g.
+  ``[0, 1]`` and ``[1, 2]``, instead of silently returning duplicate labels
+  (:issue:`7189`).
+  By `Tushar Sharma <https://github.com/tushar-mahalya>`_.
 - :py:meth:`Dataset.std` and :py:meth:`Dataset.var` no longer fail with numbagg
   for variables without the reduced dimensions (:pull:`11926`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.

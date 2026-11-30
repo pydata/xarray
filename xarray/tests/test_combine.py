@@ -1086,6 +1086,30 @@ class TestCombineDatasetsbyCoords:
         actual = combine_by_coords((ds1, ds2))
         assert_identical(expected, actual)
 
+    @pytest.mark.parametrize("descending", [False, True])
+    def test_combine_by_coords_overlapping_coords_raises(
+        self, descending: bool
+    ) -> None:
+        # https://github.com/pydata/xarray/issues/7189
+        x1, x2 = [0, 1], [1, 2]
+        if descending:
+            x1, x2 = x1[::-1], x2[::-1]
+        objs = [
+            Dataset({"a": ("x", [0.0, 1.0])}, {"x": x1}),
+            Dataset({"a": ("x", [2.0, 3.0])}, {"x": x2}),
+        ]
+        with pytest.raises(ValueError, match="overlapping values"):
+            combine_by_coords(objs)
+
+    def test_combine_by_coords_repeated_labels_within_datasets(self) -> None:
+        # repeated labels inside each dataset, but no overlap between datasets
+        objs = [
+            Dataset({"a": ("x", [0, 1])}, {"x": [0, 0]}),
+            Dataset({"a": ("x", [2, 3])}, {"x": [1, 1]}),
+        ]
+        expected = Dataset({"a": ("x", [0, 1, 2, 3])}, {"x": [0, 0, 1, 1]})
+        assert_identical(expected, combine_by_coords(objs))
+
     def test_combine_by_coords_previously_failed(self):
         # In the above scenario, one file is missing, containing the data for
         # one year's data for one variable.

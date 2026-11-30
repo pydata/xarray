@@ -788,6 +788,19 @@ def _combine_single_variable_hypercube(
                 "Resulting object does not have monotonic"
                 f" global indexes along dimension {dim}"
             )
+        # Datasets whose coordinates overlap (e.g. [0, 1] and [1, 2]) pass the
+        # monotonic check above because it allows repeated values. Only complain
+        # if the inputs were unique, so that repeated labels within a single
+        # dataset keep working.
+        if not indexes.is_unique and all(
+            ds.indexes[dim].is_unique for ds in datasets if dim in ds.indexes
+        ):
+            raise ValueError(
+                f"Coordinate variable {dim} has overlapping values between the "
+                "datasets, so the combined object would contain duplicate labels "
+                f"along dimension {dim}. Make sure the coordinates of the "
+                "datasets do not overlap."
+            )
 
     return concatenated
 
