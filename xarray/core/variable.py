@@ -320,6 +320,20 @@ def _possibly_convert_objects(values):
     return result
 
 
+def _pandas_compatible_time_dtype(dtype: np.dtype) -> np.dtype:
+    """Return the datetime64 or timedelta64 dtype that pandas converts ``dtype`` to.
+
+    pandas only supports the units s, ms, us and ns: coarser units become s and
+    finer units become ns.
+    """
+    unit, _ = np.datetime_data(dtype)
+    if unit in ("Y", "M", "W", "D", "h", "m"):
+        return np.dtype(f"{dtype.kind}8[s]")
+    if unit in ("ps", "fs", "as"):
+        return np.dtype(f"{dtype.kind}8[ns]")
+    return dtype
+
+
 def as_compatible_data(
     data: T_DuckArray | np.typing.ArrayLike, fastpath: bool = False
 ) -> T_DuckArray:
@@ -391,17 +405,11 @@ def as_compatible_data(
         hasattr(data, "__array_function__") or hasattr(data, "__array_namespace__")
     ):
         duck_data = cast("duckarray[Any, Any]", data)
-        if (
-            is_duck_dask_array(duck_data)
-            and duck_data.dtype.kind == "M"
-            and np.datetime_data(duck_data.dtype)[0] != "generic"
-        ):
-            # Match the pandas datetime unit conversion applied to NumPy data.
-            normalized_dtype = np.asarray(
-                pd.Series(np.empty(0, dtype=duck_data.dtype))
-            ).dtype
-            if duck_data.dtype != normalized_dtype:
-                duck_data = duck_data.astype(normalized_dtype)
+        if duck_data.dtype.kind in "mM":
+            # match the unit conversion of numpy data in _possibly_convert_objects
+            dtype = _pandas_compatible_time_dtype(duck_data.dtype)
+            if dtype != duck_data.dtype:
+                duck_data = duck_array_ops.astype(duck_data, dtype)
         return cast("T_DuckArray", duck_data)
 
     # anything left will be converted to `numpy.ndarray`, including `numpy` scalars

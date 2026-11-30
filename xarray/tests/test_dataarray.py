@@ -2592,15 +2592,17 @@ class TestDataArray:
         assert np.issubdtype(converted.dtype, np.floating)
 
     @requires_dask
-    @pytest.mark.parametrize("unit", ["Y", "M", "D", "s", "ps"])
-    def test_astype_datetime_unit_matches_dask(self, unit: str) -> None:
-        values = np.array(["1970-01-15", "1970-03-15"], dtype="datetime64[s]")
-        eager = DataArray(values, dims="time").astype(f"datetime64[{unit}]")
-        lazy = (
-            DataArray(values, dims="time")
-            .chunk({"time": 1})
-            .astype(f"datetime64[{unit}]")
-        )
+    @pytest.mark.parametrize(
+        "dtype", ["M8[Y]", "M8[M]", "M8[D]", "M8[s]", "M8[ps]", "m8[D]", "m8[ps]"]
+    )
+    def test_astype_time_unit_matches_dask(self, dtype: str) -> None:
+        # GH10673
+        if dtype.startswith("M"):
+            values = np.array(["1970-01-15", "1970-03-15"], dtype="M8[s]")
+        else:
+            values = np.array([14, 70], dtype="m8[D]").astype("m8[s]")
+        eager = DataArray(values, dims="time").astype(dtype)
+        lazy = DataArray(values, dims="time").chunk({"time": 1}).astype(dtype)
 
         assert isinstance(lazy.data, dask_array_type)
         assert lazy.dtype == eager.dtype
@@ -2608,9 +2610,12 @@ class TestDataArray:
         assert_identical(lazy.astype(int).compute(), eager.astype(int))
 
     @requires_dask
-    @pytest.mark.parametrize("unit", ["Y", "M", "D", "s", "ps"])
-    def test_dask_datetime_input_unit_matches_numpy(self, unit: str) -> None:
-        values = np.array(["1970-01-15", "1970-03-15"], dtype=f"datetime64[{unit}]")
+    @pytest.mark.parametrize(
+        "dtype", ["M8[Y]", "M8[M]", "M8[D]", "M8[s]", "M8[ps]", "m8[D]", "m8[ps]"]
+    )
+    def test_dask_time_input_unit_matches_numpy(self, dtype: str) -> None:
+        # GH10673
+        values = np.array([1, 2], dtype=dtype)
         eager = DataArray(values, dims="time", name="test")
         lazy = DataArray(
             dask_array_api.from_array(values, chunks=1), dims="time", name="test"
