@@ -582,6 +582,12 @@ Bug Fixes
   array, or with dask larger than its first chunk, and no longer name the result
   after the dask array (:pull:`11925`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`Dataset.set_index` and :py:meth:`DataArray.set_index` now raise a
+  ``ValueError`` when setting a multi-index for a dimension that is not the
+  dimension of the given coordinates, e.g. ``set_index(z=["a", "b"])`` with
+  ``a`` and ``b`` along ``x``. Previously this silently moved the coordinates to
+  a new dimension ``z`` that the data variables did not have (:issue:`9278`).
+  By `Umer Butt <https://github.com/Umer-Butt07>`_.
 
 
 Documentation

@@ -2463,6 +2463,10 @@ class TestDataArray:
         with pytest.raises(ValueError, match=r"dimension mismatch"):
             array2d.set_index(x="level")
 
+        # GH9278
+        with pytest.raises(ValueError, match=r"dimension mismatch"):
+            array.set_index(y=["level_1", "level_2"])
+
         # Issue 3176: Ensure clear error message on key error.
         with pytest.raises(ValueError, match=r".*variable\(s\) do not exist"):
             obj.set_index(x="level_4")
