@@ -572,6 +572,50 @@ def test_mean_over_long_spanning_datetime64(use_dask) -> None:
     assert_equal(result, expected)
 
 
+@pytest.mark.parametrize("func", ["mean", "median"])
+def test_datetime_reduction_far_apart_slices(use_dask: bool, func: str) -> None:
+    # the offset is taken per slice, so slices far apart from each other stay exact
+    values = np.array(
+        [
+            ["2000-01-01T00:00:00.000000001", "2000-01-01T00:00:00.000000003"],
+            ["2030-01-01T00:00:00.000000001", "2030-01-01T00:00:00.000000003"],
+        ],
+        dtype="M8[ns]",
+    )
+    da = DataArray(values, dims=["x", "y"])
+    if use_dask:
+        da = da.chunk({"x": 1})
+    expected = DataArray(
+        np.array(
+            ["2000-01-01T00:00:00.000000002", "2030-01-01T00:00:00.000000002"],
+            dtype="M8[ns]",
+        ),
+        dims="x",
+    )
+    assert_identical(getattr(da, func)("y"), expected)
+
+
+@pytest.mark.parametrize("func", ["mean", "median"])
+def test_timedelta_mean_median(use_dask: bool, func: str) -> None:
+    values = np.array(
+        [
+            [1, 3, np.iinfo(np.int64).min],  # NaT
+            # the sum of the two values overflows int64
+            [2**62, 2**62 + 2, np.iinfo(np.int64).min],
+            # the distance between the two values doesn't fit into int64
+            [-(2**62), 2**62, np.iinfo(np.int64).min],
+        ]
+    ).astype("m8[ns]")
+    da = DataArray(values, dims=["y", "x"])
+    if use_dask:
+        da = da.chunk({"y": 1})
+
+    expected = DataArray(np.array([2, 2**62 + 1, 0], dtype="m8[ns]"), dims="y")
+    assert_identical(getattr(da, func)("x"), expected)
+    expected_nat = DataArray(np.full(3, np.timedelta64("NaT", "ns")), dims="y")
+    assert_identical(getattr(da, func)("x", skipna=False), expected_nat)
+
+
 @requires_cftime
 @requires_dask
 def test_mean_over_non_time_dim_of_dataset_with_dask_backed_cftime_data():

@@ -773,23 +773,37 @@ def py_timedelta_to_float(array, datetime_unit):
     return conversion_factor * array
 
 
-def median(
-    array: Any, axis: Any = None, skipna: bool | None = None, **kwargs: Any
-) -> Any:
-    """Inhouse median that can handle np.datetime64 dtypes."""
+def _timelike_reduce(func, array, axis=None, skipna=None, **kwargs):
+    """Reduce datetime64 or timedelta64 data with a float reduction ``func``.
+
+    numpy can't add datetimes, and adding timedeltas can overflow. Instead apply
+    ``func`` to the float distances to the minimum along the reduced axes. Taking
+    the minimum exactly on the int64 ticks and per slice keeps the distances small,
+    so they stay exact as floats, and dask doesn't need a pass over the whole array.
+    The distances are computed as uint64, which holds the full datetime64 range.
+    """
+    nat = isnull(array)
+    ticks = astype(array, np.int64)
+    offset = where(nat, np.iinfo(np.int64).max, ticks).min(axis=axis, keepdims=True)
+    # int64 subtraction wraps around, but the true distance fits in uint64
+    distances = astype(where(nat, offset, ticks) - offset, np.uint64)
+    distances = where(nat, np.nan, astype(distances, float))
+    result = func(distances, axis=axis, skipna=skipna, **kwargs)
+    # floats can round up to 2**64, which doesn't fit into uint64 anymore
+    limit = np.nextafter(2.0**64, 0)
+    result = where(result > limit, limit, result)
+    # the sum wraps around too, to the correct ticks of a valid datetime
+    offset = astype(offset.reshape(result.shape), np.uint64)
+    missing = isnull(result)  # all-NaT slices or skipna=False
+    result = astype(offset + astype(where(missing, 0, result), np.uint64), np.int64)
+    return astype(where(missing, np.iinfo(np.int64).min, result), array.dtype)
+
+
+def median(array, axis=None, skipna=None, **kwargs):
+    """Inhouse median that can handle np.datetime64 and np.timedelta64 dtypes."""
     array = asarray(array)
-    if array.dtype.kind == "M":
-        # Datetimes can't be added together, which numpy needs to average the
-        # two middle values. Instead take the median of the distances to the
-        # earliest date and add that date back. Using the earliest date (rather
-        # than a rounded one) keeps the distances small, so they stay exact as
-        # floats down to the native resolution.
-        offset = _datetime_nanreduce(array, min)
-        distances = datetime_to_numeric(array, offset)
-        return (
-            _median(distances, axis=axis, skipna=skipna, **kwargs).astype("timedelta64")
-            + offset
-        )
+    if dtypes.is_datetime_like(array.dtype):
+        return _timelike_reduce(_median, array, axis=axis, skipna=skipna, **kwargs)
     return _median(array, axis=axis, skipna=skipna, **kwargs)
 
 
@@ -797,30 +811,12 @@ median.numeric_only = True  # type: ignore[attr-defined]
 
 
 def mean(array, axis=None, skipna=None, **kwargs):
-    """Inhouse mean that can handle np.datetime64 or cftime.datetime dtypes."""
+    """Inhouse mean that can handle np.datetime64, np.timedelta64 or cftime.datetime dtypes."""
     from xarray.core.common import _contains_cftime_datetimes
 
     array = asarray(array)
     if dtypes.is_datetime_like(array.dtype):
-        dmin = _datetime_nanreduce(array, min).astype("datetime64[Y]").astype(int)
-        dmax = _datetime_nanreduce(array, max).astype("datetime64[Y]").astype(int)
-        # midpoint computed without overflowing if both are NaT (i.e. int64 min)
-        offset = (
-            np.array(dmin + (dmax - dmin) // 2)
-            .astype("datetime64[Y]")
-            .astype(array.dtype)
-        )
-        # From version 2025.01.2 xarray uses np.datetime64[unit], where unit
-        # is one of "s", "ms", "us", "ns".
-        # To not have to worry about the resolution, we just convert the output
-        # to "timedelta64" (without unit) and let the dtype of offset take precedence.
-        # This is fully backwards compatible with datetime64[ns].
-        return (
-            _mean(
-                datetime_to_numeric(array, offset), axis=axis, skipna=skipna, **kwargs
-            ).astype("timedelta64")
-            + offset
-        )
+        return _timelike_reduce(_mean, array, axis=axis, skipna=skipna, **kwargs)
     elif _contains_cftime_datetimes(array):
         offset = min(array)
         timedeltas = datetime_to_numeric(array, offset, datetime_unit="us")
