@@ -6815,6 +6815,15 @@ class TestDataset:
         actual = Dataset({"x": ("y", [1, 1j])}).sum()
         assert_identical(expected, actual)
 
+    def test_median_datetime(self) -> None:
+        dates = np.array(
+            ["2000-01-01", "2000-01-02", "2000-01-03", "2000-01-04"],
+            dtype="datetime64[us]",
+        )
+        ds = Dataset({"t": ("x", dates), "v": ("x", [0, 1, 2, 3])})
+        expected = Dataset({"t": np.datetime64("2000-01-02T12:00:00", "us"), "v": 1.5})
+        assert_identical(ds.median(), expected)
+
     def test_reduce_keep_attrs(self) -> None:
         data = create_test_data()
         _attrs = {"attr1": "value1", "attr2": 2929}

@@ -227,6 +227,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.median` and :py:meth:`Dataset.median` now work with
+  ``datetime64`` data (:issue:`11964`).
+  By `Ooi Pin Jun <https://github.com/pinjun99>`_.
 - :py:meth:`DataArray.interp`, :py:meth:`Dataset.interp` and ``interp_like`` now
   convert both source and target datetime/timedelta coordinates using the source
   coordinate's unit, fixing incorrect or ``NaN`` results when target coordinates

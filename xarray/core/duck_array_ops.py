@@ -519,7 +519,17 @@ def _create_nan_agg_method(name, coerce_strings=False, invariant_0d=False):
             values = astype(values, object)
 
         func = None
-        if skipna or (
+        if (
+            name == "median"
+            and isinstance(values.dtype, np.dtype)
+            and np.issubdtype(values.dtype, np.datetime64)
+        ):
+            # np.median adds values, which datetime64 doesn't support;
+            # the 0.5 quantile gives the same result and keeps the dtype.
+            # Skip NaT by default, like mean() does for datetimes.
+            func = quantile if skipna is False else nputils.nanquantile
+            kwargs["q"] = 0.5
+        elif skipna or (
             skipna is None
             and (
                 dtypes.isdtype(

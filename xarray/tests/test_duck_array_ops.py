@@ -476,6 +476,28 @@ def test_datetime_mean(use_dask: bool, time_unit: PDDatetimeUnitOptions) -> None
     assert_equal(da[1].mean(skipna=False), expect_nat)
 
 
+def test_datetime_median() -> None:
+    dtype = np.dtype("datetime64[us]")
+    dates = np.array(["2000-01-01", "2000-01-02", "2000-01-03", "2000-01-04"], dtype)
+    da = DataArray(dates, dims="time")
+
+    actual = da.median()
+    assert_identical(actual, DataArray(np.datetime64("2000-01-02T12:00:00", "us")))
+    assert actual.dtype == dtype
+    assert_identical(
+        da.isel(time=slice(1, 2)).median(),
+        DataArray(np.datetime64("2000-01-02", "us")),
+    )
+
+    dates = dates.copy()
+    dates[-1] = np.datetime64("NaT", "us")
+    da = DataArray(dates, dims="time")
+    expected = DataArray(np.datetime64("2000-01-02", "us"))
+    assert_identical(da.median(), expected)
+    assert_identical(da.median(skipna=True), expected)
+    assert_identical(da.median(skipna=False), DataArray(np.datetime64("NaT", "us")))
+
+
 @requires_cftime
 def test_cftime_datetime_mean(use_dask):
     times = date_range("2000", periods=4, use_cftime=True)
