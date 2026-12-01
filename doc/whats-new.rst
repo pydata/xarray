@@ -6,9 +6,9 @@
 What's New
 ==========
 
-.. _whats-new.2026.09.1:
+.. _whats-new.2026.12.0:
 
-v2026.09.1 (unreleased)
+v2026.12.0 (unreleased)
 -----------------------
 
 In addition to numerous bug fixes this release completes a few old deprecation cycles, and adds a ``show_backends`` function to list available backend engines.
