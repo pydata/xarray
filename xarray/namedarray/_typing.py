@@ -20,6 +20,8 @@ from typing import (
 import numpy as np
 
 if TYPE_CHECKING:
+    from enum import IntEnum
+
     from typing_extensions import TypeVar
 else:
     from typing import TypeVar
@@ -35,7 +37,6 @@ class Default(list[Never]):
 
     Examples
     --------
-
     Runtime checks:
 
     >>> _default = Default()
@@ -88,14 +89,14 @@ dtype = np.dtype
 
 # A protocol for anything with the dtype attribute
 @runtime_checkable
-class SupportsDType[DType: np.dtype[Any]](Protocol):
+class SupportsDType[DType: dtype[Any]](Protocol):
     @property
     def dtype(self) -> DType: ...
 
 
 # A subset of `npt.DTypeLike` that can be parametrized w.r.t. `np.generic`
 type DTypeLike[ScalarType: np.generic] = (
-    np.dtype[ScalarType] | type[ScalarType] | SupportsDType[np.dtype[ScalarType]]
+    dtype[ScalarType] | type[ScalarType] | SupportsDType[dtype[ScalarType]]
 )
 
 # For unknown shapes Dask uses np.nan, array_api uses None:
@@ -112,14 +113,14 @@ Chunks = tuple[Shape, ...]
 NormalizedChunks = tuple[tuple[int, ...], ...]
 # FYI in some cases we don't allow `None`, which this doesn't take account of.
 # # FYI the `str` is for a size string, e.g. "16MB", supported by dask.
-type T_ChunkDim = str | int | Literal["auto"] | tuple[int, ...] | None
+type T_ChunkDim = str | int | Literal["auto"] | tuple[int, ...] | None  # noqa: PYI051
 # A top-level `None` is not allowed (use `T_Chunks | None` where it means "don't
 # chunk"), but `None` stays valid for single dimensions inside the mapping or tuple.
 # We allow the tuple form of this (though arguably we could transition to named dims only)
 type T_Chunks = (
     str
     | int
-    | Literal["auto"]
+    | Literal["auto"]  # noqa: PYI051
     | tuple[int, ...]
     | Mapping[Any, T_ChunkDim]
     | tuple[T_ChunkDim, ...]
@@ -152,7 +153,7 @@ class IInfo(Protocol):
     bits: int
     max: int
     min: int
-    dtype: np.dtype[Any]
+    dtype: dtype[Any]
 
 
 class FInfo(Protocol):
@@ -161,7 +162,7 @@ class FInfo(Protocol):
     max: float
     min: float
     smallest_normal: float
-    dtype: np.dtype[Any]
+    dtype: dtype[Any]
 
 
 Capabilities = TypedDict(
@@ -176,28 +177,28 @@ Capabilities = TypedDict(
 DefaultDataTypes = TypedDict(
     "DefaultDataTypes",
     {
-        "real floating": np.dtype[Any],
-        "complex floating": np.dtype[Any],
-        "integral": np.dtype[Any],
-        "indexing": np.dtype[Any],
+        "real floating": dtype[Any],
+        "complex floating": dtype[Any],
+        "integral": dtype[Any],
+        "indexing": dtype[Any],
     },
 )
 
 
 class DataTypes(TypedDict, total=False):
-    bool: np.dtype[Any]
-    float32: np.dtype[Any]
-    float64: np.dtype[Any]
-    complex64: np.dtype[Any]
-    complex128: np.dtype[Any]
-    int8: np.dtype[Any]
-    int16: np.dtype[Any]
-    int32: np.dtype[Any]
-    int64: np.dtype[Any]
-    uint8: np.dtype[Any]
-    uint16: np.dtype[Any]
-    uint32: np.dtype[Any]
-    uint64: np.dtype[Any]
+    bool: dtype[Any]
+    float32: dtype[Any]
+    float64: dtype[Any]
+    complex64: dtype[Any]
+    complex128: dtype[Any]
+    int8: dtype[Any]
+    int16: dtype[Any]
+    int32: dtype[Any]
+    int64: dtype[Any]
+    uint8: dtype[Any]
+    uint16: dtype[Any]
+    uint32: dtype[Any]
+    uint64: dtype[Any]
 
 
 class SupportsReal[T](Protocol):
@@ -211,7 +212,7 @@ class SupportsImag[T](Protocol):
 
 
 @runtime_checkable
-class array[ShapeType, DType: np.dtype[Any]](Protocol):
+class array[ShapeType, DType: dtype[Any]](Protocol):
     """Minimal duck array named array uses.
 
     Corresponds to np.ndarray.
@@ -225,7 +226,7 @@ class array[ShapeType, DType: np.dtype[Any]](Protocol):
 
 
 @runtime_checkable
-class arrayfunction[ShapeType, DType: np.dtype[Any]](array[ShapeType, DType], Protocol):
+class arrayfunction[ShapeType, DType: dtype[Any]](array[ShapeType, DType], Protocol):
     """Duck array supporting NEP 18.
 
     Corresponds to np.ndarray.
@@ -253,11 +254,11 @@ class arrayfunction[ShapeType, DType: np.dtype[Any]](array[ShapeType, DType], Pr
     ) -> np.ndarray[Any, DType]: ...
 
     @overload
-    def __array__[DType2: np.dtype[Any]](
+    def __array__[DType2: dtype[Any]](
         self, dtype: DType2, /, *, copy: bool | None = ...
     ) -> np.ndarray[Any, DType2]: ...
 
-    def __array__[DType2: np.dtype[Any]](
+    def __array__[DType2: dtype[Any]](
         self, dtype: DType2 | None = ..., /, *, copy: bool | None = ...
     ) -> np.ndarray[Any, DType2] | np.ndarray[Any, DType]: ...
 
@@ -267,6 +268,7 @@ class arrayfunction[ShapeType, DType: np.dtype[Any]](array[ShapeType, DType], Pr
         self,
         ufunc: Any,
         method: Any,
+        /,
         *inputs: Any,
         **kwargs: Any,
     ) -> Any: ...
@@ -289,21 +291,44 @@ class arrayfunction[ShapeType, DType: np.dtype[Any]](array[ShapeType, DType], Pr
 
 
 @runtime_checkable
-class arrayapi[ShapeType, DType: np.dtype[Any]](array[ShapeType, DType], Protocol):
+class arrayapi[ShapeType, DType: dtype[Any]](array[ShapeType, DType], Protocol):
     """Duck array supporting NEP 47.
 
     Corresponds to np.ndarray.
+
+    The members are the array object of the array API standard, including the
+    special methods (the operators and the conversions), which the array API
+    test suite checks:
+
+    https://data-apis.org/array-api/latest/API_specification/array_object.html
+
+    Note that the *in-place* operators (``__iadd__`` and friends) are not part
+    of this protocol: the standard lets a conforming array leave them out, in
+    which case python falls back to the equivalent binary operator. Neither is
+    ``__len__`` part of the standard, so iterating a duck array is not covered
+    by these protocols either.
     """
 
+    # Indexing:
     def __getitem__(
         self,
         key: (
             IndexKeyLike | Any
-        ),  # TODO: Any should be arrayapi[Any, np.dtype[np.integer]]
+        ),  # TODO: Any should be arrayapi[Any, dtype[np.integer]]
         /,
     ) -> arrayapi[Any, Any]: ...
 
-    def __array_namespace__(self) -> ModuleType: ...
+    def __setitem__(
+        self,
+        key: IndexKeyLike | Any,  # TODO: same as for __getitem__
+        value: arrayapi[Any, Any] | bool | int | float | complex,
+        /,
+    ) -> None: ...
+
+    # Introspection:
+    def __array_namespace__(
+        self, /, *, api_version: str | None = None
+    ) -> ModuleType: ...
 
     def to_device(
         self, device: Device, /, stream: None = None
@@ -315,16 +340,150 @@ class arrayapi[ShapeType, DType: np.dtype[Any]](array[ShapeType, DType], Protoco
     @property
     def mT(self) -> arrayapi[Any, DType]: ...
 
+    # DLPack interchange:
+    def __dlpack__(
+        self,
+        /,
+        *,
+        stream: Any = None,
+        max_version: tuple[int, int] | None = None,
+        dl_device: tuple[IntEnum, int] | None = None,
+        copy: bool | None = None,
+    ) -> Any: ...
+
+    def __dlpack_device__(self, /) -> tuple[IntEnum, int]: ...
+
+    # Conversion to python scalars, only for 0-dimensional arrays:
+    def __bool__(self, /) -> bool: ...
+
+    def __complex__(self, /) -> complex: ...
+
+    def __float__(self, /) -> float: ...
+
+    def __index__(self, /) -> int: ...
+
+    def __int__(self, /) -> int: ...
+
+    # Unary elementwise operators:
+    def __abs__(self, /) -> arrayapi[ShapeType, DType]: ...
+
+    def __invert__(self, /) -> arrayapi[ShapeType, DType]: ...
+
+    def __neg__(self, /) -> arrayapi[ShapeType, DType]: ...
+
+    def __pos__(self, /) -> arrayapi[ShapeType, DType]: ...
+
+    # Arithmetic operators:
+    def __add__(self, other: arrayapi[Any, Any] | complex, /) -> arrayapi[Any, Any]: ...
+
+    def __floordiv__(
+        self, other: arrayapi[Any, Any] | complex, /
+    ) -> arrayapi[Any, Any]: ...
+
+    def __mod__(self, other: arrayapi[Any, Any] | complex, /) -> arrayapi[Any, Any]: ...
+
+    def __mul__(self, other: arrayapi[Any, Any] | complex, /) -> arrayapi[Any, Any]: ...
+
+    def __pow__(self, other: arrayapi[Any, Any] | complex, /) -> arrayapi[Any, Any]: ...
+
+    def __sub__(self, other: arrayapi[Any, Any] | complex, /) -> arrayapi[Any, Any]: ...
+
+    def __truediv__(
+        self, other: arrayapi[Any, Any] | complex, /
+    ) -> arrayapi[Any, Any]: ...
+
+    # Array operators:
+    def __matmul__(self, other: arrayapi[Any, Any], /) -> arrayapi[Any, Any]: ...
+
+    # Bitwise operators:
+    def __and__(self, other: arrayapi[Any, Any] | int, /) -> arrayapi[Any, Any]: ...
+
+    def __lshift__(self, other: arrayapi[Any, Any] | int, /) -> arrayapi[Any, Any]: ...
+
+    def __or__(self, other: arrayapi[Any, Any] | int, /) -> arrayapi[Any, Any]: ...
+
+    def __rshift__(self, other: arrayapi[Any, Any] | int, /) -> arrayapi[Any, Any]: ...
+
+    def __xor__(self, other: arrayapi[Any, Any] | int, /) -> arrayapi[Any, Any]: ...
+
+    # Comparison operators, which return boolean arrays:
+    def __eq__(  # type: ignore[override]
+        self, other: object, /
+    ) -> arrayapi[Any, dtype[np.bool_]]: ...
+
+    def __ge__(
+        self, other: arrayapi[Any, Any] | float, /
+    ) -> arrayapi[Any, dtype[np.bool_]]: ...
+
+    def __gt__(
+        self, other: arrayapi[Any, Any] | float, /
+    ) -> arrayapi[Any, dtype[np.bool_]]: ...
+
+    def __le__(
+        self, other: arrayapi[Any, Any] | float, /
+    ) -> arrayapi[Any, dtype[np.bool_]]: ...
+
+    def __lt__(
+        self, other: arrayapi[Any, Any] | float, /
+    ) -> arrayapi[Any, dtype[np.bool_]]: ...
+
+    def __ne__(  # type: ignore[override]
+        self, other: object, /
+    ) -> arrayapi[Any, dtype[np.bool_]]: ...
+
+    # Reflected arithmetic operators:
+    def __radd__(
+        self, other: arrayapi[Any, Any] | complex, /
+    ) -> arrayapi[Any, Any]: ...
+
+    def __rfloordiv__(
+        self, other: arrayapi[Any, Any] | complex, /
+    ) -> arrayapi[Any, Any]: ...
+
+    def __rmod__(
+        self, other: arrayapi[Any, Any] | complex, /
+    ) -> arrayapi[Any, Any]: ...
+
+    def __rmul__(
+        self, other: arrayapi[Any, Any] | complex, /
+    ) -> arrayapi[Any, Any]: ...
+
+    def __rpow__(
+        self, other: arrayapi[Any, Any] | complex, /
+    ) -> arrayapi[Any, Any]: ...
+
+    def __rsub__(
+        self, other: arrayapi[Any, Any] | complex, /
+    ) -> arrayapi[Any, Any]: ...
+
+    def __rtruediv__(
+        self, other: arrayapi[Any, Any] | complex, /
+    ) -> arrayapi[Any, Any]: ...
+
+    # Reflected array operator:
+    def __rmatmul__(self, other: arrayapi[Any, Any], /) -> arrayapi[Any, Any]: ...
+
+    # Reflected bitwise operators:
+    def __rand__(self, other: arrayapi[Any, Any] | int, /) -> arrayapi[Any, Any]: ...
+
+    def __rlshift__(self, other: arrayapi[Any, Any] | int, /) -> arrayapi[Any, Any]: ...
+
+    def __ror__(self, other: arrayapi[Any, Any] | int, /) -> arrayapi[Any, Any]: ...
+
+    def __rrshift__(self, other: arrayapi[Any, Any] | int, /) -> arrayapi[Any, Any]: ...
+
+    def __rxor__(self, other: arrayapi[Any, Any] | int, /) -> arrayapi[Any, Any]: ...
+
 
 # NamedArray can most likely use both __array_function__ and __array_namespace__:
 _arrayfunction_or_api = (arrayfunction, arrayapi)
 
-type duckarray[ShapeType, DType: np.dtype[Any]] = (  # noqa: PYI042
+type duckarray[ShapeType, DType: dtype[Any]] = (  # noqa: PYI042
     arrayfunction[ShapeType, DType] | arrayapi[ShapeType, DType]
 )
 
 # Corresponds to np.typing.NDArray:
-type DuckArray[ScalarType: np.generic] = arrayfunction[Any, np.dtype[ScalarType]]
+type DuckArray[ScalarType: np.generic] = arrayfunction[Any, dtype[ScalarType]]
 
 # Lists of Python scalars, which numpy converts to arrays of a known dtype, e.g.
 # list[float] to float64. Nested up to three levels: lists are invariant, so a
@@ -333,7 +492,7 @@ type NestedList[T] = list[T] | list[list[T]] | list[list[list[T]]]
 
 
 @runtime_checkable
-class chunkedarray[ShapeType, DType: np.dtype[Any]](array[ShapeType, DType], Protocol):
+class chunkedarray[ShapeType, DType: dtype[Any]](array[ShapeType, DType], Protocol):
     """Minimal chunked duck array.
 
     Corresponds to np.ndarray.
@@ -344,7 +503,7 @@ class chunkedarray[ShapeType, DType: np.dtype[Any]](array[ShapeType, DType], Pro
 
 
 @runtime_checkable
-class chunkedarrayfunction[ShapeType, DType: np.dtype[Any]](
+class chunkedarrayfunction[ShapeType, DType: dtype[Any]](
     arrayfunction[ShapeType, DType], Protocol
 ):
     """Chunked duck array supporting NEP 18.
@@ -357,7 +516,7 @@ class chunkedarrayfunction[ShapeType, DType: np.dtype[Any]](
 
 
 @runtime_checkable
-class chunkedarrayapi[ShapeType, DType: np.dtype[Any]](
+class chunkedarrayapi[ShapeType, DType: dtype[Any]](
     arrayapi[ShapeType, DType], Protocol
 ):
     """Chunked duck array supporting NEP 47.
@@ -371,13 +530,13 @@ class chunkedarrayapi[ShapeType, DType: np.dtype[Any]](
 
 # NamedArray can most likely use both __array_function__ and __array_namespace__:
 _chunkedarrayfunction_or_api = (chunkedarrayfunction, chunkedarrayapi)
-type chunkedduckarray[ShapeType, DType: np.dtype[Any]] = (  # noqa: PYI042
+type chunkedduckarray[ShapeType, DType: dtype[Any]] = (  # noqa: PYI042
     chunkedarrayfunction[ShapeType, DType] | chunkedarrayapi[ShapeType, DType]
 )
 
 
 @runtime_checkable
-class sparsearray[ShapeType, DType: np.dtype[Any]](array[ShapeType, DType], Protocol):
+class sparsearray[ShapeType, DType: dtype[Any]](array[ShapeType, DType], Protocol):
     """Minimal sparse duck array.
 
     Corresponds to np.ndarray.
@@ -387,7 +546,7 @@ class sparsearray[ShapeType, DType: np.dtype[Any]](array[ShapeType, DType], Prot
 
 
 @runtime_checkable
-class sparsearrayfunction[ShapeType, DType: np.dtype[Any]](
+class sparsearrayfunction[ShapeType, DType: dtype[Any]](
     arrayfunction[ShapeType, DType], Protocol
 ):
     """Sparse duck array supporting NEP 18.
@@ -399,7 +558,7 @@ class sparsearrayfunction[ShapeType, DType: np.dtype[Any]](
 
 
 @runtime_checkable
-class sparsearrayapi[ShapeType, DType: np.dtype[Any]](
+class sparsearrayapi[ShapeType, DType: dtype[Any]](
     arrayapi[ShapeType, DType], Protocol
 ):
     """Sparse duck array supporting NEP 47.
@@ -412,7 +571,7 @@ class sparsearrayapi[ShapeType, DType: np.dtype[Any]](
 
 # NamedArray can most likely use both __array_function__ and __array_namespace__:
 _sparsearrayfunction_or_api = (sparsearrayfunction, sparsearrayapi)
-type sparseduckarray[ShapeType, DType: np.dtype[Any]] = (  # noqa: PYI042
+type sparseduckarray[ShapeType, DType: dtype[Any]] = (  # noqa: PYI042
     sparsearrayfunction[ShapeType, DType] | sparsearrayapi[ShapeType, DType]
 )
 
