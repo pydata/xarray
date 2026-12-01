@@ -11,6 +11,11 @@ What's New
 v2026.09.1 (unreleased)
 -----------------------
 
+In addition to numerous bug fixes this release completes a few old deprecation cycles, and adds a ``show_backends`` function to list available backend engines.
+
+Thanks to the 110 contributors to this release:
+ANIRUDDHA ADAK, Aayushya Patel, Abderrahmane EL Aoudi, Adrián Muñoz Perera, Advit Arora, Ahmet Kamer Çivi, Alan D. Snow, Albert Yau, Alfonso Ladino, Amadeus Brandes, Amir, Andrew Scherer, Anirban Mandal, Aniruddha Adak, Anjali, Anshu Raj Bisoyi, Arham Begani, Aryan R. Ganjoo, Aurantium, Bhaskar Gurram, C1-BA-B1-F3, Carson Jones, Chandan P, Charles Turner, Clay Dugo, Daisy DAI, David Hoese, David Stuebe, Deepak Cherian, Dylan Pulver, Eni, FBumann, Faris Basha TM, Florian Knappers, Francesco Pezzella, Gabriel Demetrios Lafis, Ge Li, Giacomo Caria, Guillaume Marty, Himanshu Agrawal, Huashuo Lei, Isaac Yong (용이삭), Jay, Jeff, Julia Signell, Julien Bloch, Justus Magin, Kai Mühlbauer, Kanishq Gandharv, Kropiunig, Liang Jingyi, Liang, Jingyi, Lim Jooyoung, Luxe7, MJSHANG, Maksymilian Wasilewski, Mathias Hauser, Matt Van Horn, Matthias Schabel, Maximilian Roos, Michael Niklas, Mohansree Vijayakumar, Nic Pittman, Nick Hodgskin, Novain Shibu, Oke Iyanuoluwa Enoch, Oscar Man Shrestha, Pascal Bourgault, Pieter Eendebak, Pranav Somalraju, Prawal Pokharel, Ra1nhy, Ramy Akin Saidi, RoomWithOutRoof, Sai Asish Y, Sainath Singineedi, Senanur Çetin, ShinoKana, Shurong Cao, ShurongCAO, Sivaani J, Soutrik Das, Spencer Clark, Stephan Finkensieper, Taus Møller, Tom Nicholas, Trinh Quoc Anh, Tushar Sharma, Vanshaj Poonia, Wei-Lun Li, Yagnik Trivedi, Yi-111-a, Zackary Loevseth, dolly chahar, glaziermag, hari, imam, imam2004i, nicpittman, nightcityblade, omsatpute61-afk, pereradrian, rutabaga, taus, uvcode01-max, vsaraikin, wayu15244, yi111, zhouziyu-cn and zihao ye
+
 New Features
 ~~~~~~~~~~~~
 - :py:func:`apply_ufunc` accepts dimension names for ``vectorize``, e.g.
