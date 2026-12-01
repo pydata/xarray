@@ -227,6 +227,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- String accessor methods that return strings, e.g. ``cat``, ``upper``,
+  ``format`` and ``replace`` with a regular expression, no longer truncate their
+  results on dask arrays (:issue:`6828`, :pull:`11962`).
+  By `Vladimir Saraikin <https://github.com/vsaraikin>`_.
 - :py:meth:`Dataset.std` and :py:meth:`Dataset.var` no longer fail with numbagg
   for variables without the reduced dimensions (:pull:`11926`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
