@@ -583,8 +583,7 @@ std = _create_nan_agg_method("std")
 std.numeric_only = True
 var = _create_nan_agg_method("var")
 var.numeric_only = True
-median = _create_nan_agg_method("median", invariant_0d=True)
-median.numeric_only = True
+_median = _create_nan_agg_method("median", invariant_0d=True)
 prod = _create_nan_agg_method("prod", invariant_0d=True)
 prod.numeric_only = True
 prod.available_min_count = True
@@ -772,6 +771,29 @@ def py_timedelta_to_float(array, datetime_unit):
         array = _timedelta_to_seconds(array)
     conversion_factor = np.timedelta64(1, "us") / np.timedelta64(1, datetime_unit)
     return conversion_factor * array
+
+
+def median(
+    array: Any, axis: Any = None, skipna: bool | None = None, **kwargs: Any
+) -> Any:
+    """Inhouse median that can handle np.datetime64 dtypes."""
+    array = asarray(array)
+    if array.dtype.kind == "M":
+        # Datetimes can't be added together, which numpy needs to average the
+        # two middle values. Instead take the median of the distances to the
+        # earliest date and add that date back. Using the earliest date (rather
+        # than a rounded one) keeps the distances small, so they stay exact as
+        # floats down to the native resolution.
+        offset = _datetime_nanreduce(array, min)
+        distances = datetime_to_numeric(array, offset)
+        return (
+            _median(distances, axis=axis, skipna=skipna, **kwargs).astype("timedelta64")
+            + offset
+        )
+    return _median(array, axis=axis, skipna=skipna, **kwargs)
+
+
+median.numeric_only = True  # type: ignore[attr-defined]
 
 
 def mean(array, axis=None, skipna=None, **kwargs):

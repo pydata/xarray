@@ -476,6 +476,63 @@ def test_datetime_mean(use_dask: bool, time_unit: PDDatetimeUnitOptions) -> None
     assert_equal(da[1].mean(skipna=False), expect_nat)
 
 
+@pytest.mark.filterwarnings("ignore:All-NaN .* encountered:RuntimeWarning")
+def test_datetime_median(use_dask: bool, time_unit: PDDatetimeUnitOptions) -> None:
+    dtype = f"M8[{time_unit}]"
+    values = np.array(
+        [
+            ["2010-01-01", "NaT", "2010-01-04", "2010-01-02", "2010-01-07"],
+            ["NaT", "NaT", "NaT", "NaT", "NaT"],
+        ],
+        dtype=dtype,
+    )
+    da = DataArray(values, dims=["y", "time"])
+    if use_dask:
+        da = da.chunk({"y": 1})
+
+    # even number of valid values: the two middle ones are averaged
+    expect = DataArray(np.array(["2010-01-03", "NaT"], dtype=dtype), dims=["y"])
+    actual = da.median("time")
+    if use_dask:
+        assert actual.chunks is not None
+    assert_identical(actual, expect)
+    assert actual.dtype == np.dtype(dtype)
+    assert pd.Timestamp(actual.values[0]) == pd.Series(values[0]).median()
+
+    expect_nat = DataArray(np.array(["NaT", "NaT"], dtype=dtype), dims=["y"])
+    assert_identical(da.median("time", skipna=False), expect_nat)
+
+    # odd number of valid values
+    expect_odd = DataArray(np.array(["2010-01-02", "NaT"], dtype=dtype), dims=["y"])
+    assert_identical(da.isel(time=[0, 2, 3]).median("time"), expect_odd)
+
+
+def test_datetime_median_0d() -> None:
+    da = DataArray(np.array("2010-01-01", dtype="M8[ns]"))
+    assert_identical(da.median(), da)
+
+
+def test_datetime_median_exact() -> None:
+    # the result must be exact at nanosecond resolution
+    values = np.array(
+        [
+            "2000-06-15T00:00:00.000000001",
+            "2000-06-15T00:00:00.000000003",
+            "2000-06-15T00:00:00.000000007",
+        ],
+        dtype="M8[ns]",
+    )
+    assert DataArray(values, dims="x").median().values == values[1]
+
+
+def test_dataset_median_with_datetime_variable() -> None:
+    time = pd.date_range("2000-01-01", periods=4, freq="D")
+    ds = Dataset({"t": ("x", time), "v": ("x", np.arange(4.0))})
+    actual = ds.median()
+    assert actual["t"].values == np.datetime64("2000-01-02T12:00")
+    assert actual["v"].values == 1.5
+
+
 @requires_cftime
 def test_cftime_datetime_mean(use_dask):
     times = date_range("2000", periods=4, use_cftime=True)
