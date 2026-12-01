@@ -227,6 +227,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.interp`, :py:meth:`Dataset.interp` and ``interp_like`` now
+  convert both source and target datetime/timedelta coordinates using the source
+  coordinate's unit, fixing incorrect or ``NaN`` results when target coordinates
+  have a finer resolution (:issue:`11946`, :pull:`11947`).
+  By `ghanashyam03 <https://github.com/ghanashyam03>`_.
 - :py:meth:`Dataset.std` and :py:meth:`Dataset.var` no longer fail with numbagg
   for variables without the reduced dimensions (:pull:`11926`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
