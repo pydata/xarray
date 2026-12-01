@@ -2765,6 +2765,27 @@ def test_zarr_create_default_indexes(tmp_path, create_default_indexes) -> None:
             assert len(loaded_ds.xindexes) == 0
 
 
+@requires_zarr
+@pytest.mark.parametrize("source_format, target_format", [(3, 2), (2, 3)])
+@pytest.mark.parametrize("override", [False, True])
+def test_change_zarr_format(tmp_path, source_format, target_format, override) -> None:
+    source = tmp_path / "source.zarr"
+    target = tmp_path / "target.zarr"
+    expected = Dataset({"value": ("x", [0.0, 2.5, np.nan, -1.0])})
+    expected.to_zarr(
+        source, zarr_format=source_format, encoding={"value": {"chunks": (2,)}}
+    )
+    encoding = {"value": {"chunks": (1,), "compressors": None}} if override else None
+    with xr.open_zarr(source, chunks=None) as ds:
+        ds.to_zarr(target, zarr_format=target_format, encoding=encoding)
+    assert zarr.open_group(target, mode="r").metadata.zarr_format == target_format
+    with xr.open_zarr(target, chunks=None) as actual:
+        assert_identical(actual, expected)
+        assert actual.value.encoding["chunks"] == ((1,) if override else (2,))
+        if override:
+            assert actual.value.encoding["compressors"] == ()
+
+
 def _write_encoded_times(store_path, values, units, zarr_format) -> None:
     # "time" is an index coordinate (decoded at open), "valid_time" is not
     # (decoded on load); both are stored with one value per chunk

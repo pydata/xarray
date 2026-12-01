@@ -536,6 +536,17 @@ def extract_zarr_variable_encoding(
     encoding = variable.encoding.copy()
 
     safe_to_drop = {"source", "original_shape", "preferred_chunks"}
+    source_format = encoding.pop("source_zarr_format", None)
+    if (
+        not raise_on_invalid
+        and source_format is not None
+        and source_format != zarr_format
+    ):
+        # Stored codec objects and chunk keys belong to their source format.
+        # Let the destination choose its defaults, retaining the logical chunks.
+        safe_to_drop.update(
+            {"compressors", "filters", "serializer", "shards", "chunk_key_encoding"}
+        )
     valid_encodings = {
         "chunks",
         "shards",
@@ -979,6 +990,7 @@ class ZarrStore(AbstractWritableDataStore):
         preferred_chunks = dict(zip(dimensions, outer_chunks, strict=True))
 
         encoding = {
+            "source_zarr_format": self.zarr_group.metadata.zarr_format,
             "chunks": chunks,
             "preferred_chunks": preferred_chunks,
             "compressors": zarr_array.compressors,

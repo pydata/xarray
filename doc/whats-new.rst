@@ -227,6 +227,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Writing a dataset opened from Zarr to the other Zarr format now retains
+  its chunk sizes and uses the destination's default codecs. Set
+  ``encoding`` in :py:meth:`Dataset.to_zarr` to choose destination codecs
+  explicitly (:issue:`10344`).
 - :py:meth:`Dataset.std` and :py:meth:`Dataset.var` no longer fail with numbagg
   for variables without the reduced dimensions (:pull:`11926`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
