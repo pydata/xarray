@@ -773,7 +773,13 @@ def py_timedelta_to_float(array, datetime_unit):
     return conversion_factor * array
 
 
-def _timelike_reduce(func, array, axis=None, skipna=None, **kwargs):
+def _timelike_reduce(
+    func: Callable[..., Any],
+    array: Any,
+    axis: int | tuple[int, ...] | None = None,
+    skipna: bool | None = None,
+    **kwargs: Any,
+) -> Any:
     """Reduce datetime64 or timedelta64 data with a float reduction ``func``.
 
     numpy can't add datetimes, and adding timedeltas can overflow. Instead apply
@@ -799,7 +805,12 @@ def _timelike_reduce(func, array, axis=None, skipna=None, **kwargs):
     return astype(where(missing, np.iinfo(np.int64).min, result), array.dtype)
 
 
-def median(array, axis=None, skipna=None, **kwargs):
+def median(
+    array: Any,
+    axis: int | tuple[int, ...] | None = None,
+    skipna: bool | None = None,
+    **kwargs: Any,
+) -> Any:
     """Inhouse median that can handle np.datetime64 and np.timedelta64 dtypes."""
     array = asarray(array)
     if dtypes.is_datetime_like(array.dtype):
@@ -810,7 +821,12 @@ def median(array, axis=None, skipna=None, **kwargs):
 median.numeric_only = True  # type: ignore[attr-defined]
 
 
-def mean(array, axis=None, skipna=None, **kwargs):
+def mean(
+    array: Any,
+    axis: int | tuple[int, ...] | None = None,
+    skipna: bool | None = None,
+    **kwargs: Any,
+) -> Any:
     """Inhouse mean that can handle np.datetime64, np.timedelta64 or cftime.datetime dtypes."""
     from xarray.core.common import _contains_cftime_datetimes
 
