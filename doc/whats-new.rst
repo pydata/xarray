@@ -227,6 +227,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`Dataset.to_stacked_array` no longer copies the attributes of the first
+  data variable (e.g. ``units``) to the stacked array, from where
+  :py:meth:`DataArray.to_unstacked_dataset` put them on every variable.
+  Coordinate attributes are kept.
+  By `Asadullah Maliyawala <https://github.com/AsadullahMaliyawala>`_.
 - :py:meth:`DataArray.interp`, :py:meth:`Dataset.interp` and ``interp_like`` now
   convert both source and target datetime/timedelta coordinates using the source
   coordinate's unit, fixing incorrect or ``NaN`` results when target coordinates

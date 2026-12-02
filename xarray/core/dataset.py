@@ -5725,8 +5725,11 @@ class Dataset(
 
             missing_stack_dims = list(missing_stack_coords)
 
+            # the variables' own attrs (e.g. units) describe only that variable,
+            # so they must not end up on the stacked array
             return (
-                da.assign_coords(**missing_stack_coords)
+                da.drop_attrs(deep=False)
+                .assign_coords(**missing_stack_coords)
                 .expand_dims(missing_stack_dims)
                 .stack({new_dim: (variable_dim,) + stacking_dims})
             )
