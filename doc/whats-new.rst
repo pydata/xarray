@@ -233,6 +233,11 @@ Bug Fixes
   are only detected if the coordinate of every dataset has unique labels
   (:issue:`7189`).
   By `Tushar Sharma <https://github.com/tushar-mahalya>`_.
+- :py:meth:`DataArray.interp`, :py:meth:`Dataset.interp` and ``interp_like`` now
+  convert both source and target datetime/timedelta coordinates using the source
+  coordinate's unit, fixing incorrect or ``NaN`` results when target coordinates
+  have a finer resolution (:issue:`11946`, :pull:`11947`).
+  By `ghanashyam03 <https://github.com/ghanashyam03>`_.
 - :py:meth:`Dataset.std` and :py:meth:`Dataset.var` no longer fail with numbagg
   for variables without the reduced dimensions (:pull:`11926`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
@@ -263,6 +268,11 @@ Bug Fixes
 - The HTML representation of a :py:class:`Dataset` no longer fails when a data
   variable has non-string dimension names, e.g. tuples (:issue:`10613`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- Dask-backed and other duck array ``datetime64`` and ``timedelta64`` data,
+  including :py:meth:`DataArray.astype` results, are now converted to the
+  units supported by pandas like NumPy-backed data, e.g. months or years to
+  seconds (:issue:`10673`).
+  By `Oscar Man Shrestha <https://github.com/Oscar-man-shrestha>`_.
 - Performing a binary operation with a :py:class:`~xarray.core.groupby.DataArrayGroupBy`
   object no longer mutates scalar coordinates on the right-hand operand in-place
   (:issue:`11878`).
