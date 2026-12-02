@@ -501,6 +501,60 @@ def _ignore_warnings_if(condition):
         yield
 
 
+def _empty_reduction_result(values, axis, *, empty_output=False, keepdims=False):
+    """Return missing-value results for empty reductions and datetime outputs."""
+    dtype = values.dtype
+
+    if not (
+        np.issubdtype(dtype, np.number)
+        or np.issubdtype(dtype, np.bool_)
+        or dtypes.is_datetime_like(dtype)
+    ):
+        return None
+
+    if axis is None:
+        axes = tuple(range(values.ndim))
+    elif isinstance(axis, tuple):
+        axes = axis
+    else:
+        axes = (axis,)
+
+    normalized_axes = tuple(normalize_axis_index(ax, values.ndim) for ax in axes)
+
+    if len(set(normalized_axes)) != len(normalized_axes):
+        raise ValueError("duplicate value in 'axis'")
+
+    has_empty_reduced_axis = any(values.shape[ax] == 0 for ax in normalized_axes)
+
+    output_shape = tuple(
+        1 if keepdims and i in normalized_axes else size
+        for i, size in enumerate(values.shape)
+        if keepdims or i not in normalized_axes
+    )
+
+    if not has_empty_reduced_axis and not (empty_output and 0 in output_shape):
+        return None
+
+    output_dtype, fill_value = dtypes.maybe_promote(dtype)
+
+    if is_chunked_array(values):
+        chunkmanager = get_chunked_array_type(values)
+        output_chunks = tuple(
+            (1,) if keepdims and i in normalized_axes else values.chunks[i]
+            for i in range(values.ndim)
+            if keepdims or i not in normalized_axes
+        )
+        return chunkmanager.array_api.full(
+            output_shape,
+            fill_value,
+            dtype=output_dtype,
+            chunks=output_chunks,
+        )
+
+    xp = get_array_namespace(values)
+    return xp.full(output_shape, fill_value, dtype=output_dtype)
+
+
 def _create_nan_agg_method(name, coerce_strings=False, invariant_0d=False):
     def f(values, axis=None, skipna=None, **kwargs):
         if kwargs.pop("out", None) is not None:
@@ -517,6 +571,18 @@ def _create_nan_agg_method(name, coerce_strings=False, invariant_0d=False):
 
         if coerce_strings and dtypes.is_string(values.dtype):
             values = astype(values, object)
+
+        if name in ["min", "max", "median"]:
+            result = _empty_reduction_result(
+                values,
+                axis,
+                empty_output=(
+                    name == "median" and dtypes.is_datetime_like(values.dtype)
+                ),
+                keepdims=kwargs.get("keepdims", False),
+            )
+            if result is not None:
+                return result
 
         func = None
         if skipna or (

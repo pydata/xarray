@@ -6720,6 +6720,138 @@ class TestReduce2D(TestReduce):
             assert_identical(result3[key], expected3[key])
 
 
+class TestEmptyReductions:
+    @pytest.mark.parametrize("operation", ["min", "max"])
+    @pytest.mark.parametrize(
+        "dtype, expected_dtype, fill_value",
+        [
+            ("float64", "float64", np.nan),
+            ("int64", "float64", np.nan),
+            ("bool", "object", np.nan),
+            ("datetime64[ns]", "datetime64[ns]", "NaT"),
+            ("timedelta64[ns]", "timedelta64[ns]", "NaT"),
+        ],
+    )
+    def test_min_max_empty_reduction_axis(
+        self, operation, dtype, expected_dtype, fill_value, use_dask
+    ):
+        values = np.empty((3, 0), dtype=dtype)
+        array = xr.DataArray(values, dims=("x", "y"))
+
+        if use_dask:
+            array = array.chunk({"x": 1, "y": 0})
+
+        result = getattr(array, operation)(dim="y")
+
+        if use_dask:
+            assert result.chunks is not None
+
+        expected = np.full((3,), fill_value, dtype=expected_dtype)
+        actual = result.compute().values
+
+        if dtype == "bool":
+            assert actual.dtype == np.dtype("object")
+            assert all(np.isnan(value) for value in actual)
+        else:
+            np.testing.assert_array_equal(actual, expected)
+            assert result.dtype == np.dtype(expected_dtype)
+
+    @pytest.mark.parametrize(
+        "dtype, expected_dtype",
+        [
+            ("datetime64[ns]", "datetime64[ns]"),
+            ("timedelta64[ns]", "timedelta64[ns]"),
+        ],
+    )
+    def test_mean_empty_reduction_axis(self, dtype, expected_dtype, use_dask):
+        values = np.empty((3, 0), dtype=dtype)
+        array = xr.DataArray(values, dims=("x", "y"))
+
+        if use_dask:
+            array = array.chunk({"x": 1, "y": 0})
+
+        result = array.mean(dim="y")
+
+        if use_dask:
+            assert result.chunks is not None
+
+        expected = np.full((3,), "NaT", dtype=expected_dtype)
+        np.testing.assert_array_equal(result.compute().values, expected)
+        assert result.dtype == np.dtype(expected_dtype)
+
+    @pytest.mark.parametrize("dtype", ["datetime64[ns]", "timedelta64[ns]"])
+    def test_datetime_median_empty_reduction_axis(self, dtype, use_dask):
+        values = np.empty((3, 0), dtype=dtype)
+        array = xr.DataArray(values, dims=("x", "y"))
+
+        if use_dask:
+            array = array.chunk({"x": 1, "y": 0})
+
+        result = array.median(dim="y")
+
+        if use_dask:
+            assert result.chunks is not None
+
+        expected = np.full((3,), "NaT", dtype=dtype)
+        np.testing.assert_array_equal(result.compute().values, expected)
+        assert result.dtype == np.dtype(dtype)
+
+    @pytest.mark.parametrize("dtype", ["float64", "int64"])
+    def test_median_empty_reduction_axis(self, dtype, use_dask):
+        values = np.empty((3, 0), dtype=dtype)
+        array = xr.DataArray(values, dims=("x", "y"))
+
+        if use_dask:
+            array = array.chunk({"x": 1, "y": 0})
+
+        result = array.median(dim="y")
+
+        if use_dask:
+            assert result.chunks is not None
+
+        expected = np.full((3,), np.nan)
+        np.testing.assert_array_equal(result.compute().values, expected)
+        assert result.dtype == np.dtype("float64")
+
+    @pytest.mark.parametrize("operation", ["min", "max", "median"])
+    @pytest.mark.parametrize("dim, expected_shape", [("y", (3, 1)), (None, (1, 1))])
+    def test_empty_reduction_keepdims(self, operation, dim, expected_shape, use_dask):
+        values = np.empty((3, 0), dtype="float64")
+        array = xr.DataArray(values, dims=("x", "y"))
+
+        if use_dask:
+            array = array.chunk({"x": 1, "y": 0})
+
+        result = getattr(array, operation)(dim=dim, keepdims=True)
+
+        assert result.shape == expected_shape
+
+        if use_dask:
+            assert result.chunks is not None
+
+        expected = np.full(expected_shape, np.nan)
+        np.testing.assert_array_equal(result.compute().values, expected)
+
+    @pytest.mark.parametrize("operation", ["mean", "median"])
+    @pytest.mark.parametrize("dtype", ["datetime64[ns]", "timedelta64[ns]"])
+    def test_datetime_empty_output(self, operation, dtype, use_dask):
+        values = np.empty((0, 3), dtype=dtype)
+        array = xr.DataArray(values, dims=("x", "y"))
+
+        if use_dask:
+            array = array.chunk({"x": 0, "y": 2})
+
+        result = getattr(array, operation)(dim="y")
+
+        assert result.shape == (0,)
+        assert result.dtype == np.dtype(dtype)
+
+        if use_dask:
+            assert result.chunks is not None
+
+        assert result.compute().size == 0
+
+
 @pytest.mark.parametrize(
     "x, minindices_x, minindices_y, minindices_z, minindices_xy, "
     "minindices_xz, minindices_yz, minindices_xyz, maxindices_x, "

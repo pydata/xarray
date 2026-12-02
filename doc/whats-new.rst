@@ -227,6 +227,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- ``min``, ``max`` and ``median`` reductions over empty dimensions now return
+  ``NaN`` or ``NaT`` for supported numeric, boolean, datetime and timedelta
+  dtypes. Datetime and timedelta ``mean`` reductions also return ``NaT``
+  instead of raising an error (:issue:`11554`).
 - :py:meth:`DataArray.interp`, :py:meth:`Dataset.interp` and ``interp_like`` now
   convert both source and target datetime/timedelta coordinates using the source
   coordinate's unit, fixing incorrect or ``NaN`` results when target coordinates
