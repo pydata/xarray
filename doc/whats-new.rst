@@ -265,6 +265,12 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:func:`combine_by_coords` and :py:func:`open_mfdataset` now raise a
+  ``ValueError`` instead of returning duplicate labels when the dimension
+  coordinates of the datasets overlap, e.g. ``[0, 1]`` and ``[1, 2]``. Overlaps
+  are only detected if the coordinate of every dataset has unique labels
+  (:issue:`7189`).
+  By `Tushar Sharma <https://github.com/tushar-mahalya>`_.
 - :py:meth:`DataArray.interp`, :py:meth:`Dataset.interp` and ``interp_like`` now
   convert both source and target datetime/timedelta coordinates using the source
   coordinate's unit, fixing incorrect or ``NaN`` results when target coordinates
