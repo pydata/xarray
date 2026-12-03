@@ -224,6 +224,10 @@ Breaking Changes
 
 Deprecations
 ~~~~~~~~~~~~
+- :py:meth:`DataArray.to_iris` and :py:meth:`DataArray.from_iris` are deprecated
+  and now emit a ``FutureWarning``. Use `ncdata
+  <https://ncdata.readthedocs.io/en/latest/index.html>`_ instead
+  (:issue:`9852`).
 - The deprecation of ``FacetGrid.axes`` has been lifted: it is now a plain
   alias of ``FacetGrid.axs``, which remains the preferred name, and no longer
   emits a ``FutureWarning`` (:issue:`11721`, :pull:`11766`).
