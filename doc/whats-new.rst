@@ -265,6 +265,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Opening Zarr stores backed by ``fsspec`` zip filesystems (such as
+  ``zip:///::...`` URLs or ``zarr.storage.FsspecStore`` wrapping a zip
+  filesystem) now treats missing archive members as absent Zarr keys instead of
+  raising ``KeyError`` when reading fill-value-only variables or coordinates
+  (:issue:`10950`).
 - :py:meth:`DataArray.interp`, :py:meth:`Dataset.interp` and ``interp_like`` now
   convert both source and target datetime/timedelta coordinates using the source
   coordinate's unit, fixing incorrect or ``NaN`` results when target coordinates
