@@ -505,13 +505,6 @@ def _empty_reduction_result(values, axis, *, empty_output=False, keepdims=False)
     """Return missing-value results for empty reductions and datetime outputs."""
     dtype = values.dtype
 
-    if not (
-        np.issubdtype(dtype, np.number)
-        or np.issubdtype(dtype, np.bool_)
-        or dtypes.is_datetime_like(dtype)
-    ):
-        return None
-
     if axis is None:
         axes = tuple(range(values.ndim))
     elif isinstance(axis, tuple):
@@ -533,6 +526,13 @@ def _empty_reduction_result(values, axis, *, empty_output=False, keepdims=False)
     )
 
     if not has_empty_reduced_axis and not (empty_output and 0 in output_shape):
+        return None
+
+    if not (
+        np.issubdtype(dtype, np.number)
+        or np.issubdtype(dtype, np.bool_)
+        or dtypes.is_datetime_like(dtype)
+    ):
         return None
 
     output_dtype, fill_value = dtypes.maybe_promote(dtype)
