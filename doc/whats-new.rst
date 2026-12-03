@@ -8,7 +8,7 @@ What's New
 
 .. _whats-new.2026.12.0:
 
-v2026.12.0 (unreleased)
+v2026.12.0 (Dec 3 2026)
 -----------------------
 
 This release drops support for Python 3.11, raises the minimum versions of some dependencies, completes a few old deprecation cycles, and includes numerous bug fixes and some performance improvements.
