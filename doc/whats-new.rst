@@ -265,6 +265,12 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Reductions on :py:meth:`DataArray.coarsen` and :py:meth:`Dataset.coarsen`
+  no longer pass their keyword arguments, e.g. ``min_count`` or ``skipna``, on to
+  ``coord_func``.
+  Previously, ``da.coarsen(time=2).sum(min_count=1)`` raised a ``TypeError`` if
+  ``da`` had a coordinate along ``time`` (:issue:`8059`).
+  By `Tushar Sharma <https://github.com/tushar-mahalya>`_.
 - :py:meth:`DataArray.interp`, :py:meth:`Dataset.interp` and ``interp_like`` now
   convert both source and target datetime/timedelta coordinates using the source
   coordinate's unit, fixing incorrect or ``NaN`` results when target coordinates
