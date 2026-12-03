@@ -265,6 +265,8 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.chunk` and :py:meth:`Dataset.chunk` now convert scalar data
+  variables to chunked arrays, preserving eager scalar coordinates (:issue:`8251`).
 - :py:meth:`DataArray.interp`, :py:meth:`Dataset.interp` and ``interp_like`` now
   convert both source and target datetime/timedelta coordinates using the source
   coordinate's unit, fixing incorrect or ``NaN`` results when target coordinates
