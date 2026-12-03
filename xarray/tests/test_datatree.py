@@ -20,6 +20,7 @@ from xarray.tests import (
     requires_dask,
     requires_dask_array,
     requires_numbagg_or_bottleneck,
+    requires_scipy,
     source_ndarray,
 )
 
@@ -1247,7 +1248,9 @@ class TestDatasetView:
             ),
             pytest.param(lambda ds: ds.polyfit("x", 1), id="polyfit"),
             pytest.param(
-                lambda ds: ds.curvefit("x", lambda x, a: a * x), id="curvefit"
+                lambda ds: ds.curvefit("x", lambda x, a: a * x),
+                id="curvefit",
+                marks=requires_scipy,
             ),
             pytest.param(lambda ds: ds + {"a": 1}, id="add_dict"),
             pytest.param(lambda ds: ds.map(np.abs), id="map"),
