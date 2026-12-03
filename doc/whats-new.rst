@@ -248,6 +248,11 @@ Bug Fixes
   as when the masked array is first wrapped in a :py:class:`DataArray`, so
   comparisons return booleans (:issue:`1792`).
   By `Zackary Loevseth <https://github.com/ZackaryLoevseth>`_.
+- In-place binary operations with a NumPy masked array, e.g. ``da += masked``,
+  now also treat masked values as missing instead of using the data underneath
+  the mask, consistent with ``da + masked`` and ``ds += masked``
+  (:pull:`11955`).
+  By `Asadullah Maliyawala <https://github.com/AsadullahMaliyawala>`_.
 - :py:meth:`DataArray.sel` and :py:meth:`Dataset.sel` with a string slice on a
   ``datetime64`` index that uses a unit coarser than nanoseconds, e.g. one
   produced by :py:class:`~xarray.coders.CFDatetimeCoder`, no longer raise
