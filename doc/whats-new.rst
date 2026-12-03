@@ -27,6 +27,10 @@ Deprecations
 Bug Fixes
 ~~~~~~~~~
 
+- String accessor methods that return strings, e.g. ``cat``, ``upper``,
+  ``format`` and ``replace`` with a regular expression, no longer truncate their
+  results on dask arrays (:issue:`6828`, :pull:`11962`).
+  By `Vladimir Saraikin <https://github.com/vsaraikin>`_.
 
 Documentation
 ~~~~~~~~~~~~~
@@ -265,10 +269,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- String accessor methods that return strings, e.g. ``cat``, ``upper``,
-  ``format`` and ``replace`` with a regular expression, no longer truncate their
-  results on dask arrays (:issue:`6828`, :pull:`11962`).
-  By `Vladimir Saraikin <https://github.com/vsaraikin>`_.
 - :py:meth:`DataArray.interp`, :py:meth:`Dataset.interp` and ``interp_like`` now
   convert both source and target datetime/timedelta coordinates using the source
   coordinate's unit, fixing incorrect or ``NaN`` results when target coordinates
