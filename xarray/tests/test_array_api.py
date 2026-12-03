@@ -45,6 +45,25 @@ def test_aggregation(arrays: tuple[xr.DataArray, xr.DataArray]) -> None:
     assert_equal(actual_np, expected)
 
 
+def test_min_max_non_empty_array_api() -> None:
+    arr = xr.DataArray(xp.asarray([1.0, 2.0, 3.0]))
+
+    actual_min = arr.min(skipna=False)
+    actual_max = arr.max(skipna=False)
+
+    assert isinstance(actual_min.data, Array)
+    assert isinstance(actual_max.data, Array)
+
+    assert_equal(
+        actual_min.copy(data=np.asarray(actual_min.data)),
+        xr.DataArray(np.array(1.0)),
+    )
+    assert_equal(
+        actual_max.copy(data=np.asarray(actual_max.data)),
+        xr.DataArray(np.array(3.0)),
+    )
+
+
 def test_aggregation_skipna(arrays) -> None:
     np_arr, xp_arr = arrays
     expected = np_arr.sum(skipna=False)
