@@ -14,6 +14,12 @@ v2026.12.1 (unreleased)
 
 New Features
 ~~~~~~~~~~~~
+- Facet grids now use matplotlib's constrained layout instead of ``tight_layout``,
+  which avoids overlapping labels, colorbars and legends. Like 2D grids, 3D facet
+  grids now only label the axes of the outer subplots, depending on the viewing
+  angle, and their axis labels no longer overlap neighbouring subplots
+  (:issue:`7170`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Breaking Changes
