@@ -285,7 +285,7 @@ gitpython = "*"
 cytoolz = "*"
 
 [feature.release.tasks]
-release-contributors = { cmd = "python ci/release_contributors.py", description = "Generate a list of contributors for a release." }
+release-contributors = { cmd = "python ci/release_contributors.py", description = "Generate a list of contributors for a release.", default-environment = "release" }
 
 [feature.dev.dependencies]
 ipython = ">=9.8.0,<10"
