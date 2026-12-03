@@ -205,9 +205,14 @@ def _create_method(name, npmodule=np) -> Callable:
             # bottleneck does not take care dtype, min_count
             kwargs.pop("dtype", None)
             result = bn_func(values, axis=axis, **kwargs)
-            # bottleneck returns python scalars for reduction over all axes
+            # bottleneck returns python scalars for reduction over all axes; keep the
+            # dtype of float32 data, as numpy does
             if isinstance(result, float):
-                result = np.float64(result)
+                result = (
+                    values.dtype.type(result)
+                    if values.dtype.kind == "f"
+                    else np.float64(result)
+                )
         else:
             result = getattr(npmodule, name)(values, axis=axis, **kwargs)
 

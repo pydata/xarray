@@ -27,6 +27,10 @@ Deprecations
 Bug Fixes
 ~~~~~~~~~
 
+- Fix ``min``, ``max``, ``mean``, ``std``, ``var`` and ``median`` over all dimensions
+  returning ``float64`` for ``float32`` data when bottleneck is used without numbagg
+  (:issue:`6876`).
+  By `sohailshk <https://github.com/sohailshk>`_.
 
 Documentation
 ~~~~~~~~~~~~~
