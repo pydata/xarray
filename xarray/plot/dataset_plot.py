@@ -3,12 +3,13 @@ from __future__ import annotations
 import functools
 import inspect
 from collections.abc import Callable, Hashable, Iterable
-from typing import TYPE_CHECKING, Any, Literal, TypeVar, overload
+from typing import TYPE_CHECKING, Any, Literal, overload
 
 from xarray.plot import dataarray_plot
 from xarray.plot.facetgrid import _easy_facetgrid
 from xarray.plot.utils import (
     _add_colorbar,
+    _check_col_wrap,
     _get_nice_quiver_magnitude,
     _infer_meta_data,
     _process_cmap_cbar_kwargs,
@@ -202,6 +203,8 @@ levels : int or array-like, optional
             )
 
         hue_style = meta_data["hue_style"]
+
+        _check_col_wrap(col_wrap, row, col)
 
         # handle facetgrids first
         if col or row:
@@ -627,10 +630,9 @@ def streamplot(
     return hdl.lines
 
 
-F = TypeVar("F", bound=Callable)
-
-
-def _update_doc_to_dataset(dataarray_plotfunc: Callable) -> Callable[[F], F]:
+def _update_doc_to_dataset[F: Callable](
+    dataarray_plotfunc: Callable,
+) -> Callable[[F], F]:
     """Add a common docstring by reusing the DataArray one.
 
     TODO: Reduce code duplication.
