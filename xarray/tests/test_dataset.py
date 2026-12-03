@@ -4724,6 +4724,24 @@ class TestDataset:
         assert list(actual) == ["b", "a"]
         assert_identical(selected, original)
 
+    def test_to_stacked_array_drops_variable_attrs(self) -> None:
+        # the attrs of the first data variable used to be copied to the stacked
+        # array, and from there to every variable of the unstacked dataset
+        data = xr.Dataset(
+            {
+                "a": (("x", "y"), np.ones((2, 2)), {"units": "K"}),
+                "b": ("x", [1.0, 2.0]),
+            },
+            coords={"x": ("x", [0, 1], {"units": "s"}), "y": [1, 2]},
+        )
+        stacked = data.to_stacked_array("z", sample_dims=["x"])
+        assert stacked.attrs == {}
+        assert stacked["x"].attrs == {"units": "s"}
+
+        unstacked = stacked.to_unstacked_dataset("z")
+        assert unstacked["b"].attrs == {}
+        assert unstacked["a"].attrs == {}
+
     def test_to_stacked_array_preserves_dtype(self) -> None:
         # regression test for bug found in https://github.com/pydata/xarray/pull/8872#issuecomment-2081218616
         ds = xr.Dataset(
