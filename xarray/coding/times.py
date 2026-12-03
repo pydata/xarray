@@ -1097,12 +1097,17 @@ def _warn_if_nat_in_narrow_integer_encoding(
     dtype: np.dtype | None,
     encoding: dict,
     name: T_Name,
+    dims: tuple,
 ) -> None:
     """Warn when NaT cannot survive an integer encoding narrower than int64.
 
     NaT is encoded as the int64 minimum. That value only decodes back to NaT as
     int64; cast to a narrower integer it wraps to an ordinary number unless a
     ``_FillValue`` (or ``missing_value``) marks the missing values.
+
+    As for floating point data in ``NonStringCoder.encode``, 1D dimension
+    coordinates are skipped: CF coordinate variables must not have missing
+    values.
     """
     if (
         dtype is None
@@ -1111,6 +1116,7 @@ def _warn_if_nat_in_narrow_integer_encoding(
         or is_chunked_array(data)
         or encoding.get("_FillValue") is not None
         or encoding.get("missing_value") is not None
+        or dims == (name,)
     ):
         return
     if np.isnat(to_numpy(data)).any():
@@ -1561,7 +1567,9 @@ class CFDatetimeCoder(VariableCoder):
             if "add_offset" in encoding or "scale_factor" in encoding:
                 dtype = data.dtype if data.dtype.kind == "f" else "float64"
             if np.issubdtype(variable.dtype, np.datetime64):
-                _warn_if_nat_in_narrow_integer_encoding(data, dtype, encoding, name)
+                _warn_if_nat_in_narrow_integer_encoding(
+                    data, dtype, encoding, name, dims
+                )
             (data, units, calendar) = encode_cf_datetime(data, units, calendar, dtype)
 
             safe_setitem(attrs, "units", units, name=name)
@@ -1695,7 +1703,7 @@ class CFTimedeltaCoder(VariableCoder):
             attrs_dtype = f"timedelta64[{resolution}]"
             safe_setitem(attrs, "dtype", attrs_dtype, name=name)
 
-            _warn_if_nat_in_narrow_integer_encoding(data, dtype, encoding, name)
+            _warn_if_nat_in_narrow_integer_encoding(data, dtype, encoding, name, dims)
             data, units = encode_cf_timedelta(data, units, dtype)
             safe_setitem(attrs, "units", units, name=name)
             return Variable(dims, data, attrs, encoding, fastpath=True)

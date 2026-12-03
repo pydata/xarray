@@ -1181,6 +1181,35 @@ def test_nat_narrow_integer_encoding_warns_without_fill_value(
         cf_encoder(ds.variables, ds.attrs)
 
 
+@pytest.mark.parametrize("int_dtype", ["int8", "int16", "int32"])
+@pytest.mark.parametrize(
+    ("values", "units"),
+    [
+        (
+            np.array(["2000-01-02", "NaT"], dtype="datetime64[s]"),
+            "days since 2000-01-01",
+        ),
+        (np.array([5, "NaT"], dtype="timedelta64[s]"), "seconds"),
+    ],
+)
+def test_nat_narrow_integer_encoding_no_warning_for_dimension_coordinate(
+    values, units, int_dtype
+) -> None:
+    # CF coordinate variables have no missing values; like the floating point
+    # path in NonStringCoder.encode, 1D dimension coordinates are not warned about
+    ds = Dataset(coords={"x": values})
+    ds.x.encoding.update(units=units, dtype=int_dtype)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        cf_encoder(ds.variables, ds.attrs)
+
+    # a non-index coordinate and a data variable on that dimension still warn
+    ds = Dataset({"v": ("x", values)}, coords={"x": [0, 1]})
+    ds.v.encoding.update(units=units, dtype=int_dtype)
+    with pytest.warns(SerializationWarning, match="NaT values"):
+        cf_encoder(ds.variables, ds.attrs)
+
+
 @pytest.mark.parametrize("freq", FREQUENCIES_TO_ENCODING_UNITS.keys())
 def test_encode_decode_roundtrip_datetime64(
     freq, time_unit: PDDatetimeUnitOptions
