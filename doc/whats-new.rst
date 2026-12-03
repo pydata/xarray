@@ -26,7 +26,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-
+- Fix rolling reductions raising ``ValueError: window not in valid range`` when
+  numbagg is installed and the window is larger than the array; they now return
+  NaN where the window is not filled, like the other backends.
+  By `sohailshk <https://github.com/sohailshk>`_.
 
 Documentation
 ~~~~~~~~~~~~~
