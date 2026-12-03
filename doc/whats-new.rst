@@ -276,7 +276,7 @@ Bug Fixes
 - Dask-backed and other duck array ``datetime64`` and ``timedelta64`` data,
   including :py:meth:`DataArray.astype` results, are now converted to the
   units supported by pandas like NumPy-backed data, e.g. months or years to
-  seconds (:issue:`10673`).
+  seconds (:issue:`10673`, :pull:`11836`).
   By `Oscar Man Shrestha <https://github.com/Oscar-man-shrestha>`_.
 - Performing a binary operation with a :py:class:`~xarray.core.groupby.DataArrayGroupBy`
   object no longer mutates scalar coordinates on the right-hand operand in-place
