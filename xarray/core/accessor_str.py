@@ -218,9 +218,9 @@ class StringAccessor[T_DataArray: DataArray]:
         This is mostly here to tell mypy a pattern is a str/bytes not a re.Pattern.
         """
         if hasattr(invar, "astype"):
-            if invar.dtype.kind == "T" and self._obj.dtype.kind in ["U", "S"]:
-                # numpy can't cast StringDType to an unsized "U" or "S" directly
-                invar = invar.astype(object)
+            if invar.dtype.kind in "UT" and self._obj.dtype.kind in "UT":
+                # both hold str, numpy promotes "U" and StringDType
+                return invar
             return invar.astype(self._obj.dtype.kind)
         else:
             return self._obj.dtype.type(invar)

@@ -3856,3 +3856,13 @@ def test_stringdtype_argument(obj_dtype: np.dtype | type, func: Callable) -> Non
     result = func(values.astype(obj_dtype), other.astype(np.dtypes.StringDType()))
     expected = func(values, other)
     assert result.values.tolist() == expected.values.tolist()
+
+
+def test_stringdtype_argument_missing_value_not_stringified() -> None:
+    # GH11785: missing values must not silently become "nan"
+    values = xr.DataArray(["abc", "a_b"], dims="x")
+    other = xr.DataArray(
+        np.array(["a", None], dtype=np.dtypes.StringDType(na_object=None)), dims="x"
+    )
+    with pytest.raises((TypeError, ValueError)):
+        values.str + other
