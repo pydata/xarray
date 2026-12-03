@@ -41,6 +41,8 @@ if TYPE_CHECKING:
     from matplotlib.collections import LineCollection
     from matplotlib.colorizer import Colorizer
     from matplotlib.colors import Colormap, Normalize
+    from matplotlib.figure import Figure
+    from matplotlib.legend import Legend
     from matplotlib.lines import Line2D
     from matplotlib.ticker import FuncFormatter
     from matplotlib.typing import ColorType, DrawStyleType, LineStyleType
@@ -1722,10 +1724,11 @@ def _determine_guide(
 def _add_legend(
     hueplt_norm: _Normalize,
     sizeplt_norm: _Normalize,
-    primitive,
-    legend_ax,
+    primitive: Any,
+    legend_ax: Axes | Figure,
     plotfunc: str,
-):
+    loc: str | None = None,
+) -> Legend:
     primitive = primitive if isinstance(primitive, list) else [primitive]
 
     handles, labels = [], []
@@ -1757,7 +1760,7 @@ def _add_legend(
             hdl, lbl = _legend_add_subtitle(hdl, lbl, label_from_attrs(huesizeplt.data))
             handles += hdl
             labels += lbl
-    legend = legend_ax.legend(handles, labels, framealpha=0.5)
+    legend = legend_ax.legend(handles, labels, framealpha=0.5, loc=loc)
     _adjust_legend_subtitles(legend)
 
     return legend
