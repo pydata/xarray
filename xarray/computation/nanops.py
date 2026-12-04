@@ -109,7 +109,7 @@ def _nanmean_ddof_object(ddof, value, axis=None, dtype=None, **kwargs):
 
     ddof argument will be used in _nanvar method.
     """
-    valid_count = count(value, axis=axis)
+    valid_count = count(value, axis=axis, keepdims=kwargs.get("keepdims", False))
     value = fillna(value, 0)
     # As dtype inference is impossible for object dtype, we assume float
     # https://github.com/dask/dask/issues/3162
@@ -164,6 +164,9 @@ def nanvar(a, axis=None, dtype=None, out=None, ddof=0):
 
 
 def nanstd(a, axis=None, dtype=None, out=None, ddof=0):
+    if a.dtype.kind == "O":
+        return np.sqrt(_nanvar_object(a, axis=axis, dtype=dtype, ddof=ddof))
+
     with warnings.catch_warnings():
         warnings.filterwarnings(
             "ignore", r"Degrees of freedom <= 0 for slice", category=RuntimeWarning
