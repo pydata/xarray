@@ -297,6 +297,12 @@ Bug Fixes
   longer raise a ``FutureWarning`` with upcoming SciPy versions when it was seeded
   with ``np.random.seed`` (:issue:`12113`, :pull:`12114`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.var` and :py:meth:`DataArray.std` on ``object`` arrays now
+  give the right result when reducing the last axis of a 2-D array, return NaN when
+  ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
+  raises a ``TypeError`` (:pull:`11987`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
+
 
 Documentation
 ~~~~~~~~~~~~~
