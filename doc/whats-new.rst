@@ -26,6 +26,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.var` and :py:meth:`DataArray.std` (and the
+  :py:class:`Dataset` versions) on ``object`` arrays now give the right result when
+  reducing the last axis of a 2-D array, and ``std`` no longer raises when the data
+  contain missing values (:pull:`11987`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
 
 
 Documentation
