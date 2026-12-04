@@ -26,6 +26,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Support outer and vectorized integer-array indexing on strict Python Array API
+  arrays (2024.12+) in ``ArrayApiIndexingAdapter`` (:issue:`8667`).
+  By `Dinesh Kumar <https://github.com/dineshjingar2001>`_.
 
 
 Documentation
