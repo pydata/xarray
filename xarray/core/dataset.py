@@ -10762,7 +10762,7 @@ class Dataset(
 
         return DatasetGroupBy(self, rgroupers, restore_coord_dims=restore_coord_dims)
 
-    @_deprecate_positional_args("v2026.10.0")
+    @_deprecate_positional_args("v2026.12.0")
     def groupby_bins(
         self,
         group: Hashable | DataArray | IndexVariable,
