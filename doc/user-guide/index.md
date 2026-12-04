@@ -64,3 +64,8 @@ weather-climate
 options
 testing
 ```
+```{toctree}
+:maxdepth: 2
+:caption: Tutorials
+
+<https://tutorial.xarray.dev/>
