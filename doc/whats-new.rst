@@ -350,6 +350,12 @@ Bug Fixes
   when it is evicted from the file cache while dask reads other files, no longer
   raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.var` and :py:meth:`DataArray.std` on ``object`` arrays now
+  give the right result when reducing the last axis of a 2-D array, return NaN when
+  ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
+  raises a ``TypeError`` (:pull:`11987`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
+
 
 Documentation
 ~~~~~~~~~~~~~
