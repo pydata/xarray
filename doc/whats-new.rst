@@ -26,6 +26,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:func:`align` with ``join="override"`` now keeps the attributes and encoding
+  of each object's own index coordinates, instead of copying (for
+  :py:class:`DataArray`) or merging in (for :py:class:`Dataset`) those of the
+  first object (:issue:`6860`).
+  By `Pierce Luu <https://github.com/pierceluu10>`_.
 
 
 Documentation
