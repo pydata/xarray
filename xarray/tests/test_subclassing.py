@@ -12,12 +12,15 @@ To keep these "guidelines" concise, the Foo classes below should be
 limited to only the minimum logic needed to enable the tests here,
 unless otherwise noted.
 """
+
 import numpy as np
+
 import xarray as xr
 
 
 class FooBase:
     """minimal base class for overriding binary ops."""
+
     __slots__ = ()
 
     def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
@@ -56,17 +59,21 @@ class FooBase:
 
 class FooArray(FooBase, xr.DataArray):
     """minimal DataArray subclass for overriding binary ops"""
+
     __slots__ = ()
 
     def _binary_op(self, other, f, reflexive=False, **kw_super):
         if isinstance(other, xr.Dataset) and not isinstance(other, FooBase):
-            return FooDataset(other)._binary_op(self, f, reflexive=not reflexive, **kw_super)
+            return FooDataset(other)._binary_op(
+                self, f, reflexive=not reflexive, **kw_super
+            )
             # ^E.g. self - other --> result = FooDataset(other).__rsub__(self).
         return super()._binary_op(other, f, reflexive=reflexive, **kw_super)
 
 
 class FooDataset(FooBase, xr.Dataset):
     """minimal Dataset subclass for overriding binary ops"""
+
     __slots__ = ()
 
     def __init__(self, *args, **kwargs):
