@@ -418,9 +418,13 @@ class RangeIndex(CoordinateTransformIndex):
         ) == 0:
             return None
         else:
-            values = self.transform.forward({self.dim: np.asarray(idxer)})[
-                self.coord_name
-            ]
+            positions = np.asarray(idxer)
+            if positions.dtype.kind == "b":
+                # boolean mask -> integer positions
+                positions = np.flatnonzero(positions)
+            # negative positions count from the end, like for numpy arrays
+            positions = np.where(positions < 0, positions + self.size, positions)
+            values = self.transform.forward({self.dim: positions})[self.coord_name]
             if isinstance(idxer, Variable):
                 new_dim = idxer.dims[0]
             else:
