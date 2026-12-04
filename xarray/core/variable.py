@@ -2709,10 +2709,17 @@ class Variable(
         if keep_attrs is None:
             keep_attrs = _get_keep_attrs(default=True)
         with np.errstate(all="ignore"):
-            result = self.__array_wrap__(f(self.data, *args, **kwargs))
-            if keep_attrs:
-                result.attrs = self.attrs
-            return result
+            data = f(self.data, *args, **kwargs)
+        if data is NotImplemented:
+            # unary operators have no reflected fallback, e.g. dask's ``~`` on floats
+            raise TypeError(
+                f"unsupported operand type for {getattr(f, '__name__', f)}: "
+                f"{type(self.data).__name__} with dtype {self.dtype}"
+            )
+        result = self.__array_wrap__(data)
+        if keep_attrs:
+            result.attrs = self.attrs
+        return result
 
     @override
     def _binary_op(
