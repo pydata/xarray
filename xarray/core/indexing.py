@@ -1854,9 +1854,19 @@ class ArrayApiIndexingAdapter(IndexingAdapter):
             kwargs["dtype"] = dtype
         return xp.asarray(x, **kwargs)
 
+    def _xp_index(self, x: Any):
+        xp = self.array.__array_namespace__()
+        if isinstance(self.array, array_type("sparse")) or not hasattr(xp, "asarray"):
+            return np.asarray(x)
+        return self._xp_asarray(x)
+
     def _prepare_value(self, value: Any):
-        if isinstance(value, bool | int | float | complex) or hasattr(
-            value, "__array_namespace__"
+        xp = self.array.__array_namespace__()
+        if (
+            isinstance(value, bool | int | float | complex)
+            or hasattr(value, "__array_namespace__")
+            or isinstance(self.array, array_type("sparse"))
+            or not hasattr(xp, "asarray")
         ):
             return value
         return self._xp_asarray(value, dtype=self.array.dtype)
@@ -1877,11 +1887,16 @@ class ArrayApiIndexingAdapter(IndexingAdapter):
         key = indexer.tuple
         value = self.array
         for axis, subkey in reversed(list(enumerate(key))):
-            if is_duck_array(subkey):
-                xp_subkey = self._xp_asarray(subkey)
+            if is_duck_array(subkey) and hasattr(xp, "take"):
+                xp_subkey = self._xp_index(subkey)
                 if xp_subkey.ndim == 0:
+                    idx_1d = (
+                        np.reshape(xp_subkey, (1,))
+                        if isinstance(xp_subkey, np.ndarray)
+                        else xp.reshape(xp_subkey, (1,))
+                    )
                     value = xp.squeeze(
-                        xp.take(value, xp.reshape(xp_subkey, (1,)), axis=axis),
+                        xp.take(value, idx_1d, axis=axis),
                         axis=axis,
                     )
                 else:
@@ -1897,7 +1912,7 @@ class ArrayApiIndexingAdapter(IndexingAdapter):
             expanded_indexer(indexer.tuple, self.ndim)
         )
         array_indexer = _arrayize_vectorized_indexer(expanded_indexer_, self.shape)
-        xp_key = tuple(self._xp_asarray(k) for k in array_indexer.tuple)
+        xp_key = tuple(self._xp_index(k) for k in array_indexer.tuple)
         return self.array[xp_key]
 
     @override
@@ -1922,7 +1937,7 @@ class ArrayApiIndexingAdapter(IndexingAdapter):
             expanded_indexer(indexer.tuple, self.ndim)
         )
         array_indexer = _arrayize_vectorized_indexer(expanded_indexer_, self.shape)
-        xp_key = tuple(self._xp_asarray(k) for k in array_indexer.tuple)
+        xp_key = tuple(self._xp_index(k) for k in array_indexer.tuple)
         try:
             self.array[xp_key] = self._prepare_value(value)
         except IndexError as exc:

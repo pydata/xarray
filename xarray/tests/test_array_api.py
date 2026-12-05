@@ -156,16 +156,17 @@ def test_outer_and_vectorized_indexing() -> None:
     assert actual_dev.data.device == dev
 
     # Basic slice assignment with numpy array / scalar values
-    xp_mut = xp_da.copy(deep=True)
+    xp_mut = xp_da.copy(data=xp.asarray(xp_da.data, copy=True))
     np_mut = np_da.copy(deep=True)
     xp_mut[0, 1:3] = np.array([99, 100])
     np_mut[0, 1:3] = np.array([99, 100])
     assert_equal(xp_mut.copy(data=np.asarray(xp_mut.data)), np_mut)
 
     # Array API < 2024.12 raises clear TypeError on vectorized indexing
-    with xp.ArrayAPIStrictFlags(api_version="2023.12"):
-        with pytest.raises(TypeError, match=r"2024\.12"):
-            _ = xp_da[[0, 1], ind_x]
+    if hasattr(xp, "ArrayAPIStrictFlags"):
+        with xp.ArrayAPIStrictFlags(api_version="2023.12"):
+            with pytest.raises(TypeError, match=r"2024\.12"):
+                _ = xp_da[[0, 1], ind_x]
 
     # Fancy __setitem__ raises clear TypeError on strict array API
     with pytest.raises(TypeError, match="Vectorized indexing assignment"):
