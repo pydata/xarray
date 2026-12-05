@@ -15,7 +15,6 @@ from xarray.namedarray._typing import (
     Dim,
     Dims,
     DimsLike2,
-    IndexKey,
     IndexKeys,
     IndexKeysDims,
     Shape,
@@ -477,8 +476,8 @@ def _replace_ellipsis(key: IndexKeysDims, ndim: int) -> IndexKeysDims:
     extra_dimensions = ndim - (len(_key) - expanded_dims - 1)
     replaced_slices = (slice(None, None, None),) * extra_dimensions
 
-    out: IndexKeysNoEllipsis = ()
-    for k in key:
+    out: IndexKeysDims = ()
+    for k in _key:
         if k is Ellipsis:
             out += replaced_slices
         else:
