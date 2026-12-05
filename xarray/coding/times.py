@@ -177,7 +177,10 @@ def _ensure_padded_year(ref_date: str) -> str:
 
     # Here we ensure that there is always a four-digit year, with the
     # assumption being that year comes first if we get something ambiguous.
-    matches_year = re.match(r".*\d{4}.*", ref_date)
+    # The time part is left out of the search: four digits there (fractional
+    # seconds such as "00:00:00.000000", or a "+0000" offset) are not a year.
+    date_part = re.sub(r"[ T]\d{1,2}:\d{1,2}.*$", "", ref_date)
+    matches_year = re.match(r".*\d{4}.*", date_part)
     if matches_year:
         # all good, return
         return ref_date
