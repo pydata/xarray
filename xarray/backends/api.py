@@ -565,20 +565,46 @@ def open_dataset(
         chunked arrays, via whichever chunk manager is specified through the `chunked_array_type` kwarg.
         For example if :py:func:`dask.array.Array` objects are used for chunking, additional kwargs will be passed
         to :py:func:`dask.array.from_array`. Experimental API that should not be relied upon.
-    backend_kwargs: dict
+    backend_kwargs: dict, optional
         Additional keyword arguments passed on to the engine open function,
-        equivalent to `**kwargs`.
-    **kwargs: dict
-        Additional keyword arguments passed on to the engine open function.
-        For example:
+        equivalent to ``**kwargs``. Useful for grouping engine-specific options
+        or avoiding keyword conflicts with ``open_dataset``.
 
-        - 'group': path to the netCDF4 group in the given file to open given as
-          a str,supported by "netcdf4", "h5netcdf", "zarr".
+        Supported options depend on the selected ``engine`` (see each
+        backend's ``BackendEntrypoint`` documentation or
+        :py:func:`~xarray.backends.list_engines` for full details):
+
+        - ``"netcdf4"`` (:py:class:`~xarray.backends.NetCDF4BackendEntrypoint`):
+          ``group``, ``mode``, ``format``, ``clobber``, ``diskless``,
+          ``persist``, ``auto_complex``, ``lock``, ``autoclose``.
+        - ``"h5netcdf"`` (:py:class:`~xarray.backends.H5netcdfBackendEntrypoint`):
+          ``format``, ``group``, ``lock``, ``invalid_netcdf``, ``phony_dims``,
+          ``decode_vlen_strings``, ``driver``, ``driver_kwds``,
+          ``storage_options``, ``open_kwargs``.
+        - ``"scipy"`` (:py:class:`~xarray.backends.ScipyBackendEntrypoint`):
+          ``mode``, ``format``, ``mmap``, ``lock``.
+        - ``"pydap"`` (:py:class:`~xarray.backends.PydapBackendEntrypoint`):
+          ``group``, ``application``, ``session``, ``timeout``, ``verify``,
+          ``user_charset``, ``checksums``.
+        - ``"zarr"`` (:py:class:`~xarray.backends.ZarrBackendEntrypoint`):
+          ``group``, ``mode``, ``consolidated``, ``storage_options``,
+          ``zarr_format``, ``store``, ``use_zarr_fill_value_as_mask``,
+          ``cache_members``, ``overwrite_encoded_chunks``.
+        - ``"store"`` (:py:class:`~xarray.backends.StoreBackendEntrypoint`):
+          ``set_indexes``.
+    **kwargs: dict
+        Additional keyword arguments passed on to the engine open function,
+        equivalent to ``backend_kwargs`` (see above for engine-specific
+        options). For example:
+
+        - 'group': path to the group in the given file or store to open given
+          as a str, supported by ``"netcdf4"``, ``"h5netcdf"``, ``"pydap"``,
+          and ``"zarr"``.
         - 'lock': resource lock to use when reading data from disk. Only
           relevant when using dask or another form of parallelism. By default,
           appropriate locks are chosen to safely read and write files with the
-          currently active dask scheduler. Supported by "netcdf4", "h5netcdf",
-          "scipy".
+          currently active dask scheduler. Supported by ``"netcdf4"``,
+          ``"h5netcdf"``, and ``"scipy"``.
 
           .. warning::
              A custom lock replaces the default locks, which also protect
@@ -588,7 +614,7 @@ def open_dataset(
              the lock is reentrant, like the default locks. Opening files from
              several threads with a non-reentrant lock can therefore crash.
 
-        See engine open function for kwargs accepted by each specific engine.
+        See the engine open function for kwargs accepted by each specific engine.
 
     Returns
     -------
@@ -871,9 +897,10 @@ def open_dataarray(
         chunked arrays, via whichever chunk manager is specified through the `chunked_array_type` kwarg.
         For example if :py:func:`dask.array.Array` objects are used for chunking, additional kwargs will be passed
         to :py:func:`dask.array.from_array`. Experimental API that should not be relied upon.
-    backend_kwargs: dict
+    backend_kwargs: dict, optional
         Additional keyword arguments passed on to the engine open function,
-        equivalent to `**kwargs`.
+        equivalent to ``**kwargs``. See :py:func:`~xarray.open_dataset` for
+        supported engine-specific options.
     **kwargs: dict
         Additional keyword arguments passed on to the engine open function.
         For example:
@@ -1129,9 +1156,11 @@ def open_datatree(
         chunked arrays, via whichever chunk manager is specified through the `chunked_array_type` kwarg.
         For example if :py:func:`dask.array.Array` objects are used for chunking, additional kwargs will be passed
         to :py:func:`dask.array.from_array`. Experimental API that should not be relied upon.
-    backend_kwargs: dict
+    backend_kwargs: dict, optional
         Additional keyword arguments passed on to the engine open function,
-        equivalent to `**kwargs`.
+        equivalent to ``**kwargs``. See :py:func:`~xarray.open_dataset` for
+        supported engine-specific options (applicable to group-supporting
+        engines such as ``"netcdf4"``, ``"h5netcdf"``, and ``"zarr"``).
     **kwargs: dict
         Additional keyword arguments passed on to the engine open function.
         For example:
@@ -1381,9 +1410,11 @@ def open_groups(
         chunked arrays, via whichever chunk manager is specified through the `chunked_array_type` kwarg.
         For example if :py:func:`dask.array.Array` objects are used for chunking, additional kwargs will be passed
         to :py:func:`dask.array.from_array`. Experimental API that should not be relied upon.
-    backend_kwargs: dict
+    backend_kwargs: dict, optional
         Additional keyword arguments passed on to the engine open function,
-        equivalent to `**kwargs`.
+        equivalent to ``**kwargs``. See :py:func:`~xarray.open_dataset` for
+        supported engine-specific options (applicable to group-supporting
+        engines such as ``"netcdf4"``, ``"h5netcdf"``, and ``"zarr"``).
     **kwargs: dict
         Additional keyword arguments passed on to the engine open function.
         For example:
