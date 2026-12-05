@@ -179,7 +179,9 @@ def test_interpolate_pd_compat_non_uniform_index():
             expected_values = expected.values.copy()
             expected_values[pd.isnull(actual.values)] = np.nan
 
-            np.testing.assert_allclose(actual.values, expected_values)
+            # pandas < 3.2 loses precision when converting the datetime index to float,
+            # which only shows in a relative comparison of values close to zero
+            np.testing.assert_allclose(actual.values, expected_values, atol=1e-10)
 
 
 @requires_scipy
@@ -646,6 +648,15 @@ def test_get_clean_interp_index_potential_overflow():
         },
     )
     get_clean_interp_index(da, "time")
+
+
+def test_interpolate_na_datetime_precision() -> None:
+    # nanosecond timestamps far from 1970 are not exact in float64
+    t = pd.Timestamp("2020-01-01").as_unit("ns")
+    times = pd.DatetimeIndex([t, t + pd.Timedelta(1, "ns"), t + pd.Timedelta(3, "ns")])
+    da = xr.DataArray([0.0, np.nan, 3.0], dims="time", coords={"time": times})
+    actual = da.interpolate_na("time")
+    assert_equal(actual, da.copy(data=[0.0, 1.0, 3.0]))
 
 
 @pytest.mark.parametrize("index", ([0, 2, 1], [0, 1, 1]))
