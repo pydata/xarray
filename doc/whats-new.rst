@@ -26,6 +26,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
+  backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
+  or selecting the whole axis (:issue:`11981`).
+  By `Ooi Pin Jun <https://github.com/pinjun99>`_.
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
 
