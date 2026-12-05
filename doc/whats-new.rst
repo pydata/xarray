@@ -18,6 +18,10 @@ New Features
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
+- Passing keyword-only arguments of :py:meth:`Variable.rolling_window`,
+  :py:meth:`~xarray.computation.rolling.DataArrayRolling.construct`, and
+  :py:meth:`~xarray.computation.rolling.DatasetRolling.construct` positionally,
+  deprecated since v2024.11.0, now raises a ``TypeError`` (:issue:`11721`).
 
 
 Deprecations
