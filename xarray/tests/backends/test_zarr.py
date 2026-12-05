@@ -884,6 +884,38 @@ class ZarrBase(CFEncodedBase):
                 assert_identical(original, actual)
 
     @requires_dask
+    def test_to_zarr_compute_false_preserves_shared_graph(self, tmp_path) -> None:
+        import threading
+
+        import dask
+        import dask.array as da
+
+        calls = 0
+        lock = threading.Lock()
+
+        def expensive(block):
+            nonlocal calls
+            with lock:
+                calls += 1
+            return block * 2
+
+        up = da.ones((4, 4), chunks=2).map_blocks(
+            expensive,
+            meta=np.array((), dtype=float),
+        )
+
+        w1 = xr.Dataset({"a": (("x", "y"), up + 1)}).to_zarr(
+            tmp_path / "1.zarr", mode="w", compute=False
+        )
+        w2 = xr.Dataset({"b": (("x", "y"), up - 1)}).to_zarr(
+            tmp_path / "2.zarr", mode="w", compute=False
+        )
+
+        dask.compute(w1, w2)
+
+        assert calls == 4
+
+    @requires_dask
     # whether appending also warns about the object dtype depends on the zarr format
     @pytest.mark.filterwarnings(
         "ignore:variable None has data in the form of a dask array with dtype=object"
