@@ -29,6 +29,10 @@ Bug Fixes
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
 
+- Fix ``min``, ``max``, ``mean``, ``std``, ``var`` and ``median`` over all dimensions
+  returning ``float64`` for ``float32`` data when bottleneck is used without numbagg
+  (:issue:`6876`, :pull:`11976`).
+  By `sohailshk <https://github.com/sohailshk>`_.
 
 Documentation
 ~~~~~~~~~~~~~
