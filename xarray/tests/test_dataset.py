@@ -2849,18 +2849,35 @@ class TestDataset:
         assert expected_b.x.dtype == actual_b.x.dtype
 
     @pytest.mark.parametrize("join", ["left", "override"])
-    def test_align_index_var_attrs(self, join) -> None:
+    @pytest.mark.parametrize("as_dataarray", [False, True])
+    def test_align_index_var_attrs(self, join, as_dataarray: bool) -> None:
         # regression test https://github.com/pydata/xarray/issues/6852
         # aligning two objects should have no side effect on their index variable
         # metadata.
 
         ds = Dataset(coords={"x": ("x", [1, 2, 3], {"units": "m"})})
+        ds.x.encoding = {"dtype": "int32"}
         ds_noattr = Dataset(coords={"x": ("x", [1, 2, 3])})
 
-        xr.align(ds_noattr, ds, join=join)
+        objs: tuple[Dataset, Dataset] | tuple[DataArray, DataArray] = (ds_noattr, ds)
+        if as_dataarray:
+            objs = (
+                DataArray([0, 0, 0], coords=ds_noattr.coords),
+                DataArray([0, 0, 0], coords=ds.coords),
+            )
+
+        # regression test https://github.com/pydata/xarray/issues/6860
+        # each aligned object keeps the metadata of its own index variable
+        for first, second in (objs, objs[::-1]):
+            actual_first, actual_second = xr.align(first, second, join=join)
+            for actual, expected in [(actual_first, first), (actual_second, second)]:
+                assert actual.x.attrs == expected.x.attrs
+                assert actual.x.encoding == expected.x.encoding
 
         assert ds.x.attrs == {"units": "m"}
+        assert ds.x.encoding == {"dtype": "int32"}
         assert ds_noattr.x.attrs == {}
+        assert ds_noattr.x.encoding == {}
 
     def test_align_scalar_index(self) -> None:
         # ensure that indexes associated with scalar coordinates are not ignored
