@@ -1055,6 +1055,24 @@ class TestDatasetRolling:
         ):
             getattr(ds.rolling(x=3), func)(keepdims=True)
 
+    def test_construct_keyword_only_args(self) -> None:
+        da = DataArray(np.arange(6), dims="x")
+        ds = Dataset({"a": da})
+
+        with pytest.raises(TypeError, match=r"positional argument"):
+            da.rolling(x=3).construct("window", 2)  # type: ignore[call-arg]
+        with pytest.raises(TypeError, match=r"positional argument"):
+            ds.rolling(x=3).construct("window", 2)  # type: ignore[call-arg]
+
+        assert_identical(
+            da.rolling(x=3).construct("window", stride=2),
+            da.rolling(x=3).construct(window_dim="window", stride=2),
+        )
+        assert_identical(
+            ds.rolling(x=3).construct("window", stride=2),
+            ds.rolling(x=3).construct(window_dim="window", stride=2),
+        )
+
 
 @requires_numbagg
 class TestDatasetRollingExp:
