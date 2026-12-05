@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable, MutableMapping
-from typing import TYPE_CHECKING, Any, Union, override
+from typing import TYPE_CHECKING, Any, Self, Union, override
 
 import numpy as np
 
@@ -53,11 +53,28 @@ class _ElementwiseFunctionArray(indexing.ExplicitlyIndexedNDArrayMixin):
     Values are computed upon indexing or coercion to a NumPy array.
     """
 
-    def __init__(self, array, func: Callable, dtype: np.typing.DTypeLike | None):
+    def __init__(
+        self,
+        array,
+        func: Callable,
+        dtype: np.typing.DTypeLike | None,
+        chunked_func: Callable | None = None,
+    ) -> None:
         assert not is_chunked_array(array)
         self.array = indexing.as_indexable(array)
         self.func = func
         self._dtype = dtype
+        self._chunked_func = chunked_func
+
+    def _with_array(self, array: Any) -> Self:
+        return type(self)(array, self.func, self.dtype, self._chunked_func)
+
+    @override
+    def _prepare_for_chunking(self) -> Self:
+        array = self.array._prepare_for_chunking()
+        if self._chunked_func is not None:
+            return type(self)(array, self._chunked_func, self.dtype)
+        return self if array is self.array else self._with_array(array)
 
     @override
     @property
@@ -66,19 +83,19 @@ class _ElementwiseFunctionArray(indexing.ExplicitlyIndexedNDArrayMixin):
 
     def transpose(self, order):
         # For elementwise functions, we can compose transpose and function application
-        return type(self)(self.array.transpose(order), self.func, self.dtype)
+        return self._with_array(self.array.transpose(order))
 
     @override
     def _oindex_get(self, key):
-        return type(self)(self.array.oindex[key], self.func, self.dtype)
+        return self._with_array(self.array.oindex[key])
 
     @override
     def _vindex_get(self, key):
-        return type(self)(self.array.vindex[key], self.func, self.dtype)
+        return self._with_array(self.array.vindex[key])
 
     @override
     def __getitem__(self, key):
-        return type(self)(self.array[key], self.func, self.dtype)
+        return self._with_array(self.array[key])
 
     @override
     def get_duck_array(self):
@@ -93,7 +110,13 @@ class _ElementwiseFunctionArray(indexing.ExplicitlyIndexedNDArrayMixin):
         return f"{type(self).__name__}({self.array!r}, func={self.func!r}, dtype={self.dtype!r})"
 
 
-def lazy_elemwise_func(array, func: Callable, dtype: np.typing.DTypeLike | None):
+def lazy_elemwise_func(
+    array,
+    func: Callable,
+    dtype: np.typing.DTypeLike | None,
+    *,
+    chunked_func: Callable | None = None,
+) -> Any:
     """Lazily apply an element-wise function to an array.
 
     Parameters
@@ -104,6 +127,8 @@ def lazy_elemwise_func(array, func: Callable, dtype: np.typing.DTypeLike | None)
         this should be a pickle-able object.
     dtype : coercible to np.dtype
         Dtype for the result of this function.
+    chunked_func : callable, optional
+        Function to apply when values are decoded in independent chunks.
 
     Returns
     -------
@@ -111,10 +136,11 @@ def lazy_elemwise_func(array, func: Callable, dtype: np.typing.DTypeLike | None)
     """
     if is_chunked_array(array):
         chunkmanager = get_chunked_array_type(array)
-
+        if chunked_func is not None:
+            func = chunked_func
         return chunkmanager.map_blocks(func, array, dtype=dtype)  # type: ignore[arg-type]
     else:
-        return _ElementwiseFunctionArray(array, func, dtype)
+        return _ElementwiseFunctionArray(array, func, dtype, chunked_func)
 
 
 def safe_setitem(dest, key: Hashable, value, name: T_Name = None):
