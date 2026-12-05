@@ -29,6 +29,10 @@ Bug Fixes
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
 
+- String accessor methods that return strings, e.g. ``cat``, ``upper``,
+  ``format`` and ``replace`` with a regular expression, no longer truncate their
+  results on dask arrays (:issue:`6828`, :pull:`11962`).
+  By `Vladimir Saraikin <https://github.com/vsaraikin>`_.
 
 Documentation
 ~~~~~~~~~~~~~
