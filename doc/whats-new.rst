@@ -27,6 +27,8 @@ Deprecations
 Bug Fixes
 ~~~~~~~~~
 
+- Preserve standard-calendar dates outside the NumPy range when infinite time
+  offsets are present, including in chunked arrays (:issue:`11988`).
 
 Documentation
 ~~~~~~~~~~~~~

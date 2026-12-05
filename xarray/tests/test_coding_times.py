@@ -4,6 +4,7 @@ import re
 import warnings
 from datetime import datetime, timedelta
 from itertools import product, starmap
+from pathlib import Path
 from typing import Literal
 
 import numpy as np
@@ -18,6 +19,7 @@ from xarray import (
     conventions,
     date_range,
     decode_cf,
+    open_dataset,
 )
 from xarray.coders import CFDatetimeCoder, CFTimedeltaCoder
 from xarray.coding.times import (
@@ -59,6 +61,7 @@ from xarray.tests import (
     has_cftime,
     requires_cftime,
     requires_dask,
+    requires_scipy,
 )
 
 _CF_DATETIME_NUM_DATES_UNITS = [
@@ -466,6 +469,138 @@ def test_decode_abbreviation() -> None:
     actual = decode_cf_datetime(val, units)
     expected = cftime_to_nptime(cftime.num2date(val, units))
     assert_array_equal(actual, expected)
+
+
+@requires_cftime
+@pytest.mark.parametrize(
+    "chunk_when",
+    [
+        "never",
+        pytest.param("before", marks=requires_dask),
+        pytest.param("after", marks=requires_dask),
+    ],
+)
+@pytest.mark.parametrize("year", [1600, 2400])
+def test_decode_cf_datetime_range_ignores_infinite_offsets(
+    chunk_when: str, year: int
+) -> None:
+    import cftime
+
+    units = "msecs since 2000-01-01"
+    valid_date = cftime.DatetimeGregorian(year, 1, 1)
+    offset = cftime.date2num(valid_date, "milliseconds since 2000-01-01")
+    infinite = -np.inf if year < 2000 else np.inf
+    encoded = Dataset({"time": ("x", [infinite, offset], {"units": units})})
+    if chunk_when == "before":
+        encoded = encoded.chunk(x=1)
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore", "Unable to decode time axis", SerializationWarning
+        )
+        decoded = decode_cf(encoded)
+        if chunk_when == "after":
+            decoded = decoded.chunk(x=1)
+        dates = decoded["time"].values
+
+    assert dates.dtype == np.dtype("object")
+    assert dates[1] == valid_date
+
+
+@requires_cftime
+@requires_dask
+@pytest.mark.parametrize(
+    "chunk_when", ["before", "after", pytest.param("at-open", marks=requires_scipy)]
+)
+def test_decode_cf_datetime_range_preserves_cftime_across_chunks(
+    chunk_when: str, tmp_path: Path
+) -> None:
+    import cftime
+
+    units = "msecs since 1600-01-01"
+    in_range = cftime.DatetimeGregorian(2000, 1, 1)
+    out_of_range = cftime.DatetimeGregorian(1600, 1, 1)
+    offset = cftime.date2num(in_range, "milliseconds since 1600-01-01")
+    encoded = Dataset({"time": ("x", [-np.inf, offset, 0.0], {"units": units})})
+    chunks = {"x": (2, 1)}
+    if chunk_when == "at-open":
+        path = tmp_path / "time.nc"
+        encoded.to_netcdf(path, engine="scipy")
+        with pytest.warns(SerializationWarning, match="dates out of range"):
+            decoded = open_dataset(path, engine="scipy", chunks=chunks, cache=True)
+    else:
+        if chunk_when == "before":
+            encoded = encoded.chunk(chunks)
+        with pytest.warns(SerializationWarning, match="dates out of range"):
+            decoded = decode_cf(encoded)
+        if chunk_when == "after":
+            decoded = decoded.chunk(chunks)
+
+    with decoded, warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore", "Unable to decode time axis", SerializationWarning
+        )
+        dates = decoded["time"].values
+    assert dates.dtype == np.dtype("object")
+    assert_array_equal(dates[1:], [in_range, out_of_range])
+
+
+@requires_cftime
+@requires_dask
+@pytest.mark.parametrize("chunk_when", ["before", "after"])
+@pytest.mark.parametrize("fill_value", [-99999, np.nan], ids=["integer", "float"])
+def test_decode_cf_datetime_chunk_preserves_missing_times(
+    chunk_when: str, fill_value: int | float
+) -> None:
+    import cftime
+
+    units = "days since 2000-01-01"
+    date = cftime.DatetimeGregorian(2400, 1, 1)
+    offset = int(cftime.date2num(date, units))
+    attrs = {"units": units, "_FillValue": fill_value}
+    encoded = Dataset({"time": ("x", [offset, fill_value, offset + 1], attrs)})
+    if chunk_when == "before":
+        encoded = encoded.chunk(x=1)
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore", "Unable to decode time axis", SerializationWarning
+        )
+        decoded = decode_cf(encoded)
+        if chunk_when == "after":
+            decoded = decoded.chunk(x=1)
+        dates = decoded["time"].values
+
+    assert_array_equal(dates, [date, None, cftime.DatetimeGregorian(2400, 1, 2)])
+
+
+@requires_cftime
+@requires_dask
+@pytest.mark.parametrize("chunk_when", ["before", "after"])
+def test_decode_cf_datetime_range_rejects_incompatible_chunk_dtype(
+    chunk_when: str,
+) -> None:
+    import cftime
+
+    units = "msecs since 2000-01-01"
+    out_of_range = cftime.DatetimeGregorian(2400, 1, 1)
+    offset = cftime.date2num(out_of_range, "milliseconds since 2000-01-01")
+    encoded = Dataset(
+        {"time": ("x", [0.0, -np.inf, offset, np.inf, 1.0], {"units": units})}
+    )
+    if chunk_when == "before":
+        encoded = encoded.chunk(x=(1, 3, 1))
+
+    decoded = decode_cf(encoded)
+    if chunk_when == "after":
+        decoded = decoded.chunk(x=(1, 3, 1))
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore", "Unable to decode time axis", SerializationWarning
+        )
+        with pytest.raises(ValueError, match="as inferred from data"):
+            decoded.load(scheduler="synchronous")
 
 
 @arm_xfail
