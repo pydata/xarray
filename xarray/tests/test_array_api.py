@@ -116,6 +116,63 @@ def test_indexing(arrays: tuple[xr.DataArray, xr.DataArray]) -> None:
     assert_equal(actual_np, expected)
 
 
+def test_outer_and_vectorized_indexing() -> None:
+    np_da = xr.DataArray(
+        np.arange(12).reshape(3, 4),
+        dims=["x", "y"],
+        coords={"x": [0, 1, 2], "y": ["a", "b", "c", "d"]},
+    )
+    xp_da = xr.DataArray(
+        xp.reshape(xp.arange(12), (3, 4)),
+        dims=["x", "y"],
+        coords={"x": [0, 1, 2], "y": ["a", "b", "c", "d"]},
+    )
+
+    ind_x = xr.DataArray([0, 1], dims=["x"])
+    ind_y = xr.DataArray([0, 1], dims=["y"])
+    ind_z0 = xr.DataArray([[0, 2], [1, -1]], dims=["u", "v"])
+    ind_z1 = xr.DataArray([[1, 3], [0, -2]], dims=["u", "v"])
+
+    cases = [
+        ([0, 2, 2], [1, 3]),
+        ([0, -1], slice(None)),
+        (xr.DataArray(1), slice(1, 3)),
+        (ind_x, ind_y),
+        ([0, 1], ind_x),
+        (ind_z0, ind_z1),
+        (ind_z0, slice(1, 4)),
+        (slice(None, None, -1), ind_z1),
+    ]
+    for idx0, idx1 in cases:
+        expected = np_da[idx0, idx1]
+        actual = xp_da[idx0, idx1]
+        assert isinstance(actual.data, Array)
+        assert_equal(actual.copy(data=np.asarray(actual.data)), expected)
+
+    # Non-default device support
+    dev = xp.Device("device1")
+    xp_dev = xp_da.copy(data=xp.asarray(np.arange(12).reshape(3, 4), device=dev))
+    actual_dev = xp_dev[[0, 1], ind_x]
+    assert actual_dev.data.device == dev
+
+    # Basic slice assignment with numpy array / scalar values
+    xp_mut = xp_da.copy(data=xp.asarray(xp_da.data, copy=True))
+    np_mut = np_da.copy(deep=True)
+    xp_mut[0, 1:3] = np.array([99, 100])
+    np_mut[0, 1:3] = np.array([99, 100])
+    assert_equal(xp_mut.copy(data=np.asarray(xp_mut.data)), np_mut)
+
+    # Array API < 2024.12 raises clear TypeError on vectorized indexing
+    if hasattr(xp, "ArrayAPIStrictFlags"):
+        with xp.ArrayAPIStrictFlags(api_version="2023.12"):
+            with pytest.raises(TypeError, match=r"2024\.12"):
+                _ = xp_da[[0, 1], ind_x]
+
+    # Fancy __setitem__ raises clear TypeError on strict array API
+    with pytest.raises(TypeError, match="Vectorized indexing assignment"):
+        xp_mut[[0, 1], ind_x] = 0
+
+
 def test_properties(arrays: tuple[xr.DataArray, xr.DataArray]) -> None:
     np_arr, xp_arr = arrays
 
