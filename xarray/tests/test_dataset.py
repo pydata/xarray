@@ -4024,6 +4024,12 @@ class TestDataset:
         with pytest.raises(ValueError, match=r"dimension mismatch.*"):
             ds.set_index(y="x_var")
 
+        # GH9278: a multi-index cannot be set for a dimension that is not the
+        # dimension of its level coordinates
+        ds = Dataset(coords={"a": ("x", [1, 2]), "b": ("x", [3, 4])})
+        with pytest.raises(ValueError, match=r"dimension mismatch.*"):
+            ds.set_index(y=["a", "b"])
+
         ds = Dataset(coords={"x": 1})
         with pytest.raises(
             ValueError, match=r".*cannot set a PandasIndex.*scalar variable.*"
