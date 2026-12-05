@@ -22,11 +22,11 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 import numpy as np
 
 from xarray.core import duck_array_ops, utils
-from xarray.core.formatting import limit_lines
+from xarray.core.formatting import limit_lines, short_array_repr
 from xarray.core.indexes import Index, filter_indexes_from_coords
 from xarray.core.options import _get_keep_attrs
 from xarray.core.utils import is_dict_like, result_name
-from xarray.core.variable import Variable
+from xarray.core.variable import Variable, as_compatible_data
 from xarray.namedarray.parallelcompat import get_chunked_array_type
 from xarray.namedarray.pycompat import is_chunked_array
 from xarray.structure.alignment import deep_align
@@ -843,6 +843,60 @@ def _vectorize_dims[T](
     return wrapper
 
 
+def _validate_num_outputs(result_data: Any, num_outputs: int) -> tuple[Any, ...]:
+    if num_outputs == 1:
+        return (result_data,)
+    if not isinstance(result_data, tuple) or len(result_data) != num_outputs:
+        length_info = (
+            f" with {len(result_data)} elements"
+            if hasattr(result_data, "__len__")
+            else ""
+        )
+        raise ValueError(
+            "applied function does not have the number of "
+            "outputs specified in the ufunc signature. "
+            f"Received a {type(result_data)}{length_info}. "
+            f"Expected a tuple of {num_outputs} elements:\n\n"
+            f"{limit_lines(repr(result_data), limit=10)}"
+        )
+    return result_data
+
+
+def _check_output_ndim(data: Any, dims: tuple[Hashable, ...]) -> None:
+    ndim = data.ndim if hasattr(data, "ndim") else np.ndim(data)
+    if ndim != len(dims):
+        raise ValueError(
+            "applied function returned data with an unexpected "
+            f"number of dimensions. Received {ndim} dimension(s) but "
+            f"expected {len(dims)} dimensions with names {dims!r}, from:\n\n"
+            f"{short_array_repr(as_compatible_data(data))}"
+        )
+
+
+class _CheckOutputNdim:
+    """Wrap a blockwise gufunc to validate output count and ndim per block."""
+
+    __slots__ = ("__name__", "_func", "_num_outputs", "_output_dims")
+
+    def __init__(
+        self,
+        func: Callable[..., Any],
+        num_outputs: int,
+        output_dims: tuple[tuple[Hashable, ...], ...],
+    ) -> None:
+        self._func = func
+        self._num_outputs = num_outputs
+        self._output_dims = output_dims
+        self.__name__ = getattr(func, "__name__", type(func).__name__)
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        result = self._func(*args, **kwargs)
+        results = _validate_num_outputs(result, self._num_outputs)
+        for dims, data in zip(self._output_dims, results, strict=True):
+            _check_output_ndim(data, dims)
+        return result
+
+
 def apply_variable_ufunc(
     func,
     *args,
@@ -855,9 +909,6 @@ def apply_variable_ufunc(
     dask_gufunc_kwargs=None,
 ) -> Variable | tuple[Variable, ...]:
     """Apply an ndarray level function over Variable and/or ndarray objects."""
-    from xarray.core.formatting import short_array_repr
-    from xarray.core.variable import as_compatible_data
-
     dim_sizes = unified_dim_sizes(
         (a for a in args if hasattr(a, "dims")), exclude_dims=exclude_dims
     )
@@ -947,6 +998,11 @@ def apply_variable_ufunc(
                     output_core_sizes={**dim_sizes, **output_sizes},
                 )
 
+            if vectorize is not True:
+                numpy_func = _CheckOutputNdim(
+                    numpy_func, signature.num_outputs, tuple(output_dims)
+                )
+
             def func(*arrays):
                 res = chunkmanager.apply_gufunc(
                     numpy_func,
@@ -982,20 +1038,7 @@ def apply_variable_ufunc(
             func, signature, output_dtypes=output_dtypes, exclude_dims=exclude_dims
         )
 
-    result_data = func(*input_data)
-
-    if signature.num_outputs == 1:
-        result_data = (result_data,)
-    elif (
-        not isinstance(result_data, tuple) or len(result_data) != signature.num_outputs
-    ):
-        raise ValueError(
-            f"applied function does not have the number of "
-            f"outputs specified in the ufunc signature. "
-            f"Received a {type(result_data)} with {len(result_data)} elements. "
-            f"Expected a tuple of {signature.num_outputs} elements:\n\n"
-            f"{limit_lines(repr(result_data), limit=10)}"
-        )
+    result_data = _validate_num_outputs(func(*input_data), signature.num_outputs)
 
     objs = _all_of_type(args, Variable)
     attrs = merge_attrs(
@@ -1006,13 +1049,7 @@ def apply_variable_ufunc(
     output: list[Variable] = []
     for dims, data in zip(output_dims, result_data, strict=True):
         data = as_compatible_data(data)
-        if data.ndim != len(dims):
-            raise ValueError(
-                "applied function returned data with an unexpected "
-                f"number of dimensions. Received {data.ndim} dimension(s) but "
-                f"expected {len(dims)} dimensions with names {dims!r}, from:\n\n"
-                f"{short_array_repr(data)}"
-            )
+        _check_output_ndim(data, dims)
 
         var = Variable(dims, data, fastpath=True)
         for dim, new_size in var.sizes.items():
