@@ -27,6 +27,8 @@ Deprecations
 Bug Fixes
 ~~~~~~~~~
 
+- Preserve missing values as ``NaT`` when standard-calendar times are decoded
+  through ``cftime`` into NumPy datetimes (:issue:`11988`).
 
 Documentation
 ~~~~~~~~~~~~~

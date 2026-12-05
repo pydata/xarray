@@ -433,7 +433,7 @@ def _decode_datetime_with_cftime(
     else:
         cftime = attempt_import("cftime")
     if num_dates.size > 0:
-        return np.asarray(
+        return np.asanyarray(
             cftime.num2date(num_dates, units, calendar, only_use_cftime_datetimes=True)
         )
     else:
@@ -619,9 +619,10 @@ def decode_cf_datetime(
                 flat_num_dates, units, calendar, time_unit
             )
         except (KeyError, OutOfBoundsDatetime, OutOfBoundsTimedelta, OverflowError):
-            dates = _decode_datetime_with_cftime(
+            cftime_dates = _decode_datetime_with_cftime(
                 flat_num_dates.astype(float), units, calendar
             )
+            dates = np.asarray(cftime_dates)
             # retrieve cftype
             dates_min = dates[np.nanargmin(num_dates)]
             dates_max = dates[np.nanargmax(num_dates)]
@@ -654,8 +655,14 @@ def decode_cf_datetime(
                 )
             elif _is_standard_calendar(calendar):
                 dates = cftime_to_nptime(dates, time_unit=time_unit)
+                if np.ma.is_masked(cftime_dates):
+                    dates[np.ma.getmaskarray(cftime_dates)] = np.datetime64(
+                        "NaT", time_unit
+                    )
     elif use_cftime:
-        dates = _decode_datetime_with_cftime(flat_num_dates, units, calendar)
+        dates = np.asarray(
+            _decode_datetime_with_cftime(flat_num_dates, units, calendar)
+        )
     else:
         dates = _decode_datetime_with_pandas(flat_num_dates, units, calendar, time_unit)
 
