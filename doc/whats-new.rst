@@ -28,6 +28,11 @@ Bug Fixes
 ~~~~~~~~~
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
+- Decoding times with a reference date whose year is not zero-padded no longer
+  shifts the dates by 2000 years when the time part holds four or more digits,
+  e.g. ``"days since 1-1-1 00:00:00.000000"`` decoded as 2001-01-01 instead of
+  0001-01-01 with the default ``use_cftime=None`` (:pull:`11997`).
+  By `Abdullah Butt <https://github.com/1AbdullahButt>`_.
 
 
 Documentation

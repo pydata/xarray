@@ -1059,7 +1059,15 @@ def test_use_cftime_false_non_standard_calendar(calendar, units_year) -> None:
 
 @requires_cftime
 @pytest.mark.parametrize("calendar", _ALL_CALENDARS)
-def test_decode_ambiguous_time_warns(calendar) -> None:
+@pytest.mark.parametrize(
+    "units",
+    [
+        "days since 1-1-1",
+        # four-digit fractional seconds must not count as a four-digit year
+        "days since 1-1-1 00:00:00.000000",
+    ],
+)
+def test_decode_ambiguous_time_warns(calendar, units) -> None:
     # GH 4422, 4506
     from cftime import num2date
 
@@ -1068,7 +1076,6 @@ def test_decode_ambiguous_time_warns(calendar) -> None:
     is_standard_calendar = calendar in _STANDARD_CALENDAR_NAMES
 
     dates = [1, 2, 3]
-    units = "days since 1-1-1"
     expected = num2date(dates, units, calendar=calendar, only_use_cftime_datetimes=True)
 
     if is_standard_calendar:
