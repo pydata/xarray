@@ -488,6 +488,8 @@ def _replace_ellipsis(key: IndexKeysDims, ndim: int) -> IndexKeysDims:
 def _check_indexing_dims(original_dims: Dims, indexing_dims: Dims) -> None:
     """
     Check if dims do not match. If it does not, something is likely wrong.
+def _check_indexing_dims(original_dims: Dims, indexing_dims: Dims) -> None:
+    """Check if dims do not match. If it does not, something is likely wrong.
 
     Normally NamedArray should raise an error when it doesn't match but since indexing
     arrays is also a Array API feature we can only warn the user.
