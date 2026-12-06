@@ -2821,6 +2821,25 @@ class TestDatasetQuiverPlots(PlotTestCase):
                 x="x", y="y", u="u", v="v", hue="mag", hue_style="discrete"
             )
 
+    def test_quiver_aligns_hue_with_vectors(self) -> None:
+        ds = Dataset(
+            {
+                "u": (("y", "x"), np.ones((2, 3))),
+                "v": (("y", "x"), np.zeros((2, 3))),
+                "temperature": (("y", "x"), [[10, np.nan, 30], [40, 50, 60]]),
+            },
+            coords={"x": [0, 1, 2], "y": [0, 1]},
+        )
+
+        with figure_context():
+            hdl = ds.plot.quiver(
+                x="x", y="y", u="u", v="v", hue="temperature", add_guide=False
+            )
+
+        hue = hdl.get_array()
+        assert hue is not None
+        assert_array_equal(np.ma.filled(hue, np.nan), [10, 40, np.nan, 50, 30, 60])
+
     def test_facetgrid(self) -> None:
         with figure_context():
             fg = self.ds.plot.quiver(
