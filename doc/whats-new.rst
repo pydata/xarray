@@ -26,6 +26,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:func:`broadcast` now raises a clear ``ValueError`` when given an object that
+  is not a :py:class:`DataArray` or :py:class:`Dataset`, such as an ``int``,
+  instead of an ``AttributeError`` about ``xindexes`` (:issue:`7459`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
 - In-place binary operations with a NumPy masked array, e.g. ``da += masked``,
