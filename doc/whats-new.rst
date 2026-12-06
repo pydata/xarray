@@ -28,6 +28,11 @@ Bug Fixes
 ~~~~~~~~~
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
+- In-place binary operations with a NumPy masked array, e.g. ``da += masked``,
+  now also treat masked values as missing instead of using the data underneath
+  the mask, consistent with ``da + masked`` and ``ds += masked``
+  (:pull:`11955`).
+  By `Asadullah Maliyawala <https://github.com/AsadullahMaliyawala>`_.
 - Weighted reductions of a :py:class:`Dataset` no longer raise for variables
   without some of the reduced dimensions: such variables are treated as if
   they had size 1 along them, without broadcasting their data against the
