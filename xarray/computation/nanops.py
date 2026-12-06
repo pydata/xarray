@@ -33,6 +33,11 @@ def _maybe_null_out(result, axis, mask, min_count=1):
         null_mask = mask.size - duck_array_ops.sum(mask)
         result = where(null_mask < min_count, np.nan, result)
 
+    elif not hasattr(result, "dtype"):
+        # reducing an object array over all axes returns a Python scalar
+        if mask.size - duck_array_ops.sum(mask) < min_count:
+            result = np.nan
+
     return result
 
 
