@@ -26,6 +26,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- ``sum`` and ``prod`` with ``min_count`` on ``object`` arrays now return NaN when
+  reducing over all dimensions and there are fewer than ``min_count`` valid values,
+  instead of ignoring ``min_count`` (:pull:`11998`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
 
