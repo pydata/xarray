@@ -28,6 +28,15 @@ Bug Fixes
 ~~~~~~~~~
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
+- Rolling ``std``, ``var`` and ``median`` of boolean arrays no longer raise,
+  including with the default ``use_bottleneck=False`` and for
+  multi-dimensional arrays. Rolling reductions of boolean and of ``int8``,
+  ``int16``, ``uint8`` and ``uint16`` arrays now return ``float64`` on every
+  compute path, instead of ``float32`` or ``float64`` depending on the path.
+  With numbagg, rolling ``sum``, ``mean``,
+  ``std`` and ``var`` of these integer types therefore no longer lose precision
+  in ``float32`` (:pull:`11956`).
+  By `Lance Li <https://github.com/lance-lii>`_.
 
 
 Documentation
@@ -267,15 +276,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- Rolling ``std``, ``var`` and ``median`` of boolean arrays no longer raise,
-  including with the default ``use_bottleneck=False`` and for
-  multi-dimensional arrays. Rolling reductions of boolean and of ``int8``,
-  ``int16``, ``uint8`` and ``uint16`` arrays now return ``float64`` on every
-  compute path, instead of ``float32`` or ``float64`` depending on the path.
-  With numbagg, rolling ``sum``, ``mean``,
-  ``std`` and ``var`` of these integer types therefore no longer lose precision
-  in ``float32`` (:pull:`11956`).
-  By `Lance Li <https://github.com/lance-lii>`_.
 - Reductions on :py:meth:`DataArray.coarsen` and :py:meth:`Dataset.coarsen`
   no longer pass their keyword arguments, e.g. ``min_count`` or ``skipna``, on to
   ``coord_func``.
