@@ -33,10 +33,18 @@ Bug Fixes
   the mask, consistent with ``da + masked`` and ``ds += masked``
   (:pull:`11955`).
   By `Asadullah Maliyawala <https://github.com/AsadullahMaliyawala>`_.
+- Weighted reductions of a :py:class:`Dataset` no longer raise for variables
+  without some of the reduced dimensions: such variables are treated as if
+  they had size 1 along them, without broadcasting their data against the
+  weights (:issue:`7027`, :issue:`8679`, :pull:`11895`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Documentation
 ~~~~~~~~~~~~~
+- Note in the docstrings of the weighted reductions and in the user guide that
+  the weights are not normalized (:pull:`11895`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Internal Changes
