@@ -815,6 +815,19 @@ class TestPlot(PlotTestCase):
         expected = "dim_0_bins_center [m]"
         assert actual == expected
 
+    def test_coord_with_unplottable_interval_raises(self) -> None:
+        # GH4378: intervals are plotted at their midpoints, so intervals whose
+        # midpoints can't be plotted should get an error that says so
+        intervals = [
+            pd.Interval(pd.Timedelta(hours=i), pd.Timedelta(hours=i + 1))
+            for i in range(3)
+        ]
+        da = DataArray(np.arange(3), dims="x", coords={"x": intervals})
+        with pytest.raises(
+            TypeError, match=r"pandas.Interval values are plotted at their midpoints"
+        ):
+            da.plot()  # type: ignore[call-arg]
+
     def test_multiplot_over_length_one_dim(self) -> None:
         a = easy_array((3, 1, 1, 1))
         d = DataArray(a, dims=("x", "col", "row", "hue"))
@@ -2809,6 +2822,25 @@ class TestDatasetQuiverPlots(PlotTestCase):
             self.ds.isel(row=0, col=0).plot.quiver(
                 x="x", y="y", u="u", v="v", hue="mag", hue_style="discrete"
             )
+
+    def test_quiver_aligns_hue_with_vectors(self) -> None:
+        ds = Dataset(
+            {
+                "u": (("y", "x"), np.ones((2, 3))),
+                "v": (("y", "x"), np.zeros((2, 3))),
+                "temperature": (("y", "x"), [[10, np.nan, 30], [40, 50, 60]]),
+            },
+            coords={"x": [0, 1, 2], "y": [0, 1]},
+        )
+
+        with figure_context():
+            hdl = ds.plot.quiver(
+                x="x", y="y", u="u", v="v", hue="temperature", add_guide=False
+            )
+
+        hue = hdl.get_array()
+        assert hue is not None
+        assert_array_equal(np.ma.filled(hue, np.nan), [10, 40, np.nan, 50, 30, 60])
 
     def test_facetgrid(self) -> None:
         with figure_context():

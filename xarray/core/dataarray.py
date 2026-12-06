@@ -2178,6 +2178,11 @@ class DataArray(
         exclude_vars: frozenset[Hashable],
     ) -> Self:
         """Create a new reindexed DataArray (callback called from ``Aligner``)."""
+        if not dim_pos_indexers and indexes.keys() <= self._indexes.keys():
+            # fast path for no reindexing necessary and no index to add: skip
+            # the conversion to and from a temporary dataset
+            return self.copy(deep=aligner.copy)
+
         if isinstance(fill_value, dict):
             fill_value = fill_value.copy()
             sentinel = object()
@@ -3345,15 +3350,36 @@ class DataArray(
             raise ValueError(f"'{dim}' is not a stacked coordinate")
 
         level_number = idx._get_level_number(level)  # type: ignore[attr-defined]
-        variables = idx.remove_unused_levels().levels[level_number]
+        variable_labels = idx.get_level_values(level_number)
+        variables = variable_labels.unique()
         variable_dim = idx.names[level_number]
 
-        # pull variables out of datarray
         data_dict = {}
         for k in variables:
-            data_dict[k] = self.sel({variable_dim: k}, drop=True).squeeze(drop=True)
+            variable_index = idx[variable_labels == k]
+            # to_stacked_array pads dimensions absent from a variable with NaN.
+            # Select those levels too, rather than squeezing real singleton dims.
+            selectors = {
+                name: np.nan
+                for name, codes in zip(
+                    variable_index.names, variable_index.codes, strict=True
+                )
+                if name != variable_dim and (codes == -1).all()
+            }
+            selectors[variable_dim] = k
+            data = self.sel(selectors, drop=True)
+            if dim in data.dims and isinstance(data.indexes[dim], pd.MultiIndex):
+                data = data.unstack([dim])
+            # the stacked levels are object arrays padded with NaN, the indexes
+            # have the original dtype
+            data_dict[k] = data.assign_coords(
+                {
+                    d: data[d].copy(data=data.indexes[d])
+                    for d in data.dims
+                    if d not in self.dims
+                }
+            )
 
-        # unstacked dataset
         return Dataset(data_dict)
 
     @deprecate_dims
@@ -4422,14 +4448,18 @@ class DataArray(
             Write ('w') or append ('a') mode. If mode='w', any existing file at
             this location will be overwritten. If mode='a', existing variables
             will be overwritten.
-        format : {"NETCDF4", "NETCDF4_CLASSIC", "NETCDF3_64BIT", \
-                  "NETCDF3_CLASSIC"}, optional
+        format : {"NETCDF4", "NETCDF4_CLASSIC", "NETCDF3_64BIT_DATA", \
+                  "NETCDF3_64BIT", "NETCDF3_CLASSIC"}, optional
             File format for the resulting netCDF file:
 
             * NETCDF4: Data is stored in an HDF5 file, using netCDF4 API
               features.
             * NETCDF4_CLASSIC: Data is stored in an HDF5 file, using only
               netCDF 3 compatible API features.
+            * NETCDF3_64BIT_DATA: 64-bit data version of the netCDF 3 file
+              format, also called CDF5. It allows 64-bit dimension sizes and
+              needs netCDF version 4.4.0 or later. xarray writes it with the
+              same data types as the other netCDF 3 formats.
             * NETCDF3_64BIT: 64-bit offset version of the netCDF 3 file format,
               which fully supports 2+ GB files, but is only compatible with
               clients linked against netCDF version 3.6.0 or later.
@@ -7437,7 +7467,7 @@ class DataArray(
         )
         return DataArrayGroupBy(self, rgroupers, restore_coord_dims=restore_coord_dims)
 
-    @_deprecate_positional_args("v2026.10.0")
+    @_deprecate_positional_args("v2026.12.0")
     def groupby_bins(
         self,
         group: Hashable | DataArray | IndexVariable,
