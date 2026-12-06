@@ -14,6 +14,12 @@ v2026.12.1 (unreleased)
 
 New Features
 ~~~~~~~~~~~~
+- Facet grids now use matplotlib's constrained layout instead of ``tight_layout``,
+  which avoids overlapping labels, colorbars and legends. Like 2D grids, 3D facet
+  grids now only label the axes of the outer subplots, depending on the viewing
+  angle, and their axis labels no longer overlap neighbouring subplots
+  (:issue:`7170`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Breaking Changes
@@ -30,12 +36,29 @@ Bug Fixes
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
   By `Ooi Pin Jun <https://github.com/pinjun99>`_.
+- :py:func:`broadcast` now raises a clear ``ValueError`` when given an object that
+  is not a :py:class:`DataArray` or :py:class:`Dataset`, such as an ``int``,
+  instead of an ``AttributeError`` about ``xindexes`` (:issue:`7459`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
+- In-place binary operations with a NumPy masked array, e.g. ``da += masked``,
+  now also treat masked values as missing instead of using the data underneath
+  the mask, consistent with ``da + masked`` and ``ds += masked``
+  (:pull:`11955`).
+  By `Asadullah Maliyawala <https://github.com/AsadullahMaliyawala>`_.
+- Weighted reductions of a :py:class:`Dataset` no longer raise for variables
+  without some of the reduced dimensions: such variables are treated as if
+  they had size 1 along them, without broadcasting their data against the
+  weights (:issue:`7027`, :issue:`8679`, :pull:`11895`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Documentation
 ~~~~~~~~~~~~~
+- Note in the docstrings of the weighted reductions and in the user guide that
+  the weights are not normalized (:pull:`11895`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Internal Changes

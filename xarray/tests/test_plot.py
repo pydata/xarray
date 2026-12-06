@@ -707,7 +707,6 @@ class TestPlot(PlotTestCase):
         assert ax.has_data()
 
     @pytest.mark.slow
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid(self) -> None:
         a = easy_array((10, 15, 4))
         d = DataArray(a, dims=["y", "x", "z"])
@@ -768,7 +767,6 @@ class TestPlot(PlotTestCase):
             self.darray.plot(aspect=1)  # type: ignore[call-arg]
 
     @pytest.mark.slow
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid_4d(self) -> None:
         a = easy_array((10, 15, 2, 3))
         d = DataArray(a, dims=["y", "x", "columns", "rows"])
@@ -1707,7 +1705,6 @@ class Common2dMixin:
         for argname, param in method_sig.parameters.items():
             assert func_sig.parameters[argname] == param
 
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid(self) -> None:
         a = easy_array((10, 15, 4))
         d = DataArray(a, dims=["y", "x", "z"])
@@ -1739,7 +1736,6 @@ class Common2dMixin:
             else:
                 assert "" == ax.get_xlabel()
 
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid_4d(self) -> None:
         a = easy_array((10, 15, 2, 3))
         d = DataArray(a, dims=["y", "x", "columns", "rows"])
@@ -2310,25 +2306,28 @@ class TestSurface(Common2dMixin, PlotTestCase):
 
     # Need to modify this test for surface(), because all subplots should have labels,
     # not just left and bottom
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid(self) -> None:
         a = easy_array((10, 15, 4))
-        d = DataArray(a, dims=["y", "x", "z"])
+        d = DataArray(a, dims=["y", "x", "z"], name="height")
         g = self.plotfunc(d, x="x", y="y", col="z", col_wrap=2)  # type: ignore[arg-type] # https://github.com/python/mypy/issues/15015
 
         assert_array_equal(g.axs.shape, [2, 2])
-        for (_y, _x), ax in np.ndenumerate(g.axs):
-            assert ax.has_data()
-            assert "y" == ax.get_ylabel()
-            assert "x" == ax.get_xlabel()
+        self._assert_outer_labels(g)
 
         # Inferring labels
         g = self.plotfunc(d, col="z", col_wrap=2)  # type: ignore[arg-type] # https://github.com/python/mypy/issues/15015
         assert_array_equal(g.axs.shape, [2, 2])
-        for (_y, _x), ax in np.ndenumerate(g.axs):
+        self._assert_outer_labels(g)
+
+    @staticmethod
+    def _assert_outer_labels(g: xplt.FacetGrid) -> None:
+        # the horizontal axes are labelled on the bottom row, and the vertical axis
+        # on the right column, where matplotlib draws it for the default view
+        for (row, col), ax in np.ndenumerate(g.axs):
             assert ax.has_data()
-            assert "y" == ax.get_ylabel()
-            assert "x" == ax.get_xlabel()
+            assert ax.get_xlabel() == ("x" if row == 1 else "")
+            assert ax.get_ylabel() == ("y" if row == 1 else "")
+            assert ax.get_zlabel() == ("height" if col == 1 else "")
 
     def test_viridis_cmap(self) -> None:
         return super().test_viridis_cmap()
@@ -2475,6 +2474,8 @@ class TestFacetGrid(PlotTestCase):
         darray[3, 0, 0] = 1000
         g = xplt.FacetGrid(darray, col="z")
         g.map_dataarray(xplt.imshow, "x", "y", robust=True)
+        # tick labels are only populated when the figure is drawn
+        g.fig.canvas.draw()
 
         # Color limits should be 0, 1
         # The largest number displayed in the figure should be less than 21
@@ -2626,7 +2627,6 @@ class TestFacetGrid(PlotTestCase):
             assert unit_name in "".join(alltxt)
 
 
-@pytest.mark.filterwarnings("ignore:tight_layout cannot")
 class TestFacetGrid4d(PlotTestCase):
     @pytest.fixture(autouse=True)
     def setUp(self) -> None:
@@ -2693,7 +2693,6 @@ class TestFacetGrid4d(PlotTestCase):
             assert substring_not_in_axes("col=", ax)
 
 
-@pytest.mark.filterwarnings("ignore:tight_layout cannot")
 class TestFacetedLinePlotsLegend(PlotTestCase):
     @pytest.fixture(autouse=True)
     def setUp(self) -> None:
@@ -2706,7 +2705,6 @@ class TestFacetedLinePlotsLegend(PlotTestCase):
         assert sorted(all_legend_labels) == ["0", "1", "2", "3"]
 
 
-@pytest.mark.filterwarnings("ignore:tight_layout cannot")
 class TestFacetedLinePlots(PlotTestCase):
     @pytest.fixture(autouse=True)
     def setUp(self) -> None:
