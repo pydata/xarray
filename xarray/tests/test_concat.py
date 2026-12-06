@@ -1448,6 +1448,35 @@ def test_concat_merge_single_non_dim_coord() -> None:
         concat([da1, da2, da3], dim="x", coords="different", compat="equals")
 
 
+@pytest.mark.parametrize("missing", [0, 1, 2])
+def test_concat_different_partial_coordinate(missing: int) -> None:
+    arrays = [DataArray([i], dims="x", coords={"y": 1}) for i in range(3)]
+    arrays[missing] = arrays[missing].drop_vars("y")
+
+    with pytest.raises(ValueError, match=r"'y' not present in all datasets"):
+        concat(arrays, dim="x", coords="different", compat="equals")
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_concat_different_coordinate_after_singleton(reverse: bool) -> None:
+    arrays = [
+        DataArray([1], dims="x", coords={"only_first": 0, "shared": 10}),
+        DataArray([2], dims="x", coords={"shared": 20}),
+    ]
+    values = [1, 2]
+    shared = [10, 20]
+    if reverse:
+        arrays.reverse()
+        values.reverse()
+        shared.reverse()
+    expected = DataArray(
+        values, dims="x", coords={"only_first": 0, "shared": ("x", shared)}
+    )
+
+    actual = concat(arrays, dim="x", coords="different", compat="equals")
+    assert_identical(actual, expected)
+
+
 def test_concat_preserve_coordinate_order() -> None:
     x = np.arange(0, 5)
     y = np.arange(0, 10)

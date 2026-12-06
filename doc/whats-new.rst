@@ -26,6 +26,8 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Fix order-dependent coordinate checks in :py:func:`concat` with
+  ``coords="different"`` (:issue:`7763`).
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
 

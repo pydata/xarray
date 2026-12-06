@@ -450,8 +450,14 @@ def _calc_concat_over(
                             else ""
                         )
                     )
+                names: Iterable[Hashable]
+                if subset == "coords":
+                    names = dict.fromkeys(k for ds in datasets for k in ds.coords)
+                else:
+                    names = datasets[0].data_vars
+
                 # all nonindexes that are not the same in each dataset
-                for k in getattr(datasets[0], subset):
+                for k in names:
                     if k not in concat_over:
                         equal = None
 
@@ -460,8 +466,9 @@ def _calc_concat_over(
                         ]
 
                         if len(variables) == 1:
-                            # coords="different" doesn't make sense when only one object
-                            # contains a particular variable.
+                            if subset == "coords":
+                                # Merge this coordinate and check the remaining ones.
+                                continue
                             break
                         elif len(variables) != len(datasets) and opt == "different":
                             raise ValueError(
