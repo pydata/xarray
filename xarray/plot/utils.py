@@ -45,7 +45,12 @@ if TYPE_CHECKING:
     from matplotlib.legend import Legend
     from matplotlib.lines import Line2D
     from matplotlib.ticker import FuncFormatter
-    from matplotlib.typing import ColorType, DrawStyleType, LineStyleType
+    from matplotlib.typing import (
+        ColorType,
+        DrawStyleType,
+        LegendLocType,
+        LineStyleType,
+    )
     from mpl_toolkits.mplot3d.art3d import Line3DCollection
     from numpy.typing import ArrayLike
 
@@ -1727,7 +1732,7 @@ def _add_legend(
     primitive: Any,
     legend_ax: Axes | Figure,
     plotfunc: str,
-    loc: str | None = None,
+    loc: LegendLocType | None = None,
 ) -> Legend:
     primitive = primitive if isinstance(primitive, list) else [primitive]
 
