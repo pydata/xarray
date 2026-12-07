@@ -43,6 +43,14 @@ Bug Fixes
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
+- :py:meth:`DataArray.median` and :py:meth:`Dataset.median` no longer raise on
+  ``datetime64`` data and return the median date, like :py:meth:`DataArray.mean`.
+  For ``timedelta64`` data, ``median`` now skips ``NaT`` by default like ``mean``
+  and no longer overflows for large values. ``mean`` of ``datetime64`` and
+  ``timedelta64`` data is more precise and no longer overflows for large
+  ``timedelta64`` values (:issue:`11964`, :pull:`11965`).
+  By `Swayam Prajapati <https://github.com/Swayam-27>`_ and
+  `Michael Niklas <https://github.com/headtr1ck>`_.
 - Rolling ``std``, ``var`` and ``median`` of boolean arrays no longer raise,
   including with the default ``use_bottleneck=False`` and for
   multi-dimensional arrays. Rolling reductions of boolean and of ``int8``,
