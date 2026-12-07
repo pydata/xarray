@@ -41,9 +41,16 @@ if TYPE_CHECKING:
     from matplotlib.collections import LineCollection
     from matplotlib.colorizer import Colorizer
     from matplotlib.colors import Colormap, Normalize
+    from matplotlib.figure import Figure
+    from matplotlib.legend import Legend
     from matplotlib.lines import Line2D
     from matplotlib.ticker import FuncFormatter
-    from matplotlib.typing import ColorType, DrawStyleType, LineStyleType
+    from matplotlib.typing import (
+        ColorType,
+        DrawStyleType,
+        LegendLocType,
+        LineStyleType,
+    )
     from mpl_toolkits.mplot3d.art3d import Line3DCollection
     from numpy.typing import ArrayLike
 
@@ -716,10 +723,11 @@ def _ensure_plottable(*args) -> None:
             or _valid_other_type(np.asarray(x), other_types)
         ):
             raise TypeError(
-                "Plotting requires coordinates to be numeric, boolean, "
-                "or dates of type numpy.datetime64, "
-                "datetime.datetime, cftime.datetime or "
-                f"pandas.Interval. Received data of type {np.asarray(x).dtype} instead."
+                "Plotting requires coordinates to be numeric, boolean, strings, "
+                "or dates or times of type numpy.datetime64, numpy.timedelta64, "
+                "datetime.datetime or cftime.datetime. pandas.Interval values are "
+                "plotted at their midpoints or bounds, which must be one of these "
+                f"types. Received data of type {np.asarray(x).dtype} instead."
             )
         if _valid_other_type(np.asarray(x), cftime_datetime_types):
             if nc_time_axis_available:
@@ -1721,10 +1729,11 @@ def _determine_guide(
 def _add_legend(
     hueplt_norm: _Normalize,
     sizeplt_norm: _Normalize,
-    primitive,
-    legend_ax,
+    primitive: Any,
+    legend_ax: Axes | Figure,
     plotfunc: str,
-):
+    loc: LegendLocType | None = None,
+) -> Legend:
     primitive = primitive if isinstance(primitive, list) else [primitive]
 
     handles, labels = [], []
@@ -1756,7 +1765,7 @@ def _add_legend(
             hdl, lbl = _legend_add_subtitle(hdl, lbl, label_from_attrs(huesizeplt.data))
             handles += hdl
             labels += lbl
-    legend = legend_ax.legend(handles, labels, framealpha=0.5)
+    legend = legend_ax.legend(handles, labels, framealpha=0.5, loc=loc)
     _adjust_legend_subtitles(legend)
 
     return legend
