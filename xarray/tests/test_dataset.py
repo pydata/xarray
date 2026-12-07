@@ -7933,6 +7933,87 @@ class TestDataset:
         assert_array_equal(result["A"].values, [[2, 3, 1], [5, 6, 4]])
         assert_array_equal(result["B"].values, [[8, 9, 7], [11, 12, 10]])
 
+    def test_sortby_descending_nans_same_dim_multi_key(self) -> None:
+        # Secondary key NaNs must not demote primary key values when sorting descending
+        # along the same dimension.
+        ds = Dataset(
+            {
+                "a": ("x", [1.0, 2.0, 3.0]),
+                "b": ("x", [10.0, np.nan, 30.0]),
+                "v": ("x", ["row_a1", "row_a2", "row_a3"]),
+            }
+        )
+        result = ds.sortby(["a", "b"], ascending=False)
+        assert_array_equal(result["a"].values, [3.0, 2.0, 1.0])
+        assert_array_equal(result["v"].values, ["row_a3", "row_a2", "row_a1"])
+
+        # Mixed ties, secondary NaNs, and primary NaNs must match pandas.sort_values
+        ds_mixed = Dataset(
+            {
+                "a": ("x", [2.0, 2.0, 2.0, 1.0, np.nan, np.nan]),
+                "b": ("x", [np.nan, 1.0, 5.0, 10.0, 1.0, 2.0]),
+                "v": (
+                    "x",
+                    ["a2_nan", "a2_b1", "a2_b5", "a1_b10", "anan_b1", "anan_b2"],
+                ),
+            }
+        )
+        res_mixed = ds_mixed.sortby(["a", "b"], ascending=False)
+        assert_array_equal(
+            res_mixed["v"].values,
+            ["a2_b5", "a2_b1", "a2_nan", "a1_b10", "anan_b2", "anan_b1"],
+        )
+
+        # Datetime64 secondary key with NaT
+        ds_dt = Dataset(
+            {
+                "a": ("x", [1, 2, 3]),
+                "t": (
+                    "x",
+                    np.array(
+                        ["2024-01-01", "NaT", "2024-01-03"], dtype="datetime64[D]"
+                    ),
+                ),
+                "v": ("x", ["d1", "d2", "d3"]),
+            }
+        )
+        res_dt = ds_dt.sortby(["a", "t"], ascending=False)
+        assert_array_equal(res_dt["a"].values, [3, 2, 1])
+        assert_array_equal(res_dt["v"].values, ["d3", "d2", "d1"])
+
+        # DataArray.sortby delegates to Dataset.sortby
+        da = DataArray(
+            ["row_a1", "row_a2", "row_a3"],
+            dims="x",
+            coords={"a": ("x", [1.0, 2.0, 3.0]), "b": ("x", [10.0, np.nan, 30.0])},
+        )
+        assert_array_equal(
+            da.sortby(["a", "b"], ascending=False).values,
+            ["row_a3", "row_a2", "row_a1"],
+        )
+
+    def test_sortby_descending_stability(self) -> None:
+        # Equal keys (including ties on NaN) must preserve their original order.
+        ds_tie = Dataset(
+            {"a": ("x", [1, 2, 1, 2, 1]), "v": ("x", ["a0", "b0", "a1", "b1", "a2"])}
+        )
+        res_tie = ds_tie.sortby("a", ascending=False)
+        assert_array_equal(res_tie["v"].values, ["b0", "b1", "a0", "a1", "a2"])
+
+        ds_nan_tie = Dataset(
+            {
+                "a": ("x", [1.0, np.nan, 1.0, np.nan]),
+                "b": ("x", [2.0, np.nan, 2.0, np.nan]),
+                "v": ("x", ["x0", "n0", "x1", "n1"]),
+            }
+        )
+        res_nan_tie = ds_nan_tie.sortby(["a", "b"], ascending=False)
+        assert_array_equal(res_nan_tie["v"].values, ["x0", "x1", "n0", "n1"])
+
+        # Empty dimension must work cleanly with descending sort
+        ds_empty = Dataset({"a": ("x", np.array([], dtype=float))})
+        assert_equal(ds_empty.sortby("a", ascending=False), ds_empty)
+
     def test_attribute_access(self) -> None:
         ds = create_test_data(seed=1)
         for key in ["var1", "var2", "var3", "time", "dim1", "dim2", "dim3", "numbers"]:
