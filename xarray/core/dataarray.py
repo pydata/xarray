@@ -42,7 +42,7 @@ from xarray.core.indexes import (
     isel_indexes,
 )
 from xarray.core.indexing import is_fancy_indexer, map_index_queries
-from xarray.core.options import OPTIONS, _get_keep_attrs
+from xarray.core.options import OPTIONS
 from xarray.core.types import (
     Bins,
     DaCompatible,
@@ -5177,19 +5177,13 @@ class DataArray(
 
     @override
     def _unary_op(self, f: Callable, *args, **kwargs) -> Self:
-        keep_attrs = kwargs.pop("keep_attrs", None)
-        if keep_attrs is None:
-            keep_attrs = _get_keep_attrs(default=True)
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", r"All-NaN (slice|axis) encountered")
             warnings.filterwarnings(
                 "ignore", r"Mean of empty slice", category=RuntimeWarning
             )
-            with np.errstate(all="ignore"):
-                da = self.__array_wrap__(f(self.variable.data, *args, **kwargs))
-            if keep_attrs:
-                da.attrs = self.attrs
-            return da
+            variable = self.variable._unary_op(f, *args, **kwargs)
+        return self._replace(variable)
 
     @override
     def _binary_op(
