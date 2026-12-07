@@ -1296,8 +1296,18 @@ def test_backend_indexing_non_numpy() -> None:
     np.testing.assert_array_equal(indexed.array, np.array([1]))
 
 
-@pytest.mark.parametrize("key", [slice(1, 1, -1), slice(-4, None, -1)])
-def test_lazily_indexed_empty_negative_step_slice(key: slice) -> None:
+@pytest.mark.parametrize(
+    "keys",
+    [
+        (slice(1, 1, -1),),
+        (slice(-4, None, -1),),
+        (slice(1, 3, -1),),
+        (slice(None, -1, -1),),
+        # Reversing an empty negative-step selection stays empty, as in NumPy.
+        (slice(1, 1, -1), slice(None, None, -1)),
+    ],
+)
+def test_lazily_indexed_empty_negative_step_slice(keys: tuple[slice, ...]) -> None:
     data = np.arange(3.0)
 
     class BasicBackendArray(BackendArray):
@@ -1310,8 +1320,13 @@ def test_lazily_indexed_empty_negative_step_slice(key: slice) -> None:
             )
 
     variable = Variable("x", indexing.LazilyIndexedArray(BasicBackendArray()))
-    actual = variable.isel(x=key).load()
-    assert actual.shape == data[key].shape == (0,)
+    expected = data
+    actual = variable
+    for key in keys:
+        expected = expected[key]
+        actual = actual.isel(x=key)
+    actual = actual.load()
+    assert_array_equal(actual.values, expected)
 
 
 @requires_pandas_3
