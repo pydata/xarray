@@ -2065,7 +2065,7 @@ class PandasIndexingAdapter(IndexingAdapter):
     def shape(self) -> Shape:
         return (len(self.array),)
 
-    def _convert_scalar(self, item) -> np.ndarray:
+    def _convert_scalar(self, item: Any) -> np.ndarray:
         if item is pd.NaT:
             # np.asarray cannot cast pd.NaT, and that sentinel stands for both
             # timestamps and timedeltas. Rebuild it from this adapter's numpy
