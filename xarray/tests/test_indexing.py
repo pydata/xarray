@@ -1193,6 +1193,7 @@ def test_pandas_indexing_adapter_nat_scalar_preserves_dtype(dtype: np.dtype) -> 
     # pd.NaT is one sentinel for timestamps and timedeltas. Scalar indexing
     # must keep the index dtype: a slice already does, and datetime64[ns] is
     # the historical result.
+    values: np.ndarray
     if np.issubdtype(dtype, np.timedelta64):
         values = pd.to_timedelta(["1D", "NaT", "3D"]).to_numpy()
     else:
