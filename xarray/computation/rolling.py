@@ -270,13 +270,13 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
 
     count.__doc__ = _ROLLING_REDUCE_DOCSTRING_TEMPLATE.format(name="count")
 
-    def _mapping_to_list[_T](
+    def _mapping_to_list[T](
         self,
-        arg: _T | Mapping[Any, _T],
-        default: _T | None = None,
+        arg: T | Mapping[Any, T],
+        default: T | None = None,
         allow_default: bool = True,
         allow_allsame: bool = True,
-    ) -> list[_T]:
+    ) -> list[T]:
         if utils.is_dict_like(arg):
             if allow_default:
                 return [arg.get(d, default) for d in self.dim]
