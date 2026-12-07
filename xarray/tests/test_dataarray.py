@@ -86,6 +86,16 @@ class TestDataArray:
             np.uint64
         )
 
+    def test_bool_pandas_extension_array(self) -> None:
+        false_value = DataArray(pd.array([False], dtype="boolean"), dims="x")
+        true_value = DataArray(pd.array([True], dtype="boolean"), dims="x")
+        missing_value = DataArray(pd.array([pd.NA], dtype="boolean"), dims="x")
+
+        assert not bool(false_value)
+        assert bool(true_value)
+        with pytest.raises(TypeError, match="boolean value of NA is ambiguous"):
+            bool(missing_value)
+
     def test_repr(self) -> None:
         v = Variable(["time", "x"], [[1, 2, 3], [4, 5, 6]], {"foo": "bar"})
         v = v.astype(np.uint64)
@@ -1862,6 +1872,16 @@ class TestDataArray:
         expected = DataArray(2, coords={1: 2}, name=1)
         assert_identical(actual, expected)
 
+    def test_indexed_coords_non_string(self) -> None:
+        arr = DataArray(
+            [[0, 1], [2, 3]],
+            dims=(10, ("a", "b")),
+            coords={10: [5, 6], ("a", "b"): ["x", "y"]},
+        )
+        assert list(arr.xindexes) == [10, ("a", "b")]
+        assert arr.sel({10: 6, ("a", "b"): "y"}).item() == 3
+        assert list(arr.rename({10: 11}).xindexes) == [11, ("a", "b")]
+
     def test_coords_delitem_delete_indexes(self) -> None:
         # regression test for GH3746
         arr = DataArray(np.ones((2,)), dims="x", coords={"x": [0, 1]})
@@ -2570,6 +2590,40 @@ class TestDataArray:
         assert_array_equal(original, converted)
         assert np.issubdtype(original.dtype, np.integer)
         assert np.issubdtype(converted.dtype, np.floating)
+
+    @requires_dask
+    @pytest.mark.parametrize(
+        "dtype", ["M8[Y]", "M8[M]", "M8[D]", "M8[s]", "M8[ps]", "m8[D]", "m8[ps]"]
+    )
+    def test_astype_time_unit_matches_dask(self, dtype: str) -> None:
+        # GH10673
+        if dtype.startswith("M"):
+            values = np.array(["1970-01-15", "1970-03-15"], dtype="M8[s]")
+        else:
+            values = np.array([14, 70], dtype="m8[D]").astype("m8[s]")
+        eager = DataArray(values, dims="time").astype(dtype)
+        lazy = DataArray(values, dims="time").chunk({"time": 1}).astype(dtype)
+
+        assert isinstance(lazy.data, dask_array_type)
+        assert lazy.dtype == eager.dtype
+        assert_identical(lazy.compute(), eager)
+        assert_identical(lazy.astype(int).compute(), eager.astype(int))
+
+    @requires_dask
+    @pytest.mark.parametrize(
+        "dtype", ["M8[Y]", "M8[M]", "M8[D]", "M8[s]", "M8[ps]", "m8[D]", "m8[ps]"]
+    )
+    def test_dask_time_input_unit_matches_numpy(self, dtype: str) -> None:
+        # GH10673
+        values = np.array([1, 2], dtype=dtype)
+        eager = DataArray(values, dims="time", name="test")
+        lazy = DataArray(
+            dask_array_api.from_array(values, chunks=1), dims="time", name="test"
+        )
+
+        assert isinstance(lazy.data, dask_array_type)
+        assert lazy.dtype == eager.dtype
+        assert_identical(lazy.compute(), eager)
 
     def test_astype_order(self) -> None:
         original = DataArray([[1, 2], [3, 4]])
@@ -3748,6 +3802,19 @@ class TestDataArray:
         exp_y = DataArray(Y, dims=["x", "y"], name="y")
         assert_identical(exp_x, x_bc)
         assert_identical(exp_y, y_bc)
+
+    @pytest.mark.parametrize("other", [1, np.array([1, 2]), "a"])
+    def test_broadcast_non_xarray_input_raises(self, other) -> None:
+        # regression test for GH7459
+        da = DataArray([5, 4], dims="x")
+        with pytest.raises(
+            ValueError, match=r"all input must be Dataset or DataArray objects"
+        ):
+            broadcast(da, other)
+        with pytest.raises(
+            ValueError, match=r"all input must be Dataset or DataArray objects"
+        ):
+            broadcast(other)
 
     def test_to_pandas(self) -> None:
         # 0d
@@ -7750,12 +7817,7 @@ def test_no_dict() -> None:
 
 
 def test_subclass_slots() -> None:
-    """Test that DataArray subclasses must explicitly define ``__slots__``.
-
-    .. note::
-       As of 0.13.0, this is actually mitigated into a FutureWarning for any class
-       defined outside of the xarray package.
-    """
+    """Test that DataArray subclasses must explicitly define ``__slots__``."""
     with pytest.raises(AttributeError) as e:
 
         class MyArray(DataArray):
