@@ -66,7 +66,7 @@ Bug Fixes
   single character or to the width of the first chunk. With dask, results whose
   width is only known once computed, e.g. of ``upper`` or ``replace``, are
   variable-width ``StringDType`` strings (objects for bytes); the computed dtype
-  now matches the dtype of the dask array.
+  now matches the dtype of the dask array (:pull:`12003`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
