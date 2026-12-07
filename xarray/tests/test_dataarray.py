@@ -5157,10 +5157,12 @@ class TestDataArray:
 
     @requires_scipy
     @pytest.mark.parametrize("unit", ["ns", "us", "s"])
-    def test_curvefit_datetime(self, use_dask: bool, unit: str) -> None:
+    def test_curvefit_datetime(
+        self, use_dask: bool, unit: Literal["ns", "us", "s"]
+    ) -> None:
         # datetime coords are converted to ns since 1970, as in polyfit,
         # whatever the resolution of the coordinate
-        def linear(x, a, b):
+        def linear(x: np.ndarray, a: float, b: float) -> np.ndarray:
             return a * x + b
 
         time = pd.date_range("2000-01-01", periods=10, freq="h").as_unit(unit)
@@ -5175,7 +5177,7 @@ class TestDataArray:
     @requires_scipy
     @requires_cftime
     def test_curvefit_cftime(self) -> None:
-        def linear(x, a, b):
+        def linear(x: np.ndarray, a: float, b: float) -> np.ndarray:
             return a * x + b
 
         time = xr.date_range(
