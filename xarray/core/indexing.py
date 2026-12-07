@@ -2067,11 +2067,18 @@ class PandasIndexingAdapter(IndexingAdapter):
 
     def _convert_scalar(self, item) -> np.ndarray:
         if item is pd.NaT:
-            # work around the impossibility of casting NaT with asarray
-            # note: it probably would be better in general to return
-            # pd.Timestamp rather np.than datetime64 but this is easier
-            # (for now)
-            item = np.datetime64("NaT", "ns")
+            # np.asarray cannot cast pd.NaT, and that sentinel stands for both
+            # timestamps and timedeltas. Rebuild it from this adapter's numpy
+            # dtype so timedelta64 and non-ns datetime64 units survive scalar
+            # indexing. Other dtypes keep the historical datetime64[ns] result.
+            dtype = self._get_numpy_dtype()
+            if np.issubdtype(dtype, np.datetime64) or np.issubdtype(
+                dtype, np.timedelta64
+            ):
+                # .item() turns NaT into None; [()] keeps the numpy scalar.
+                item = np.array("NaT", dtype=dtype)[()]
+            else:
+                item = np.datetime64("NaT", "ns")
         elif isinstance(item, pd.Timedelta):
             item = item.to_numpy()
         elif isinstance(item, timedelta):

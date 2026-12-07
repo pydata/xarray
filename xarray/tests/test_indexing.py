@@ -1181,6 +1181,39 @@ def test_pandas_indexing_sparse_indexer(key: np.ndarray) -> None:
     assert_array_equal(np.asarray(actual), labels[key])
 
 
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        pytest.param(np.dtype("timedelta64[us]"), id="timedelta64[us]"),
+        pytest.param(np.dtype("datetime64[us]"), id="datetime64[us]"),
+        pytest.param(np.dtype("datetime64[ns]"), id="datetime64[ns]"),
+    ],
+)
+def test_pandas_indexing_adapter_nat_scalar_preserves_dtype(dtype: np.dtype) -> None:
+    # pd.NaT is one sentinel for timestamps and timedeltas. Scalar indexing
+    # must keep the index dtype: a slice already does, and datetime64[ns] is
+    # the historical result.
+    unit, _ = np.datetime_data(dtype)
+    if np.issubdtype(dtype, np.timedelta64):
+        labels = pd.to_timedelta(["1D", "NaT", "3D"]).as_unit(unit)
+    else:
+        labels = pd.to_datetime(["2000-01-01", "NaT", "2000-01-03"]).as_unit(unit)
+
+    data = DataArray([1, 2, 3], dims="t", coords={"t": labels})
+    scalar = data.isel(t=1).t
+
+    assert scalar.dtype == dtype
+    assert scalar.values.dtype == dtype
+    assert np.isnat(scalar.values)
+
+    selected = data.sel(t=pd.NaT).t
+    assert selected.dtype == dtype
+    assert selected.values.dtype == dtype
+    assert np.isnat(selected.values)
+
+    assert data.isel(t=slice(None)).t.dtype == dtype
+
+
 def test_indexing_1d_object_array() -> None:
     items = (np.arange(3), np.arange(6))
     arr = DataArray(np.array(items, dtype=object))

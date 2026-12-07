@@ -70,6 +70,11 @@ Bug Fixes
   they had size 1 along them, without broadcasting their data against the
   weights (:issue:`7027`, :issue:`8679`, :pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Scalar indexing of a ``NaT`` value in a pandas-backed coordinate now keeps
+  that coordinate's dtype and unit. A ``timedelta64`` coordinate, or a
+  ``datetime64`` coordinate with a unit other than nanoseconds, no longer
+  becomes ``datetime64[ns]`` when a single ``NaT`` is selected.
+  By `Ooi Pin Jun <https://github.com/pinjun99>`_.
 
 
 Documentation
