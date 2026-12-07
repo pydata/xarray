@@ -203,15 +203,19 @@ def test_range_index_isel() -> None:
     assert_identical(actual, expected)
 
 
-def test_range_index_isel_negative_and_boolean() -> None:
+def test_range_index_isel_negative_positions() -> None:
     ds = create_dataset_arange(0.0, 5.0, 1.0)
     ds["v"] = ("x", np.arange(5) * 10)
 
-    # negative positions count from the end
     actual = ds.isel(x=[-1, -2])
     expected = xr.Dataset({"v": ("x", [40, 30])}, coords={"x": [4.0, 3.0]})
     assert_identical(actual, expected)
     assert isinstance(actual.xindexes["x"], PandasIndex)
+
+
+def test_range_index_isel_negative_positions_new_dim() -> None:
+    ds = create_dataset_arange(0.0, 5.0, 1.0)
+    ds["v"] = ("x", np.arange(5) * 10)
 
     actual = ds.isel(x=xr.Variable("y", [-1, 0]))
     expected = xr.Dataset(
@@ -219,14 +223,22 @@ def test_range_index_isel_negative_and_boolean() -> None:
     ).set_xindex("x")
     assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
 
-    # boolean masks select the positions where the mask is True
-    mask = [False, True, False, True, True]
+
+@pytest.mark.parametrize(
+    "mask",
+    [
+        pytest.param(np.array([False, True, False, True, True]), id="numpy"),
+        pytest.param(
+            xr.DataArray([False, True, False, True, True], dims="x"), id="DataArray"
+        ),
+    ],
+)
+def test_range_index_isel_boolean_mask(mask: np.ndarray | xr.DataArray) -> None:
+    ds = create_dataset_arange(0.0, 5.0, 1.0)
+    ds["v"] = ("x", np.arange(5) * 10)
+
+    actual = ds.isel(x=mask)
     expected = xr.Dataset({"v": ("x", [10, 30, 40])}, coords={"x": [1.0, 3.0, 4.0]})
-
-    actual = ds.isel(x=np.array(mask))
-    assert_identical(actual, expected)
-
-    actual = ds.isel(x=xr.DataArray(mask, dims="x"))
     assert_identical(actual, expected)
 
 
