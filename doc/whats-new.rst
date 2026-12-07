@@ -62,6 +62,12 @@ Bug Fixes
   they had size 1 along them, without broadcasting their data against the
   weights (:issue:`7027`, :issue:`8679`, :pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- String accessor methods on dask arrays no longer truncate their results to a
+  single character or to the width of the first chunk. With dask, results whose
+  width is only known once computed, e.g. of ``upper`` or ``replace``, are
+  variable-width ``StringDType`` strings (objects for bytes); the computed dtype
+  now matches the dtype of the dask array.
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Documentation
