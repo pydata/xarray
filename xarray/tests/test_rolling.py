@@ -396,6 +396,51 @@ class TestDataArrayRolling:
             result = da.to_dataset(name="var1").rolling(**kwarg).count()["var1"]
             assert_equal(result, expected)
 
+    @pytest.mark.parametrize("name", ("std", "var", "median"))
+    @pytest.mark.parametrize("center", (True, False))
+    @pytest.mark.parametrize("min_periods", (None, 1))
+    @pytest.mark.parametrize(
+        "windows, array_ndim",
+        (({"x": 3}, 1), ({"x": 3}, 2), ({"x": 3, "y": 2}, 2)),
+    )
+    def test_rolling_reduce_bool(
+        self,
+        name: str,
+        center: bool,
+        min_periods: int | None,
+        windows: dict[str, int],
+        array_ndim: int,
+        compute_backend: str | None,
+    ) -> None:
+        # booleans were promoted to object without bottleneck; centered
+        # bottleneck std/median also failed on multi-dimensional arrays
+        values = np.array(
+            [
+                [True, False, True, True, False, False],
+                [False, False, True, True, True, False],
+            ]
+        )
+        if array_ndim == 1:
+            da = DataArray(values[0], dims="x", attrs={"foo": "bar"})
+        else:
+            da = DataArray(values, dims=("y", "x"), attrs={"foo": "bar"})
+        kwargs: dict[str, Any] = dict(center=center, min_periods=min_periods)
+
+        actual = getattr(da.rolling(windows, **kwargs), name)(keep_attrs=True)
+        expected = getattr(da.astype(np.float64).rolling(windows, **kwargs), name)(
+            keep_attrs=True
+        )
+        assert actual.dtype == np.float64
+        # bottleneck's move_std is only accurate to about 1e-8 for floats
+        assert_allclose(actual, expected, atol=1e-7)
+        assert actual.attrs == expected.attrs
+
+        ds = da.to_dataset(name="a")
+        actual_ds = getattr(ds.rolling(windows, **kwargs), name)(keep_attrs=True)
+        assert actual_ds["a"].dtype == np.float64
+        assert_allclose(actual_ds["a"], expected, atol=1e-7)
+        assert actual_ds["a"].attrs == expected.attrs
+
     @pytest.mark.parametrize("da", (1,), indirect=True)
     @pytest.mark.parametrize("center", (True, False))
     @pytest.mark.parametrize("min_periods", (None, 1))
@@ -511,33 +556,11 @@ class TestDataArrayRolling:
     @requires_bottleneck
     @requires_dask
     @pytest.mark.parametrize(
-        "name, center, dtype",
-        [
-            pytest.param(
-                name,
-                center,
-                dtype,
-                marks=pytest.mark.skip(
-                    reason="centered bool bottleneck path fails for numpy-backed arrays"
-                )
-                if center and dtype is bool and name in ("std", "median")
-                else (),
-            )
-            for name in (
-                "sum",
-                "mean",
-                "std",
-                "var",
-                "min",
-                "max",
-                "median",
-                "argmin",
-                "argmax",
-            )
-            for center in (False, True)
-            for dtype in (bool, np.int8, np.int64)
-        ],
+        "name",
+        ("sum", "mean", "std", "var", "min", "max", "median", "argmin", "argmax"),
     )
+    @pytest.mark.parametrize("center", (False, True))
+    @pytest.mark.parametrize("dtype", (bool, np.int8, np.int64))
     def test_rolling_bottleneck_dask_dtype_matches_numpy(
         self, name, center, dtype
     ) -> None:
@@ -592,6 +615,55 @@ class TestDataArrayRolling:
 
         result = bool_raster.rolling(x=3, center=True).mean()
         assert_allclose(result, expected)
+
+    @pytest.mark.parametrize(
+        "name", ("sum", "mean", "std", "var", "min", "max", "median")
+    )
+    @pytest.mark.parametrize("dtype", (bool, np.int8, np.int16, np.uint8, np.uint16))
+    @pytest.mark.parametrize("center", (True, False))
+    def test_rolling_reduce_small_dtype_float64(
+        self,
+        name: str,
+        dtype: type[np.generic | bool],
+        center: bool,
+        compute_backend: str | None,
+    ) -> None:
+        # the result was float32 or float64 depending on the compute backend
+        raw = np.array([3, 0, 7, 1, 1, 12, 5, 0, 9, 2])
+        da = DataArray(raw > 2 if dtype is bool else raw.astype(dtype), dims="x")
+
+        actual = getattr(da.rolling(x=5, center=center), name)()
+        expected = getattr(da.astype(np.float64).rolling(x=5, center=center), name)()
+        assert actual.dtype == np.float64
+        # bottleneck's move_std is only accurate to about 1e-8 for floats
+        assert_allclose(actual, expected, atol=1e-7)
+
+        ds = da.to_dataset(name="a")
+        actual_ds = getattr(ds.rolling(x=5, center=center), name)()
+        assert actual_ds["a"].dtype == np.float64
+        assert_allclose(actual_ds["a"], expected, atol=1e-7)
+
+    @pytest.mark.parametrize("center", (True, False))
+    def test_rolling_small_int_precision(
+        self, center: bool, compute_backend: str | None
+    ) -> None:
+        # numbagg reduced int16 as float32, which cannot hold the sum exactly
+        data = np.array([32767, 32767, 32767, 1] * 300, dtype="int16")
+        rolling_obj = DataArray(data, dims="x").rolling(x=1001, center=center)
+        # the last complete window is data[-1001:], whether centered or not
+        actual_sum = rolling_obj.sum().dropna("x")[-1]
+        actual_mean = rolling_obj.mean().dropna("x")[-1]
+        assert actual_sum.dtype == actual_mean.dtype == np.float64
+        assert actual_sum.item() == 24575501
+        assert actual_mean.item() == 24575501 / 1001
+
+        ds_rolling = (
+            DataArray(data, dims="x")
+            .to_dataset(name="a")
+            .rolling(x=1001, center=center)
+        )
+        assert ds_rolling.sum().dropna("x")["a"][-1].item() == 24575501
+        assert ds_rolling.mean().dropna("x")["a"][-1].item() == 24575501 / 1001
 
     @pytest.mark.parametrize("func", ["mean", "sum", "std"])
     def test_rolling_keepdims_warns(self, func) -> None:
