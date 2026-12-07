@@ -110,25 +110,13 @@ def _contains_callable(pat: Any) -> bool:
     return _contains_obj_type(pat=pat, checker=callable)
 
 
-def _fixed_width(value: Any) -> int | None:
-    """Get the number of characters of fixed-width strings or bytes.
-
-    Returns ``None`` for anything else, e.g. variable-width strings.
-    """
-    if isinstance(value, str | bytes):
-        return len(value)
-    dtype = getattr(value, "dtype", None)
-    if dtype is not None and dtype.kind in "US":
-        return dtype.itemsize // (4 if dtype.kind == "U" else 1)
-    return None
+def _variable_width(dtype: np.dtype) -> np.dtype:
+    """Get the variable-width dtype for the fixed-width str or bytes ``dtype``."""
+    return np.dtypes.StringDType() if dtype.kind == "U" else np.dtype(object)
 
 
 def _returning(func: Callable, dtype: np.dtype, *, vectorize: bool) -> Callable:
-    """Wrap ``func`` to return arrays of ``dtype``, applied elementwise if ``vectorize``.
-
-    Unlike ``np.vectorize`` with a signature, which truncates fixed-width string
-    results to one character, this also works for fixed-width string dtypes.
-    """
+    """Wrap ``func`` to return arrays of ``dtype``, applied elementwise if ``vectorize``."""
     if vectorize:
         func = np.vectorize(func, otypes=[object])
 
@@ -136,11 +124,6 @@ def _returning(func: Callable, dtype: np.dtype, *, vectorize: bool) -> Callable:
         return np.asarray(func(*args, **kwargs)).astype(dtype, copy=False)
 
     return wrapped
-
-
-def _variable_width(dtype: np.dtype) -> np.dtype:
-    """Get the variable-width dtype for the fixed-width str or bytes ``dtype``."""
-    return np.dtypes.StringDType() if dtype.kind == "U" else np.dtype(object)
 
 
 def _apply_str_ufunc(
@@ -153,28 +136,23 @@ def _apply_str_ufunc(
     func_args: tuple = (),
     func_kwargs: Mapping = {},
     vectorize: bool = True,
-    dtype_fits_all: bool = False,
 ) -> Any:
-    """Apply ``func`` to the array and arguments, also for chunked arrays.
-
-    ``dtype_fits_all`` states that ``dtype`` is a fixed-width string dtype that
-    is wide enough for all results.
-    """
+    """Apply ``func`` to the array and arguments, also for chunked arrays."""
     # TODO handling of na values ?
-    out_dtype = np.dtype(obj.dtype if dtype is None else dtype)
+    if dtype is None:
+        dtype = obj.dtype
 
     if (
         not any(output_core_dims)
-        and out_dtype.kind in "US"
+        and np.dtype(dtype).kind in "US"
         and any(is_chunked_array(getattr(x, "data", x)) for x in (obj, *func_args))
     ):
-        # The width of fixed-width string results is only known once they are
-        # computed, but all chunks need the same dtype: dask assembles them with
-        # the dtype of the first chunk, and np.vectorize with a signature (as used
-        # by apply_ufunc for chunked arrays) even truncates them to one character.
-        if not dtype_fits_all:
-            out_dtype = _variable_width(out_dtype)
-        func = _returning(func, out_dtype, vectorize=vectorize)
+        # The width of fixed-width string results is only known once computed,
+        # but all chunks need the same dtype: dask assembles them with the dtype
+        # of the first chunk (and np.vectorize with a signature, as used by
+        # apply_ufunc for chunked arrays, even truncates them to one character).
+        dtype = _variable_width(np.dtype(dtype))
+        func = _returning(func, dtype, vectorize=vectorize)
         vectorize = False
 
     dask_gufunc_kwargs = dict()
@@ -189,7 +167,7 @@ def _apply_str_ufunc(
         *func_args,
         vectorize=vectorize,
         dask="parallelized",
-        output_dtypes=[out_dtype],
+        output_dtypes=[dtype],
         output_core_dims=output_core_dims,
         dask_gufunc_kwargs=dask_gufunc_kwargs,
         **func_kwargs,
@@ -277,23 +255,13 @@ class StringAccessor[T_DataArray: DataArray]:
     def _as_str(self, result: T_DataArray) -> T_DataArray:
         """Cast an object array of str or bytes to the string dtype of the array.
 
-        The chunks of a chunked array could get different fixed widths, so they get
-        variable-width strings (or stay objects for bytes) instead.
+        Chunked arrays get variable-width strings (or stay objects for bytes), as
+        their chunks could get different fixed widths.
         """
         kind = self._obj.dtype.kind
         if kind in "US" and is_chunked_array(result.data):
             return duck_array_ops.astype(result, _variable_width(self._obj.dtype))
         return duck_array_ops.astype(result, kind)
-
-    def _width_dtype(self, width: int) -> np.dtype | None:
-        """Get the fixed-width string dtype of the array for ``width`` characters.
-
-        Returns ``None`` if the array has no fixed-width string dtype.
-        """
-        kind = self._obj.dtype.kind
-        if kind not in "US":
-            return None
-        return np.dtype(f"{kind}{max(1, width)}")
 
     def _method(self, name: str) -> Callable:
         """Get the str/bytes method ``name`` to apply to each element.
@@ -315,13 +283,11 @@ class StringAccessor[T_DataArray: DataArray]:
         output_sizes: Mapping[Any, int] | None = None,
         func_args: tuple = (),
         func_kwargs: Mapping = {},
-        dtype_fits_all: bool = False,
     ) -> T_DataArray:
         """Apply ``func`` to each element, or ``np_func`` to the whole array.
 
         ``np_func`` is the vectorized equivalent from ``np.strings``, used if it
-        supports the dtypes. ``dtype_fits_all`` states that ``dtype`` is a
-        fixed-width string dtype that is wide enough for all results.
+        supports the dtypes.
         """
         vectorize = True
         if np_func is not None and self._supports_np_strings(func_args):
@@ -336,7 +302,6 @@ class StringAccessor[T_DataArray: DataArray]:
             func_args=func_args,
             func_kwargs=func_kwargs,
             vectorize=vectorize,
-            dtype_fits_all=dtype_fits_all,
         )
 
     def _supports_np_strings(self, func_args: tuple) -> bool:
@@ -454,22 +419,15 @@ class StringAccessor[T_DataArray: DataArray]:
         -------
         items : array of object
         """
+        # of the type of the strings, as bytes results stay objects with dask
+        default = self._stringify(default)
 
-        def f(x, iind):
+        def f(x: str | bytes, iind: int) -> str | bytes:
             islice = slice(-1, None) if iind == -1 else slice(iind, iind + 1)
             item = x[islice]
 
             return item or default
 
-        default_width = _fixed_width(default)
-        if self._obj.dtype.kind in "US" and default_width is not None:
-            # the item is at most one character long
-            return self._apply(
-                func=f,
-                func_args=(i,),
-                dtype=self._width_dtype(default_width),
-                dtype_fits_all=True,
-            )
         return self._apply(func=f, func_args=(i,))
 
     def slice(
@@ -500,8 +458,7 @@ class StringAccessor[T_DataArray: DataArray]:
         sliced strings : same type as values
         """
         f = lambda x, istart, istop, istep: x[slice(istart, istop, istep)]
-        # a substring is never longer than the string
-        return self._apply(func=f, func_args=(start, stop, step), dtype_fits_all=True)
+        return self._apply(func=f, func_args=(start, stop, step))
 
     def slice_replace(
         self,
@@ -623,16 +580,10 @@ class StringAccessor[T_DataArray: DataArray]:
         # sep will go at the end of the input arguments.
         func = lambda *x: x[-1].join(x[:-1])
 
-        # the strings and a separator between each of them
-        widths = [w for x in (self._obj, *others) if (w := _fixed_width(x)) is not None]
-        if len(widths) < len(others) + 1:
-            return self._apply(func=func, func_args=others, dtype=self._obj.dtype.kind)
-        width = sum(widths[:-1]) + widths[-1] * (len(others) - 1)
         return self._apply(
             func=func,
             func_args=others,
-            dtype=self._width_dtype(width),
-            dtype_fits_all=True,
+            dtype=self._obj.dtype.kind,
         )
 
     def join(
@@ -1470,17 +1421,6 @@ class StringAccessor[T_DataArray: DataArray]:
                 raise TypeError("fillchar must be a character, not str")
             return func(x, iwidth, ifillchar)
 
-        if isinstance(width, int | np.integer) and (
-            input_width := _fixed_width(self._obj)
-        ):
-            # padding only adds characters up to the width
-            return self._apply(
-                func=overfunc,
-                np_func=np_func,
-                func_args=(width, fillchar),
-                dtype=self._width_dtype(max(int(width), input_width)),
-                dtype_fits_all=True,
-            )
         return self._apply(func=overfunc, np_func=np_func, func_args=(width, fillchar))
 
     def center(
@@ -1590,17 +1530,6 @@ class StringAccessor[T_DataArray: DataArray]:
         # np.strings requires integer widths
         width = width.astype(int) if hasattr(width, "astype") else int(width)
         func = self._method("zfill")
-        if isinstance(width, int | np.integer) and (
-            input_width := _fixed_width(self._obj)
-        ):
-            # padding only adds characters up to the width
-            return self._apply(
-                func=func,
-                np_func=np.strings.zfill,
-                func_args=(width,),
-                dtype=self._width_dtype(max(int(width), input_width)),
-                dtype_fits_all=True,
-            )
         return self._apply(func=func, np_func=np.strings.zfill, func_args=(width,))
 
     def contains(
@@ -1750,12 +1679,8 @@ class StringAccessor[T_DataArray: DataArray]:
             func = lambda x, y: getattr(x, method)(y)
             func_args = (self._stringify(to_strip),)
 
-        # stripping never makes a string longer
         result = self._apply(
-            func=func,
-            np_func=getattr(np.strings, method),
-            func_args=func_args,
-            dtype_fits_all=True,
+            func=func, np_func=getattr(np.strings, method), func_args=func_args
         )
         if (
             result.dtype.kind in "US"
@@ -1878,16 +1803,6 @@ class StringAccessor[T_DataArray: DataArray]:
             Array of repeated string objects.
         """
         func = lambda x, y: x * y
-        if isinstance(repeats, int | np.integer) and (
-            input_width := _fixed_width(self._obj)
-        ):
-            return self._apply(
-                func=func,
-                np_func=np.strings.multiply,
-                func_args=(repeats,),
-                dtype=self._width_dtype(input_width * int(repeats)),
-                dtype_fits_all=True,
-            )
         return self._apply(func=func, np_func=np.strings.multiply, func_args=(repeats,))
 
     def find(
