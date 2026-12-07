@@ -35,7 +35,8 @@ Bug Fixes
 - :py:meth:`DataArray.curvefit` and :py:meth:`Dataset.curvefit` now convert
   datetime and cftime coordinates to numbers the same way as :py:meth:`DataArray.polyfit`.
   Before, the fitted coefficients depended on the resolution of a ``datetime64``
-  coordinate, and fitting along a cftime coordinate raised a ``TypeError``.
+  coordinate, and fitting along a cftime coordinate raised a ``TypeError``
+  (:pull:`11999`).
   By `Swayam Prajapati <https://github.com/Swayam-27>`_.
 - :py:func:`broadcast` now raises a clear ``ValueError`` when given an object that
   is not a :py:class:`DataArray` or :py:class:`Dataset`, such as an ``int``,
