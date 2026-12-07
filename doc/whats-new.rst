@@ -36,12 +36,26 @@ Bug Fixes
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
   By `Ooi Pin Jun <https://github.com/pinjun99>`_.
+- Unary operations such as ``~`` on :py:class:`Variable`, :py:class:`DataArray`
+  and :py:class:`Dataset` now raise a ``TypeError`` when the underlying duck
+  array returns ``NotImplemented``, e.g. ``~`` on dask arrays with float data,
+  instead of a misleading ``ValueError`` about dimensions (:issue:`6427`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 - :py:func:`broadcast` now raises a clear ``ValueError`` when given an object that
   is not a :py:class:`DataArray` or :py:class:`Dataset`, such as an ``int``,
   instead of an ``AttributeError`` about ``xindexes`` (:issue:`7459`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
+- Rolling ``std``, ``var`` and ``median`` of boolean arrays no longer raise,
+  including with the default ``use_bottleneck=False`` and for
+  multi-dimensional arrays. Rolling reductions of boolean and of ``int8``,
+  ``int16``, ``uint8`` and ``uint16`` arrays now return ``float64`` on every
+  compute path, instead of ``float32`` or ``float64`` depending on the path.
+  With numbagg, rolling ``sum``, ``mean``,
+  ``std`` and ``var`` of these integer types therefore no longer lose precision
+  in ``float32`` (:pull:`11956`).
+  By `Lance Li <https://github.com/lance-lii>`_.
 - In-place binary operations with a NumPy masked array, e.g. ``da += masked``,
   now also treat masked values as missing instead of using the data underneath
   the mask, consistent with ``da + masked`` and ``ds += masked``
