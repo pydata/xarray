@@ -812,6 +812,23 @@ class NetCDF4DataStore(WritableCFDataStore):
         self._manager.close(**kwargs)
 
 
+def _has_netcdf_ext(path: str | os.PathLike, is_remote: bool = False) -> bool:
+    path = str(path).rstrip("/")
+    if is_remote:
+        path = strip_uri_params(path)
+    _, ext = os.path.splitext(path)
+    return ext in {".nc", ".nc4", ".cdf"}
+
+
+def _is_remote_fallback(filename_or_obj: T_PathFileOrDataStore) -> bool:
+    return (
+        isinstance(filename_or_obj, str)
+        and is_remote_uri(filename_or_obj)
+        and not _has_netcdf_ext(filename_or_obj, is_remote=True)
+        and "zarr" not in filename_or_obj.lower()
+    )
+
+
 class NetCDF4BackendEntrypoint(BackendEntrypoint):
     """Backend for netCDF files based on the netCDF4 package.
 
@@ -845,15 +862,6 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
         def _is_netcdf_magic(magic: bytes) -> bool:
             return magic.startswith((b"CDF", b"\211HDF\r\n\032\n"))
 
-        # Helper to check if extension is netCDF
-        def _has_netcdf_ext(path: str | os.PathLike, is_remote: bool = False) -> bool:
-            path = str(path).rstrip("/")
-            # For remote URIs, strip query parameters and fragments
-            if is_remote:
-                path = strip_uri_params(path)
-            _, ext = os.path.splitext(path)
-            return ext in {".nc", ".nc4", ".cdf"}
-
         if isinstance(filename_or_obj, str):
             if is_remote_uri(filename_or_obj):
                 # For remote URIs, check extension (accounting for query params/fragments)
@@ -862,10 +870,6 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
                     return True
                 elif "zarr" in filename_or_obj.lower():
                     return False
-                # return true for non-zarr URLs so we don't have a breaking change for people relying on this
-                # netcdf backend guessing true for all remote sources.
-                # TODO: emit a warning here about deprecation of this behavior
-                # https://github.com/pydata/xarray/pull/10931
                 return True
 
         if isinstance(filename_or_obj, str | os.PathLike):

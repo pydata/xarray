@@ -28,6 +28,9 @@ Breaking Changes
 
 Deprecations
 ~~~~~~~~~~~~
+- Automatically selecting the ``netcdf4`` engine for remote URLs without a
+  recognized netCDF extension is deprecated. Specify ``engine="netcdf4"``
+  explicitly to retain this behavior.
 
 
 Bug Fixes

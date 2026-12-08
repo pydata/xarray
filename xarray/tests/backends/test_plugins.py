@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import functools
 import io
 import subprocess
 import sys
+import warnings
 from importlib.metadata import EntryPoint, EntryPoints
 from itertools import starmap
 from pathlib import Path
@@ -12,6 +14,7 @@ import pytest
 
 import xarray as xr
 from xarray.backends import common, plugins
+from xarray.backends.netCDF4_ import NetCDF4BackendEntrypoint
 from xarray.core.options import OPTIONS
 from xarray.tests import (
     has_h5netcdf,
@@ -276,6 +279,121 @@ def test_guess_engine_file_not_found() -> None:
         plugins.guess_engine("https://example.com/missing.h5")
 
 
+@mock.patch("xarray.backends.plugins.list_engines", return_value={})
+def test_guess_engine_unavailable_netcdf4_no_selection_warning(
+    mocked_engines: mock.MagicMock,
+) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match="found the following matches"):
+            plugins.guess_engine("https://example.com/dataset")
+
+
+def test_guess_engine_fallback_warning_at_user_callsite(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        plugins, "list_engines", lambda: {"netcdf4": NetCDF4BackendEntrypoint()}
+    )
+    with pytest.warns(FutureWarning, match="Specify engine='netcdf4'") as recorded:
+        assert plugins.guess_engine("https://example.com/dataset") == "netcdf4"
+    assert recorded[0].filename == __file__
+
+
+def test_open_dataset_fallback_warning_at_user_callsite(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    @functools.wraps(NetCDF4BackendEntrypoint.open_dataset)
+    def open_mock(
+        self: NetCDF4BackendEntrypoint, filename_or_obj: object, **kwargs: object
+    ) -> xr.Dataset:
+        return xr.Dataset()
+
+    monkeypatch.setattr(NetCDF4BackendEntrypoint, "open_dataset", open_mock)
+    monkeypatch.setattr(
+        plugins, "list_engines", lambda: {"netcdf4": NetCDF4BackendEntrypoint()}
+    )
+    expected_line = sys._getframe().f_lineno + 2
+    with pytest.warns(FutureWarning, match="Specify engine='netcdf4'") as recorded:
+        xr.open_dataset("https://example.com/dataset").close()
+    assert recorded[0].filename == __file__
+    assert recorded[0].lineno == expected_line
+
+
+def test_guess_engine_fallback_warning_as_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        plugins, "list_engines", lambda: {"netcdf4": NetCDF4BackendEntrypoint()}
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        with pytest.raises(FutureWarning, match="Specify engine='netcdf4'"):
+            plugins.guess_engine("https://example.com/dataset")
+
+
+def test_guess_engine_other_backend_has_no_netcdf4_warning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class MatchingBackend(common.BackendEntrypoint):
+        def guess_can_open(self, filename_or_obj: object) -> bool:
+            return True
+
+    monkeypatch.setattr(
+        plugins,
+        "list_engines",
+        lambda: {"other": MatchingBackend(), "netcdf4": NetCDF4BackendEntrypoint()},
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        assert plugins.guess_engine("https://example.com/dataset") == "other"
+
+
+@pytest.mark.parametrize("engine", ["netcdf4", "other"])
+def test_guess_engine_third_party_subclass_has_no_netcdf4_warning(
+    monkeypatch: pytest.MonkeyPatch, engine: str
+) -> None:
+    class ThirdPartyBackend(NetCDF4BackendEntrypoint):
+        pass
+
+    monkeypatch.setattr(plugins, "list_engines", lambda: {engine: ThirdPartyBackend()})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        assert plugins.guess_engine("https://example.com/dataset") == engine
+
+
+def test_guess_engine_netcdf4_backend_under_other_name_has_no_warning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        plugins, "list_engines", lambda: {"other": NetCDF4BackendEntrypoint()}
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        assert plugins.guess_engine("https://example.com/dataset") == "other"
+
+
+def test_guess_engine_diagnostic_preserves_other_backend_warnings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class WarningBackend(common.BackendEntrypoint):
+        def guess_can_open(self, filename_or_obj: object) -> bool:
+            warnings.warn(
+                "Automatically selecting the netcdf4 engine for remote URLs third party",
+                FutureWarning,
+                stacklevel=2,
+            )
+            return False
+
+    monkeypatch.setattr(plugins, "list_engines", dict)
+    monkeypatch.setattr(
+        plugins, "BACKEND_ENTRYPOINTS", {"other": (None, WarningBackend)}
+    )
+    with pytest.warns(FutureWarning, match="third party"):
+        with pytest.raises(ValueError, match="no currently installed IO backends"):
+            plugins.guess_engine("https://example.com/dataset")
+
+
 @mock.patch(
     "xarray.backends.plugins.list_engines",
     mock.MagicMock(return_value={"dummy": DummyBackendEntrypointArgs()}),
@@ -485,6 +603,7 @@ def test_remote_url_backend_auto_detection() -> None:
         ("http://test.opendap.org/opendap/dap4/StaggeredGrid.nc4", "netcdf4"),
         ("https://example.com/DAP4/data.nc", "netcdf4"),
         ("http://example.com/data/Dap4/file.nc", "netcdf4"),
+        ("http://test.opendap.org/opendap/data/nc/file.nc", "netcdf4"),
     ]
 
     for url, expected_backend in test_cases:
@@ -505,14 +624,14 @@ def test_remote_url_backend_auto_detection() -> None:
         "DAP4://example.com/dataset",  # uppercase scheme
         # DAP path indicators
         "https://example.com/services/DAP2/dataset",  # uppercase in path
-        "http://test.opendap.org/opendap/data/nc/file.nc",  # /opendap/ path
         "https://coastwatch.pfeg.noaa.gov/erddap/griddap/erdMH1chla8day",  # ERDDAP
         "http://thredds.ucar.edu/thredds/dodsC/grib/NCEP/GFS/",  # THREDDS dodsC
         "https://disc2.gesdisc.eosdis.nasa.gov/dods/TRMM_3B42",  # GrADS /dods/
     ]
 
     for url in dap_urls:
-        engine = guess_engine(url)
+        with pytest.warns(FutureWarning, match="Specify engine='netcdf4'"):
+            engine = guess_engine(url)
         assert engine == expected_dap_backend, (
             f"URL {url!r} should select {expected_dap_backend!r} but got {engine!r}"
         )
@@ -525,5 +644,6 @@ def test_remote_url_backend_auto_detection() -> None:
     ]
 
     for url, expected_backend in fallback_urls:
-        engine = guess_engine(url)
+        with pytest.warns(FutureWarning, match="Specify engine='netcdf4'"):
+            engine = guess_engine(url)
         assert engine == expected_backend
