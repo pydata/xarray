@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from xarray.core.coordinates import Coordinates
     from xarray.core.dataarray import DataArray
     from xarray.core.dataset import Dataset
-    from xarray.core.types import CombineAttrsOptions, JoinOptions
+    from xarray.core.types import CombineAttrsOptions, CompatOptions, JoinOptions
 
     MissingCoreDimOptions = Literal["raise", "copy", "drop"]
 
@@ -202,6 +202,8 @@ def build_output_coords_and_indexes(
     signature: _UFuncSignature,
     exclude_dims: AbstractSet = frozenset(),
     combine_attrs: CombineAttrsOptions = "override",
+    compat: CompatOptions = "minimal",
+    drop_conflicts: bool = False,
 ) -> tuple[list[dict[Any, Variable]], list[dict[Any, Index]]]:
     """Build output coordinates and indexes for an operation.
 
@@ -231,6 +233,13 @@ def build_output_coords_and_indexes(
 
         If a callable, it must expect a sequence of ``attrs`` dicts and a context object
         as its only parameters.
+    compat : {"identical", "equals", "broadcast_equals", "no_conflicts", \
+              "override", "minimal"}, default: "minimal"
+        Compatibility check passed to ``merge_coordinates_without_align`` when
+        merging coordinates across multiple arguments.
+    drop_conflicts : bool, default: False
+        If True, drop conflicting non-index coordinates instead of raising
+        ``MergeError``.
 
     Returns
     -------
@@ -247,7 +256,11 @@ def build_output_coords_and_indexes(
             merged_vars = {k: var._replace(attrs={}) for k, var in merged_vars.items()}
     else:
         merged_vars, merged_indexes = merge_coordinates_without_align(
-            coords_list, exclude_dims=exclude_dims, combine_attrs=combine_attrs
+            coords_list,
+            exclude_dims=exclude_dims,
+            combine_attrs=combine_attrs,
+            compat=compat,
+            drop_conflicts=drop_conflicts,
         )
 
     output_coords = []
@@ -277,6 +290,8 @@ def apply_dataarray_vfunc(
     join: JoinOptions = "inner",
     exclude_dims=frozenset(),
     keep_attrs="override",
+    coords_compat: CompatOptions = "minimal",
+    drop_coord_conflicts: bool = False,
 ) -> tuple[DataArray, ...] | DataArray:
     """Apply a variable level function over DataArray, Variable or ndarray objects."""
     from xarray.core.dataarray import DataArray
@@ -300,7 +315,12 @@ def apply_dataarray_vfunc(
         first_obj = _first_of_type(args, DataArray)
         name = first_obj.name
     result_coords, result_indexes = build_output_coords_and_indexes(
-        args, signature, exclude_dims, combine_attrs=keep_attrs
+        args,
+        signature,
+        exclude_dims,
+        combine_attrs=keep_attrs,
+        compat=coords_compat,
+        drop_conflicts=drop_coord_conflicts,
     )
 
     data_vars = [getattr(a, "variable", a) for a in args]
@@ -492,6 +512,8 @@ def apply_dataset_vfunc(
     exclude_dims=frozenset(),
     keep_attrs="override",
     on_missing_core_dim: MissingCoreDimOptions = "raise",
+    coords_compat: CompatOptions = "minimal",
+    drop_coord_conflicts: bool = False,
 ) -> Dataset | tuple[Dataset, ...]:
     """Apply a variable level function over Dataset and other objects.
 
@@ -521,7 +543,12 @@ def apply_dataset_vfunc(
         )
 
     list_of_coords, list_of_indexes = build_output_coords_and_indexes(
-        args, signature, exclude_dims, combine_attrs=keep_attrs
+        args,
+        signature,
+        exclude_dims,
+        combine_attrs=keep_attrs,
+        compat=coords_compat,
+        drop_conflicts=drop_coord_conflicts,
     )
     args = tuple(getattr(arg, "data_vars", arg) for arg in args)
 
@@ -1378,6 +1405,44 @@ def apply_ufunc(
     :py:func:`numpy.broadcast_arrays` helpful in writing your function. ``apply_ufunc`` also
     works well with :py:func:`numba.vectorize` and :py:func:`numba.guvectorize`.
     """
+    return _apply_ufunc(
+        func,
+        *args,
+        input_core_dims=input_core_dims,
+        output_core_dims=output_core_dims,
+        exclude_dims=exclude_dims,
+        vectorize=vectorize,
+        join=join,
+        dataset_join=dataset_join,
+        dataset_fill_value=dataset_fill_value,
+        keep_attrs=keep_attrs,
+        kwargs=kwargs,
+        dask=dask,
+        output_dtypes=output_dtypes,
+        dask_gufunc_kwargs=dask_gufunc_kwargs,
+        on_missing_core_dim=on_missing_core_dim,
+    )
+
+
+def _apply_ufunc(
+    func: Callable,
+    *args: Any,
+    input_core_dims: Sequence[Sequence] | None = None,
+    output_core_dims: Sequence[Sequence] | None = ((),),
+    exclude_dims: AbstractSet = frozenset(),
+    vectorize: bool | str | Iterable[Hashable] = False,
+    join: JoinOptions = "exact",
+    dataset_join: str = "exact",
+    dataset_fill_value: object = _NO_FILL_VALUE,
+    keep_attrs: bool | str | None = None,
+    kwargs: Mapping | None = None,
+    dask: Literal["forbidden", "allowed", "parallelized"] = "forbidden",
+    output_dtypes: Sequence | None = None,
+    dask_gufunc_kwargs: dict[str, Any] | None = None,
+    on_missing_core_dim: MissingCoreDimOptions = "raise",
+    coords_compat: CompatOptions = "minimal",
+    drop_coord_conflicts: bool = False,
+) -> Any:
     from xarray.core.dataarray import DataArray
     from xarray.core.datatree import DataTree
     from xarray.core.datatree_mapping import map_over_datasets
@@ -1464,7 +1529,7 @@ def apply_ufunc(
     # DataArray, GroupBy or array dispatch for each node.
     if any(isinstance(a, DataTree) for a in args):
         this_apply = functools.partial(
-            apply_ufunc,
+            _apply_ufunc,
             func,
             input_core_dims=input_core_dims,
             output_core_dims=output_core_dims,
@@ -1478,12 +1543,14 @@ def apply_ufunc(
             output_dtypes=output_dtypes,
             dask_gufunc_kwargs=dask_gufunc_kwargs,
             on_missing_core_dim=on_missing_core_dim,
+            coords_compat=coords_compat,
+            drop_coord_conflicts=drop_coord_conflicts,
         )
         return map_over_datasets(this_apply, *args)
     # feed groupby-apply_ufunc through apply_groupby_func
     elif any(isinstance(a, GroupBy) for a in args):
         this_apply = functools.partial(
-            apply_ufunc,
+            _apply_ufunc,
             func,
             input_core_dims=input_core_dims,
             output_core_dims=output_core_dims,
@@ -1496,6 +1563,8 @@ def apply_ufunc(
             vectorize=vectorize,
             output_dtypes=output_dtypes,
             dask_gufunc_kwargs=dask_gufunc_kwargs,
+            coords_compat=coords_compat,
+            drop_coord_conflicts=drop_coord_conflicts,
         )
         return apply_groupby_func(this_apply, *args)
     # feed datasets apply_variable_ufunc through apply_dataset_vfunc
@@ -1510,6 +1579,8 @@ def apply_ufunc(
             fill_value=dataset_fill_value,
             keep_attrs=keep_attrs,
             on_missing_core_dim=on_missing_core_dim,
+            coords_compat=coords_compat,
+            drop_coord_conflicts=drop_coord_conflicts,
         )
     # feed DataArray apply_variable_ufunc through apply_dataarray_vfunc
     elif any(isinstance(a, DataArray) for a in args):
@@ -1520,6 +1591,8 @@ def apply_ufunc(
             join=join,
             exclude_dims=exclude_dims,
             keep_attrs=keep_attrs,
+            coords_compat=coords_compat,
+            drop_coord_conflicts=drop_coord_conflicts,
         )
     # feed Variables directly through apply_variable_ufunc
     elif any(isinstance(a, Variable) for a in args):

@@ -1636,6 +1636,48 @@ class TestNewDefaults:
             assert_identical(old, new)
 
 
+def test_concat_no_conflicts_fills_nan() -> None:
+    ds1 = Dataset(
+        {"v": ("y", [np.nan, 2.0])},
+        coords={
+            "x": [0],
+            "c": ("y", [np.nan, 2.0]),
+            "c_int": ("y", np.array([1, 2], dtype=np.int64)),
+        },
+    )
+    ds2 = Dataset(
+        {"v": ("y", [1.0, 2.0])},
+        coords={
+            "x": [1],
+            "c": ("y", [1.0, 2.0]),
+            "c_int": ("y", np.array([1.0, np.nan])),
+        },
+    )
+
+    res_coords = concat(
+        [ds1, ds2],
+        dim="x",
+        data_vars="minimal",
+        coords="different",
+        compat="no_conflicts",
+    )
+    assert_identical(res_coords.coords["c"].variable, Variable("y", [1.0, 2.0]))
+    assert_identical(
+        res_coords.coords["c_int"].variable,
+        Variable("y", np.array([1, 2], dtype=np.int64)),
+    )
+    assert res_coords.coords["c_int"].dtype == np.int64
+
+    res_vars = concat(
+        [ds1, ds2],
+        dim="x",
+        data_vars="different",
+        coords="minimal",
+        compat="no_conflicts",
+    )
+    assert_identical(res_vars["v"].variable, Variable("y", [1.0, 2.0]))
+
+
 def test_concat_multi_dim_index() -> None:
     ds1 = (
         Dataset(

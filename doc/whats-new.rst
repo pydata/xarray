@@ -32,6 +32,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`Dataset.fillna`, :py:meth:`DataArray.fillna`,
+  :py:meth:`Dataset.combine_first`, and :py:meth:`DataArray.combine_first`
+  now preserve non-indexed coordinates that agree on overlapping labels
+  instead of silently dropping them after alignment (:issue:`9124`).
+  By `hieuvu0611 <https://github.com/hieuvu0611>`_.
 - Unary operations such as ``~`` on :py:class:`Variable`, :py:class:`DataArray`
   and :py:class:`Dataset` now raise a ``TypeError`` when the underlying duck
   array returns ``NotImplemented``, e.g. ``~`` on dask arrays with float data,

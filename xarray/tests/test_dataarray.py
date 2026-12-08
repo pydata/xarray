@@ -3471,6 +3471,51 @@ class TestDataArray:
         with pytest.raises(ValueError, match=r"broadcast"):
             a.fillna(np.array([1, 2]))
 
+    def test_fillna_non_indexed_coords(self, use_dask: bool) -> None:
+        da = DataArray(
+            [np.nan, np.nan, 1.0, 1.0],
+            dims=["area (ISO3)"],
+            coords={
+                "area (ISO3)": ["COL", "ARG", "MEX", "BOL"],
+                "country_name": (
+                    "area (ISO3)",
+                    ["Colombia", "Argentina", "Mexico", "Bolivia"],
+                    {"long_name": "country"},
+                ),
+                "country_id": ("area (ISO3)", np.arange(4, dtype=np.int64)),
+            },
+            name="CO2",
+        )
+        fill = da.loc[{"area (ISO3)": ["COL", "ARG"]}]
+        fill = fill.copy(data=np.array([2.0, 3.0]))
+        if use_dask:
+            da = da.chunk()
+            fill = fill.chunk()
+
+        actual = da.fillna(fill)
+        expected = da.copy(data=np.array([2.0, 3.0, 1.0, 1.0]))
+        if use_dask:
+            expected = expected.chunk()
+        assert_identical(expected, actual)
+        if use_dask:
+            assert isinstance(actual.data, dask_array_type)
+        assert actual.coords["country_name"].dtype == da.coords["country_name"].dtype
+        assert actual.coords["country_id"].dtype == np.int64
+
+        # Genuine non-null conflict drops the conflicting non-indexed coordinate
+        conflicting = fill.assign_coords(
+            country_name=("area (ISO3)", ["Colombia", "WRONG"])
+        )
+        actual_conflict = da.fillna(conflicting)
+        assert "country_name" not in actual_conflict.coords
+        assert "country_id" in actual_conflict.coords
+
+        # Conflicting scalar coordinates are also dropped
+        actual_scalar_conflict = da.assign_coords(tag=1).fillna(
+            fill.assign_coords(tag=2)
+        )
+        assert "tag" not in actual_scalar_conflict.coords
+
     def test_align(self) -> None:
         array = DataArray(
             np.random.random((6, 8)), coords={"x": list("abcdef")}, dims=["x", "y"]
@@ -4774,6 +4819,84 @@ class TestDataArray:
             [[0, 0], [0, 0], [2, 2]], [("x", ["a", "b", "d"]), ("y", [-1, 0])]
         )
         assert_equal(actual, expected)
+
+    def test_combine_first_non_indexed_coords(self, use_dask: bool) -> None:
+        da0 = DataArray(
+            [np.nan, 2.0],
+            dims=["x"],
+            coords={
+                "x": ["COL", "ARG"],
+                "country_name": (
+                    "x",
+                    ["Colombia", "Argentina"],
+                    {"long_name": "country"},
+                ),
+            },
+        )
+        da1 = DataArray(
+            [1.0, 3.0],
+            dims=["x"],
+            coords={
+                "x": ["ARG", "MEX"],
+                "country_name": (
+                    "x",
+                    ["Argentina", "Mexico"],
+                    {"long_name": "country"},
+                ),
+            },
+        )
+        if use_dask:
+            da0 = da0.chunk()
+            da1 = da1.chunk()
+        actual = da0.combine_first(da1)
+        expected = DataArray(
+            [2.0, np.nan, 3.0],
+            dims=["x"],
+            coords={
+                "x": ["ARG", "COL", "MEX"],
+                "country_name": (
+                    "x",
+                    np.array(["Argentina", "Colombia", "Mexico"], dtype=object),
+                    {"long_name": "country"},
+                ),
+            },
+        )
+        assert_identical(expected, actual)
+        if use_dask:
+            assert isinstance(actual.data, dask_array_type)
+
+        # Superset self combined with subset preserves original coord dtypes & attrs
+        da_superset = DataArray(
+            [np.nan, 2.0, 3.0],
+            dims=["x"],
+            coords={
+                "x": ["ARG", "COL", "MEX"],
+                "country_name": (
+                    "x",
+                    ["Argentina", "Colombia", "Mexico"],
+                    {"long_name": "country"},
+                ),
+                "country_id": ("x", np.arange(3, dtype=np.int64)),
+            },
+        )
+        da_sub = da_superset.sel(x=["ARG", "COL"]).copy(data=np.array([1.0, 2.0]))
+        if use_dask:
+            da_superset = da_superset.chunk()
+            da_sub = da_sub.chunk()
+        actual_superset = da_superset.combine_first(da_sub)
+        expected_superset = da_superset.copy(data=np.array([1.0, 2.0, 3.0]))
+        assert_identical(expected_superset, actual_superset)
+        assert (
+            actual_superset.coords["country_name"].dtype
+            == da_superset.coords["country_name"].dtype
+        )
+        assert actual_superset.coords["country_id"].dtype == np.int64
+        if use_dask:
+            assert isinstance(actual_superset.data, dask_array_type)
+
+        da_conflict = da1.assign_coords(country_name=("x", ["WRONG", "Mexico"]))
+        actual_conflict = da0.combine_first(da_conflict)
+        assert "country_name" not in actual_conflict.coords
 
     def test_sortby(self) -> None:
         da = DataArray(

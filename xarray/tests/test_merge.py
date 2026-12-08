@@ -33,6 +33,99 @@ class TestMergeInternals:
                 [xr.Variable(("x", "y"), [[1, 2]]), xr.Variable("y", [2])]
             )
 
+    def test_unique_variable_no_conflicts_preserves_dtype(self) -> None:
+        str_full = xr.Variable("x", ["Colombia", "Argentina", "Mexico", "Bolivia"])
+        str_padded = xr.Variable(
+            "x", np.array(["Colombia", "Argentina", np.nan, np.nan], dtype=object)
+        )
+        _, actual_str = merge.unique_variable(
+            "country_name", [str_full, str_padded], compat="no_conflicts"
+        )
+        assert_identical(actual_str, str_full)
+        assert actual_str.dtype == str_full.dtype
+
+        int_full = xr.Variable("x", np.array([10, 20, 30], dtype=np.int64))
+        int_padded = xr.Variable("x", np.array([10.0, 20.0, np.nan]))
+        _, actual_int = merge.unique_variable(
+            "country_id", [int_full, int_padded], compat="no_conflicts"
+        )
+        assert_identical(actual_int, int_full)
+        assert actual_int.dtype == np.int64
+
+        scalar_int = xr.Variable((), np.int64(1))
+        arr_padded = xr.Variable("x", np.array([1.0, np.nan]))
+        _, actual_bcast = merge.unique_variable(
+            "s", [scalar_int, arr_padded], compat="no_conflicts"
+        )
+        expected_bcast = xr.Variable("x", np.array([1, 1], dtype=np.int64))
+        assert_identical(actual_bcast, expected_bcast)
+        assert actual_bcast.dtype == np.int64
+
+        # Pre-computed equals=True from an external caller (e.g. concat) must
+        # still fill NaN values in `out` when compat="no_conflicts".
+        lhs_nan = xr.Variable("x", [np.nan, 2.0])
+        rhs_val = xr.Variable("x", [1.0, 2.0])
+        _, actual_filled = merge.unique_variable(
+            "v", [lhs_nan, rhs_val], compat="no_conflicts", equals=True
+        )
+        assert_identical(actual_filled, rhs_val)
+
+    def test_merge_coordinates_without_align_drop_conflicts(self) -> None:
+        coords1 = xr.Coordinates(
+            {
+                "x": [0, 1, 2],
+                "ok": ("x", ["a", "b", "c"], {"units": "m"}),
+                "bad": ("x", ["a", "b", "c"]),
+            }
+        )
+        coords2 = xr.Coordinates(
+            {
+                "x": [0, 1, 2],
+                "ok": ("x", np.array(["a", "b", np.nan], dtype=object), {"units": "m"}),
+                "bad": (
+                    "x",
+                    np.array(["a", "WRONG", np.nan], dtype=object),
+                ),
+            }
+        )
+
+        merged_vars, _ = merge.merge_coordinates_without_align(
+            [coords1, coords2], compat="no_conflicts", drop_conflicts=True
+        )
+        assert "ok" in merged_vars
+        assert merged_vars["ok"].dtype == coords1.variables["ok"].dtype
+        assert merged_vars["ok"].attrs == {"units": "m"}
+        assert "bad" not in merged_vars
+
+        with pytest.raises(MergeError, match="conflicting values"):
+            merge.merge_coordinates_without_align(
+                [coords1, coords2], compat="no_conflicts", drop_conflicts=False
+            )
+
+        coords1_attrs = xr.Coordinates(
+            {
+                "x": [0, 1, 2],
+                "ok": ("x", ["a", "b", "c"], {"units": "m"}),
+            }
+        )
+        coords2_diff_attrs = xr.Coordinates(
+            {
+                "x": [0, 1, 2],
+                "ok": (
+                    "x",
+                    np.array(["a", "b", np.nan], dtype=object),
+                    {"units": "km"},
+                ),
+            }
+        )
+        with pytest.raises(MergeError, match="combine_attrs"):
+            merge.merge_coordinates_without_align(
+                [coords1_attrs, coords2_diff_attrs],
+                compat="no_conflicts",
+                drop_conflicts=True,
+                combine_attrs="no_conflicts",
+            )
+
 
 class TestMergeFunction:
     def test_merge_arrays(self):

@@ -68,9 +68,9 @@ def fillna(data, other, join="left", dataset_join="left"):
         - "left": take only variables from the first object
         - "right": take only variables from the last object
     """
-    from xarray.computation.apply_ufunc import apply_ufunc
+    from xarray.computation.apply_ufunc import _apply_ufunc
 
-    return apply_ufunc(
+    return _apply_ufunc(
         duck_array_ops.fillna,
         data,
         other,
@@ -79,6 +79,8 @@ def fillna(data, other, join="left", dataset_join="left"):
         dataset_join=dataset_join,
         dataset_fill_value=np.nan,
         keep_attrs=True,
+        coords_compat="no_conflicts",
+        drop_coord_conflicts=True,
     )
 
 

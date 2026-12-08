@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, Union, cast, overload
 
 import pandas as pd
 
-from xarray.core import dtypes
+from xarray.core import dtypes, duck_array_ops
 from xarray.core.duck_array_ops import lazy_array_equiv
 from xarray.core.indexes import (
     Index,
@@ -28,6 +28,7 @@ from xarray.core.variable import (
     as_variable,
     calculate_dimensions,
 )
+from xarray.namedarray.pycompat import is_chunked_array
 from xarray.structure.alignment import deep_align
 from xarray.util.deprecation_helpers import (
     _COMPAT_DEFAULT,
@@ -150,6 +151,7 @@ def unique_variable(
 
     # we return the lazy equals, so we can warn about behaviour changes
     lazy_equals = equals
+    lazy_identical = False
     if equals is None:
         compat_str = (
             compat._value if isinstance(compat, CombineKwargDefault) else compat
@@ -162,6 +164,7 @@ def unique_variable(
                 break
 
         lazy_equals = equals
+        lazy_identical = equals is True
         if equals is None:
             # now compare values with minimum number of computes
             out = out.compute()
@@ -178,6 +181,18 @@ def unique_variable(
 
     if combine_method:
         for var in variables[1:]:
+            if not set(var.dims).issubset(out.dims):
+                dim_lengths = broadcast_dimension_size([out, var])
+                out = out.set_dims(dim_lengths)
+            if lazy_identical:
+                continue
+            # Avoid calling fillna when `out` has no missing values so we
+            # preserve its original dtype (e.g. `<U` instead of `object`, or
+            # `int64` instead of `float64`) after alignment pads `var` with NaN.
+            if not is_chunked_array(out._data) and not bool(
+                duck_array_ops.array_any(duck_array_ops.isnull(out.data))
+            ):
+                continue
             out = getattr(out, combine_method)(var)
 
     return lazy_equals, out
@@ -230,6 +245,7 @@ def merge_collected(
     compat: CompatOptions | CombineKwargDefault = "minimal",
     combine_attrs: CombineAttrsOptions = "override",
     equals: dict[Any, bool] | None = None,
+    drop_conflicts: bool = False,
 ) -> tuple[dict[Hashable, Variable], dict[Hashable, Index]]:
     """Merge dicts of variables, while resolving conflicts appropriately.
 
@@ -257,6 +273,9 @@ def merge_collected(
         as its only parameters.
     equals : mapping, optional
         corresponding to result of compat test
+    drop_conflicts : bool, default: False
+        If True, drop non-indexed variables that raise ``MergeError`` instead of
+        re-raising, matching the conflict-dropping behavior of ``compat="minimal"``.
 
     Returns
     -------
@@ -338,7 +357,7 @@ def merge_collected(
                             FutureWarning,
                         )
                 except MergeError:
-                    if compat != "minimal":
+                    if compat != "minimal" and not drop_conflicts:
                         # we need more than "minimal" compatibility (for which
                         # we drop conflicting coordinates)
                         raise
@@ -440,11 +459,30 @@ def merge_coordinates_without_align(
     exclude_dims: AbstractSet = frozenset(),
     combine_attrs: CombineAttrsOptions = "override",
     compat: CompatOptions | CombineKwargDefault = "minimal",
+    drop_conflicts: bool = False,
 ) -> tuple[dict[Hashable, Variable], dict[Hashable, Index]]:
     """Merge variables/indexes from coordinates without automatic alignments.
 
     This function is used for merging coordinate from pre-existing xarray
     objects.
+
+    Parameters
+    ----------
+    objects : list of Coordinates
+        Coordinate objects whose variables and indexes should be merged.
+    prioritized : mapping, optional
+        Coordinate variables and indexes that take precedence over others.
+    exclude_dims : set, optional
+        Dimensions whose coordinates should be excluded from the merge.
+    combine_attrs : {"drop", "identical", "no_conflicts", "drop_conflicts", \
+                     "override"} or callable, default: "override"
+        How to combine attributes of merged coordinates.
+    compat : {"identical", "equals", "broadcast_equals", "no_conflicts", \
+              "override", "minimal"}, default: "minimal"
+        Compatibility check to apply when merging non-index coordinates.
+    drop_conflicts : bool, default: False
+        If True, drop conflicting non-index coordinates instead of raising
+        ``MergeError``.
     """
     collected = collect_from_coordinates(objects)
 
@@ -464,7 +502,11 @@ def merge_coordinates_without_align(
     # TODO: indexes should probably be filtered in collected elements
     # before merging them
     merged_coords, merged_indexes = merge_collected(
-        filtered, prioritized, compat=compat, combine_attrs=combine_attrs
+        filtered,
+        prioritized,
+        compat=compat,
+        combine_attrs=combine_attrs,
+        drop_conflicts=drop_conflicts,
     )
     merged_indexes = filter_indexes_from_coords(merged_indexes, set(merged_coords))
 
