@@ -297,6 +297,12 @@ Bug Fixes
   longer raise a ``FutureWarning`` with upcoming SciPy versions when it was seeded
   with ``np.random.seed`` (:issue:`12113`, :pull:`12114`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Grouping with :py:class:`~xarray.groupers.UniqueGrouper` and ``labels`` that
+  don't all occur in the data no longer fails when iterating, in ``map``, or in
+  reductions without flox; the missing labels become empty groups, as with flox
+  (:pull:`PRNUM`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
+
 
 Documentation
 ~~~~~~~~~~~~~

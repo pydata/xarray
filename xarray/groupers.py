@@ -267,12 +267,20 @@ class UniqueGrouper(Grouper):
             output_dtypes=[np.int64],
             keep_attrs=True,
         )
+        full_index = pd.Index(self.labels)  # type: ignore[arg-type]
+        if not is_chunked_array(codes.data):
+            # Only labels present in the data are observed groups; the others
+            # are missing groups that get filled in by reindexing to full_index.
+            uniques = np.sort(pd.unique(codes.data.ravel()))
+            unique_values = full_index[uniques[uniques != -1]]
+        else:
+            unique_values = full_index
         return EncodedGroups(
             codes=codes,
-            full_index=pd.Index(self.labels),  # type: ignore[arg-type]
+            full_index=full_index,
             unique_coord=Variable(
                 dims=codes.name,
-                data=self.labels,
+                data=unique_values,
                 attrs=self.group.attrs,
             ),
         )
