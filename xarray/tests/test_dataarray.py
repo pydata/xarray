@@ -4565,6 +4565,33 @@ class TestDataArray:
 
         assert_identical(da["a"], expected_orig)
 
+    @pytest.mark.parametrize("coords", [[0.0, 1.0], [0, 1]])
+    def test_copy_deep_coordinate_indexes(
+        self, coords: list[float] | list[int]
+    ) -> None:
+        da = xr.DataArray(np.zeros(2), coords={"x": coords}, dims=("x",))
+        da_cp = da.copy(deep=True)
+
+        orig_pd_idx = da.xindexes["x"].to_pandas_index()
+        cp_pd_idx = da_cp.xindexes["x"].to_pandas_index()
+        assert da_cp.coords["x"].variable._data.array is cp_pd_idx
+        assert da_cp.coords["x"].variable._data.array is not orig_pd_idx
+        assert not np.shares_memory(orig_pd_idx.values, cp_pd_idx.values)
+
+        if da_cp.x.data.flags.writeable:
+            orig_first = da.x.data[0]
+            da_cp.x.data[0] = 45
+            assert da.x.data[0] == orig_first
+            assert da.indexes["x"].tolist() == coords
+            assert da.sel(x=orig_first).item() == 0.0
+            assert_array_equal(da_cp.x.data, da_cp.indexes["x"].values)
+
+        da_shallow = da.copy(deep=False)
+        assert (
+            da_shallow.coords["x"].variable._data.array
+            is da_shallow.xindexes["x"].to_pandas_index()
+        )
+
     def test_real_and_imag(self) -> None:
         array = DataArray(1 + 2j)
         assert_identical(array.real, DataArray(1))

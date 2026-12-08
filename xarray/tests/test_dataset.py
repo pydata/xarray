@@ -3453,6 +3453,35 @@ class TestDataset:
 
         assert_identical(ds.coords["a"], expected_orig)
 
+    @pytest.mark.parametrize("coords", [[0.0, 1.0], [0, 1]])
+    def test_copy_deep_coordinate_indexes(
+        self, coords: list[float] | list[int]
+    ) -> None:
+        ds = xr.DataArray(np.zeros(2), coords={"x": coords}, dims=("x",)).to_dataset(
+            name="var"
+        )
+        ds_cp = ds.copy(deep=True)
+
+        orig_pd_idx = ds.xindexes["x"].to_pandas_index()
+        cp_pd_idx = ds_cp.xindexes["x"].to_pandas_index()
+        assert ds_cp.coords["x"].variable._data.array is cp_pd_idx
+        assert ds_cp.coords["x"].variable._data.array is not orig_pd_idx
+        assert not np.shares_memory(orig_pd_idx.values, cp_pd_idx.values)
+
+        if ds_cp.x.data.flags.writeable:
+            orig_first = ds.x.data[0]
+            ds_cp.x.data[0] = 45
+            assert ds.x.data[0] == orig_first
+            assert ds.indexes["x"].tolist() == coords
+            assert ds.sel(x=orig_first)["var"].item() == 0.0
+            assert_array_equal(ds_cp.x.data, ds_cp.indexes["x"].values)
+
+        ds_shallow = ds.copy(deep=False)
+        assert (
+            ds_shallow.coords["x"].variable._data.array
+            is ds_shallow.xindexes["x"].to_pandas_index()
+        )
+
     def test_copy_with_data_errors(self) -> None:
         orig = create_test_data()
         new_var1 = np.arange(orig["var1"].size).reshape(orig["var1"].shape)
