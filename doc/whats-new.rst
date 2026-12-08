@@ -32,6 +32,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Fixed a second NetCDF write failing when a floating-point variable had only a
+  scalar ``missing_value``. Its default ``_FillValue`` now uses the same marker
+  (:issue:`7722`).
 - Unary operations such as ``~`` on :py:class:`Variable`, :py:class:`DataArray`
   and :py:class:`Dataset` now raise a ``TypeError`` when the underlying duck
   array returns ``NotImplemented``, e.g. ``~`` on dask arrays with float data,

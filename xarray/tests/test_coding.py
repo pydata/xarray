@@ -162,6 +162,43 @@ def test_CFMaskCoder_encode_missing_fill_values_conflict(data, encoding) -> None
     assert_identical(roundtripped, original)
 
 
+@pytest.mark.parametrize("missing_value", [0.0, -17.1])
+def test_roundtrip_missing_value_without_fill_value(missing_value: float) -> None:
+    stored = np.float32(missing_value)
+    raw = xr.Variable(
+        "x", np.array([1, stored], dtype="float32"), {"missing_value": missing_value}
+    )
+    encoded = encode_cf_variable(raw)
+    decoded = decode_cf_variable("a", encoded)
+    reencoded = encode_cf_variable(decoded)
+
+    np.testing.assert_array_equal(decoded.values, [1, np.nan])
+    assert_identical(reencoded, encoded)
+    # Compare at full precision so distinct raw attributes cannot compare equal.
+    assert (
+        float(encoded.attrs["_FillValue"])
+        == float(encoded.attrs["missing_value"])
+        == float(stored)
+    )
+
+
+@pytest.mark.parametrize(
+    "missing_value",
+    [[-9.0, -8.0], np.nextafter(float(np.finfo("float32").max), np.inf), 2**24 + 1],
+)
+def test_default_fill_value_requires_single_representable_marker(
+    missing_value: list[float] | float,
+) -> None:
+    raw = xr.Variable(
+        "x",
+        np.array([np.finfo("float32").max, 2**24], dtype="float32"),
+        {"missing_value": missing_value},
+    )
+    encoded = encode_cf_variable(raw)
+    assert np.isnan(encoded.attrs["_FillValue"])
+    np.testing.assert_equal(encoded.attrs["missing_value"], missing_value)
+
+
 def test_CFMaskCoder_missing_value() -> None:
     expected = xr.DataArray(
         np.array([[26915, 27755, -9999, 27705], [25595, -9999, 28315, -9999]]),

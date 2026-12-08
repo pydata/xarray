@@ -716,8 +716,9 @@ version of the netCDF file format:
 - `_FillValue`: Values of `NaN` in xarray variables are remapped to this value when
   saved on disk. This is important when converting floating point with missing values
   to integers on disk, because `NaN` is not a valid value for integer dtypes. By
-  default, variables with float types are attributed a `_FillValue` of `NaN` in the
-  output file, unless explicitly disabled with an encoding `{'_FillValue': None}`.
+  default, floating-point variables use their scalar numeric `missing_value` as the
+  fill value if it fits in the stored dtype. Otherwise the default is `NaN`.
+  Use the encoding `{'_FillValue': None}` to disable the default.
 - `scale_factor` and `add_offset`: Used to convert from encoded data on disk to
   to the decoded data in memory, according to the formula
   `decoded = scale_factor * encoded + add_offset`. Please note that `scale_factor`
