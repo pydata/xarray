@@ -32,12 +32,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- :py:meth:`DataArray.curvefit` and :py:meth:`Dataset.curvefit` now convert
-  datetime and cftime coordinates to numbers the same way as :py:meth:`DataArray.polyfit`.
-  Before, the fitted coefficients depended on the resolution of a ``datetime64``
-  coordinate, and fitting along a cftime coordinate raised a ``TypeError``
-  (:pull:`11999`).
-  By `Swayam Prajapati <https://github.com/Swayam-27>`_.
 - Unary operations such as ``~`` on :py:class:`Variable`, :py:class:`DataArray`
   and :py:class:`Dataset` now raise a ``TypeError`` when the underlying duck
   array returns ``NotImplemented``, e.g. ``~`` on dask arrays with float data,
@@ -76,6 +70,12 @@ Bug Fixes
   they had size 1 along them, without broadcasting their data against the
   weights (:issue:`7027`, :issue:`8679`, :pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.curvefit` and :py:meth:`Dataset.curvefit` now convert
+  datetime and cftime coordinates to numbers the same way as :py:meth:`DataArray.polyfit`.
+  Before, the fitted coefficients depended on the resolution of a ``datetime64``
+  coordinate, and fitting along a cftime coordinate raised a ``TypeError``
+  (:pull:`11999`).
+  By `Swayam Prajapati <https://github.com/Swayam-27>`_.
 
 
 Documentation
