@@ -1765,6 +1765,28 @@ class TestDataset:
         with pytest.raises(IndexError, match=r"dimension coordinate 'dim2'"):
             actual = data.isel(dim2=indexing_ds["dim2"])
 
+    def test_isel_dataarray_multiindex_conflict(self) -> None:
+        frame = pd.DataFrame(
+            {
+                "x": [0, 1, 0, 1, 0, 1],
+                "y": np.arange(6),
+                "z": np.arange(6),
+                "v": np.arange(6),
+            }
+        )
+        data = xr.Dataset.from_dataframe(frame).set_index(index=["x", "y", "z"])
+        grouped = data.groupby("x").mean()
+
+        actual = grouped.isel(x=data.x)
+        assert {"index", "x", "y", "z"} <= set(actual.xindexes)
+        assert_array_equal(actual.x, data.x)
+
+        conflicting = grouped.isel(x=1 - data.x)
+        assert "x" not in conflicting.xindexes
+        assert "y" not in conflicting.xindexes
+        assert "z" not in conflicting.xindexes
+        assert "index" not in conflicting.xindexes
+
     def test_isel_fancy_convert_index_variable(self) -> None:
         # select index variable "x" with a DataArray of dim "z"
         # -> drop index and convert index variable to base variable

@@ -32,6 +32,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Fancy indexing with a :py:class:`DataArray` indexer no longer partially drops
+  a multi-coordinate index when one of its coordinate names already exists on
+  the indexed object (:issue:`8952`).
+  By `Valexander7 <https://github.com/Valexander7>`_.
 - Unary operations such as ``~`` on :py:class:`Variable`, :py:class:`DataArray`
   and :py:class:`Dataset` now raise a ``TypeError`` when the underlying duck
   array returns ``NotImplemented``, e.g. ``~`` on dask arrays with float data,
