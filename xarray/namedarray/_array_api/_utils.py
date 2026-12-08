@@ -754,22 +754,20 @@ def _isunknown_size(size: int | float | None) -> bool:
 
     Examples
     --------
-    >>> _isnone((1, 2, 3))
-    (False, False, False)
-    >>> _isnone((1, 2, None))
-    (False, False, True)
-
-    Dask uses np.nan and should be handled the same way:
-
+    >>> _isunknown_size(2)
+    False
+    >>> _isunknown_size(None)
+    True
     >>> import numpy as np
-    >>> _isnone((1, 2, np.nan))
-    (False, False, True)
-
-    >>> _isnone((1, 2, math.nan))
-    (False, False, True)
+    >>> _isunknown_size(np.nan)
+    True
+    >>> _isunknown_size(math.nan)
+    True
     """
+    if size is None:
+        return True
     # TODO: math.isnan should not be needed for array api, but dask still uses np.nan:
-    return tuple(v is None or math.isnan(v) for v in shape)
+    return math.isnan(size)
 
 
 def _broadcast_dims(*arrays: NamedArray[Any, Any]) -> tuple[Dims, Shape]:
