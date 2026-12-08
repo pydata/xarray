@@ -758,7 +758,7 @@ class NamedNode(TreeNode):
         if self is other:
             return self
 
-        other_paths = [op.path for op in other.parents]
+        other_paths = [op.path for op in (other, *other.parents)]
         for parent in (self, *self.parents):
             if parent.path in other_paths:
                 return parent

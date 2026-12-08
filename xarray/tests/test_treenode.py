@@ -477,6 +477,25 @@ class TestAncestry:
         assert a.width == 1
         assert f.width == 3
 
+    def test_find_common_ancestor(self) -> None:
+        a, f = create_test_tree()
+        b = a.children["b"]
+        e = b.children["e"]
+        g = e.children["g"]
+        i = a.children["c"].children["h"].children["i"]
+
+        assert f.find_common_ancestor(g) is e
+        assert f.find_common_ancestor(i) is a
+        assert f.find_common_ancestor(f) is f
+
+        # one node is an ancestor of the other, in both argument orders
+        assert e.find_common_ancestor(f) is e
+        assert f.find_common_ancestor(e) is e
+        assert b.find_common_ancestor(f) is b
+        assert f.find_common_ancestor(b) is b
+        assert a.find_common_ancestor(f) is a
+        assert f.find_common_ancestor(a) is a
+
 
 class TestRenderTree:
     def test_render_nodetree(self) -> None:
