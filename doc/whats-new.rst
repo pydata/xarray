@@ -70,6 +70,10 @@ Bug Fixes
   they had size 1 along them, without broadcasting their data against the
   weights (:issue:`7027`, :issue:`8679`, :pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Selecting a scalar ``NaT`` from a coordinate backed by a timezone-naive
+  :py:class:`pandas.DatetimeIndex` or a :py:class:`pandas.TimedeltaIndex` now
+  keeps the coordinate's dtype and unit instead of returning ``datetime64[ns]``.
+  By `Ooi Pin Jun <https://github.com/pinjun99>`_.
 
 
 Documentation
