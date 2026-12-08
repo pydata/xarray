@@ -77,16 +77,32 @@ def test_dask() -> None:
         pytest.param(lambda s: s.repeat(2), id="repeat"),
         pytest.param(lambda s: s.find("b", 1), id="find"),
         pytest.param(lambda s: s.contains("b", regex=False), id="contains"),
+        pytest.param(lambda s: s.upper(), id="upper"),
+        pytest.param(lambda s: s.title(), id="title"),
+        pytest.param(lambda s: s.replace("b", "BB", regex=True), id="replace-regex"),
+        pytest.param(lambda s: s.slice(1, None, 2), id="slice"),
+        pytest.param(lambda s: s.slice_replace(1, 2, "XYZ"), id="slice_replace"),
+        pytest.param(lambda s: s.get(1), id="get"),
+        pytest.param(lambda s: s.get(9, default="none"), id="get-default"),
+        pytest.param(lambda s: s + "xyz", id="add"),
+        pytest.param(lambda s: s.cat("xyz", "u", sep="--"), id="cat"),
+        pytest.param(lambda s: s.pad(12, fillchar="*"), id="pad"),
+        pytest.param(lambda s: s.partition(dim="p", sep="l"), id="partition"),
+        pytest.param(lambda s: s.extract(r"(\w)(\w+)", dim="g"), id="extract"),
     ],
 )
-def test_dask_string_results(dtype, func: Callable) -> None:
-    # results used to be truncated to a single character with dask
-    values = xr.DataArray(["  abc ", "Hello World", "ab", ""], dims="x").astype(dtype)
+@pytest.mark.parametrize("chunks", [1, 2])
+def test_dask_string_results(dtype, func: Callable, chunks: int) -> None:
+    # results used to be truncated to the width of the first chunk, or even a
+    # single character with dask
+    values = xr.DataArray(["ab", "  abc ", "Hello World", ""], dims="x").astype(dtype)
 
     expected = func(values.str)
-    result = func(values.chunk(x=2).str).compute()
+    lazy = func(values.chunk(x=chunks).str)
+    result = lazy.compute()
 
     assert_equal(result, expected)
+    assert result.dtype == lazy.dtype
 
 
 def test_count(dtype) -> None:
