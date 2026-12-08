@@ -378,6 +378,10 @@ Bug Fixes
   give the right result when reducing the last axis of a 2-D array, return NaN when
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
+- Grouping with :py:class:`~xarray.groupers.UniqueGrouper` and ``labels`` that
+  don't all occur in the data no longer fails when iterating, in ``map``, or in
+  reductions without flox; the missing labels become empty groups, as with flox
+  (:pull:`PRNUM`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
 
 

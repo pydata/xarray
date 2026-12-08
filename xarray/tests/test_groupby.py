@@ -3500,6 +3500,24 @@ def test_time_grouping_seasons_specified() -> None:
     assert_identical(actual, expected.reindex(season=labels))
 
 
+@pytest.mark.parametrize("use_flox", [True, False])
+def test_unique_grouper_labels_missing_from_data(use_flox: bool) -> None:
+    # labels that are not present in the data are empty groups
+    da = DataArray([1.0, 2.0, 3.0, 4.0], dims="x", coords={"lab": ("x", [1, 2, 1, 2])})
+    labels = [2, 1, 3]
+    expected = DataArray([6.0, 4.0, np.nan], dims="lab", coords={"lab": labels})
+
+    gb = da.groupby(lab=UniqueGrouper(labels=labels))
+    assert [label for label, _ in gb] == [2, 1]
+    with xr.set_options(use_flox=use_flox):
+        assert_identical(gb.sum(), expected)
+        assert_identical(gb.map(lambda x: x.sum()), expected)
+        assert_identical(
+            da.to_dataset(name="a").groupby(lab=UniqueGrouper(labels=labels)).sum(),
+            expected.to_dataset(name="a"),
+        )
+
+
 def test_multiple_grouper_unsorted_order() -> None:
     time = xr.date_range("2001-01-01", "2003-01-01", freq="MS")
     ds = xr.Dataset({"foo": np.arange(time.size)}, coords={"time": ("time", time)})
