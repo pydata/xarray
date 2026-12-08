@@ -2013,11 +2013,13 @@ class Indexes[T_PandasOrXarrayIndex: (Index, pd.Index)](collections.abc.Mapping)
                 convert_new_idx = False
                 xr_idx = idx
 
-            new_idx = xr_idx._copy(deep=deep, memo=memo)  # type: ignore[assignment]
-            idx_vars = new_idx.create_variables(coords)
+            new_xr_idx = xr_idx._copy(deep=deep, memo=memo)
+            idx_vars = new_xr_idx.create_variables(coords)
 
             if convert_new_idx:
-                new_idx = new_idx.index  # type: ignore[attr-defined]
+                new_idx = new_xr_idx.index  # type: ignore[attr-defined]
+            else:
+                new_idx = new_xr_idx  # type: ignore[assignment]
 
             new_indexes.update(dict.fromkeys(coords, new_idx))
             new_index_vars.update(idx_vars)

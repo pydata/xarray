@@ -37,7 +37,7 @@ from xarray.core import dtypes, indexing, utils
 from xarray.core.common import duck_array_ops, full_like
 from xarray.core.coordinates import Coordinates, DatasetCoordinates
 from xarray.core.indexes import Index, PandasIndex
-from xarray.core.indexing import IndexSelResult
+from xarray.core.indexing import IndexSelResult, PandasIndexingAdapter
 from xarray.core.types import ArrayLike, QueryEngineOptions, QueryParserOptions
 from xarray.core.utils import is_scalar
 from xarray.groupers import SeasonResampler, TimeResampler
@@ -3464,8 +3464,10 @@ class TestDataset:
 
         orig_pd_idx = ds.xindexes["x"].to_pandas_index()
         cp_pd_idx = ds_cp.xindexes["x"].to_pandas_index()
-        assert ds_cp.coords["x"].variable._data.array is cp_pd_idx
-        assert ds_cp.coords["x"].variable._data.array is not orig_pd_idx
+        cp_data = ds_cp.coords["x"].variable._data
+        assert isinstance(cp_data, PandasIndexingAdapter)
+        assert cp_data.array is cp_pd_idx
+        assert cp_data.array is not orig_pd_idx
         assert not np.shares_memory(orig_pd_idx.values, cp_pd_idx.values)
 
         if ds_cp.x.data.flags.writeable:
@@ -3477,10 +3479,9 @@ class TestDataset:
             assert_array_equal(ds_cp.x.data, ds_cp.indexes["x"].values)
 
         ds_shallow = ds.copy(deep=False)
-        assert (
-            ds_shallow.coords["x"].variable._data.array
-            is ds_shallow.xindexes["x"].to_pandas_index()
-        )
+        shallow_data = ds_shallow.coords["x"].variable._data
+        assert isinstance(shallow_data, PandasIndexingAdapter)
+        assert shallow_data.array is ds_shallow.xindexes["x"].to_pandas_index()
 
     def test_copy_with_data_errors(self) -> None:
         orig = create_test_data()
