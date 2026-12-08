@@ -6405,6 +6405,129 @@ class TestDataset:
         assert actual11.a.name == "a"
         assert actual11.a.attrs == ds.a.attrs
 
+    def test_fillna_non_indexed_coords(self, use_dask: bool) -> None:
+        area_iso3 = np.array(["COL", "ARG", "MEX", "BOL"])
+        country_names = ["Colombia", "Argentina", "Mexico", "Bolivia"]
+        ds = Dataset(
+            {"CO2": ("area (ISO3)", np.ones(len(area_iso3)))},
+            coords={
+                "area (ISO3)": area_iso3,
+                "country_name": (
+                    "area (ISO3)",
+                    country_names,
+                    {"long_name": "country"},
+                ),
+                "country_id": ("area (ISO3)", np.arange(4, dtype=np.int64)),
+                "updated": (
+                    "area (ISO3)",
+                    pd.date_range("2024-01-01", periods=4),
+                ),
+            },
+        )
+        ds["CO2"].loc[{"area (ISO3)": ["COL", "ARG"]}] = np.nan
+        fill = ds.loc[{"area (ISO3)": ["COL", "ARG"]}]
+        fill["CO2"][:] = 2.0
+        if use_dask:
+            ds = ds.chunk()
+            fill = fill.chunk()
+
+        actual = ds.fillna(fill)
+        expected = ds.copy()
+        expected["CO2"] = expected["CO2"].fillna(2.0)
+        assert_identical(expected, actual)
+        if use_dask:
+            assert isinstance(actual["CO2"].data, dask_array_type)
+        assert actual.coords["country_name"].dtype == ds.coords["country_name"].dtype
+        assert actual.coords["country_id"].dtype == np.int64
+        assert actual.coords["updated"].dtype == ds.coords["updated"].dtype
+
+        # Filling a Dataset with a DataArray slice also preserves non-indexed coords
+        actual_from_da = ds.fillna(fill["CO2"])
+        assert_identical(expected, actual_from_da)
+        if use_dask:
+            assert isinstance(actual_from_da["CO2"].data, dask_array_type)
+        assert (
+            actual_from_da.coords["country_name"].dtype
+            == ds.coords["country_name"].dtype
+        )
+
+        # Disjoint index values preserve left non-indexed coordinates and dtypes
+        disjoint_fill = Dataset(
+            {"CO2": ("area (ISO3)", [5.0])},
+            coords={
+                "area (ISO3)": ["PER"],
+                "country_name": ("area (ISO3)", ["Peru"]),
+            },
+        )
+        if use_dask:
+            disjoint_fill = disjoint_fill.chunk()
+        actual_disjoint = ds[["CO2"]].fillna(disjoint_fill)
+        assert_identical(ds[["CO2"]], actual_disjoint)
+        assert (
+            actual_disjoint.coords["country_name"].dtype
+            == ds.coords["country_name"].dtype
+        )
+
+        # Multi-dimensional non-indexed coordinate
+        ds_2d = Dataset(
+            {"a": (("x", "y"), [[np.nan, 1.0], [2.0, np.nan]])},
+            coords={
+                "x": [0, 1],
+                "y": [10, 20],
+                "label_2d": (("x", "y"), [["a", "b"], ["c", "d"]]),
+            },
+        )
+        fill_2d = ds_2d.sel(x=[0])
+        fill_2d["a"][:] = 9.0
+        if use_dask:
+            ds_2d = ds_2d.chunk()
+            fill_2d = fill_2d.chunk()
+        actual_2d = ds_2d.fillna(fill_2d)
+        expected_2d = ds_2d.copy()
+        expected_2d["a"] = (
+            ("x", "y"),
+            [[9.0, 1.0], [2.0, np.nan]],
+        )
+        assert_identical(expected_2d, actual_2d)
+        if use_dask:
+            assert isinstance(actual_2d["a"].data, dask_array_type)
+        assert actual_2d.coords["label_2d"].dtype == ds_2d.coords["label_2d"].dtype
+
+        # Genuine non-null conflict drops the conflicting non-indexed coordinate
+        conflicting_fill = fill.assign_coords(
+            country_name=("area (ISO3)", ["Colombia", "WRONG"])
+        )
+        actual_conflict = ds.fillna(conflicting_fill)
+        assert "country_name" not in actual_conflict.coords
+        assert "country_id" in actual_conflict.coords
+
+        # Conflicting scalar coordinates are also dropped
+        actual_scalar_conflict = ds.assign_coords(tag=1).fillna(
+            fill.assign_coords(tag=2)
+        )
+        assert "tag" not in actual_scalar_conflict.coords
+
+        # Pre-existing NaN in float non-indexed coord is filled from other
+        ds_nan_coord = Dataset(
+            {"a": ("x", [np.nan, 2.0, 3.0])},
+            coords={"x": [0, 1, 2], "c": ("x", [np.nan, 20.0, 30.0])},
+        )
+        fill_nan_coord = Dataset(
+            {"a": ("x", [1.0, 2.0])},
+            coords={"x": [0, 1], "c": ("x", [10.0, 20.0])},
+        )
+        if use_dask:
+            ds_nan_coord = ds_nan_coord.chunk()
+            fill_nan_coord = fill_nan_coord.chunk()
+        actual_nan_coord = ds_nan_coord.fillna(fill_nan_coord)
+        expected_nan_coord = Dataset(
+            {"a": ("x", [1.0, 2.0, 3.0])},
+            coords={"x": [0, 1, 2], "c": ("x", [10.0, 20.0, 30.0])},
+        )
+        assert_identical(expected_nan_coord, actual_nan_coord)
+        if use_dask:
+            assert isinstance(actual_nan_coord["a"].data, dask_array_type)
+
     @pytest.mark.parametrize(
         "func", [lambda x: x.clip(0, 1), lambda x: np.float64(1.0) * x, np.abs, abs]
     )
@@ -7788,6 +7911,109 @@ class TestDataset:
         actual = dsx0.combine_first(dsy2)
         expected = xr.merge([dsy2, dsx0], join="outer")
         assert_equal(actual, expected)
+
+    def test_combine_first_non_indexed_coords(self, use_dask: bool) -> None:
+        ds0 = Dataset(
+            {"a": ("x", [np.nan, 2.0])},
+            coords={
+                "x": ["COL", "ARG"],
+                "country_name": (
+                    "x",
+                    ["Colombia", "Argentina"],
+                    {"long_name": "country"},
+                ),
+            },
+        )
+        ds1 = Dataset(
+            {"a": ("x", [1.0, 3.0])},
+            coords={
+                "x": ["ARG", "MEX"],
+                "country_name": (
+                    "x",
+                    ["Argentina", "Mexico"],
+                    {"long_name": "country"},
+                ),
+            },
+        )
+        if use_dask:
+            ds0 = ds0.chunk()
+            ds1 = ds1.chunk()
+        actual = ds0.combine_first(ds1)
+        expected = Dataset(
+            {"a": ("x", [2.0, np.nan, 3.0])},
+            coords={
+                "x": ["ARG", "COL", "MEX"],
+                "country_name": (
+                    "x",
+                    np.array(["Argentina", "Colombia", "Mexico"], dtype=object),
+                    {"long_name": "country"},
+                ),
+            },
+        )
+        assert_identical(expected, actual)
+        if use_dask:
+            assert isinstance(actual["a"].data, dask_array_type)
+
+        # Disjoint slices combine non-indexed coordinates cleanly
+        ds2 = Dataset(
+            {"a": ("x", [4.0])},
+            coords={
+                "x": ["BOL"],
+                "country_name": ("x", ["Bolivia"], {"long_name": "country"}),
+            },
+        )
+        if use_dask:
+            ds2 = ds2.chunk()
+        actual_disjoint = ds0.combine_first(ds2)
+        expected_disjoint = Dataset(
+            {"a": ("x", [2.0, 4.0, np.nan])},
+            coords={
+                "x": ["ARG", "BOL", "COL"],
+                "country_name": (
+                    "x",
+                    np.array(["Argentina", "Bolivia", "Colombia"], dtype=object),
+                    {"long_name": "country"},
+                ),
+            },
+        )
+        assert_identical(expected_disjoint, actual_disjoint)
+        if use_dask:
+            assert isinstance(actual_disjoint["a"].data, dask_array_type)
+
+        # Superset self combined with subset preserves original coord dtypes & attrs
+        ds_superset = Dataset(
+            {"a": ("x", [np.nan, 2.0, 3.0])},
+            coords={
+                "x": ["ARG", "COL", "MEX"],
+                "country_name": (
+                    "x",
+                    ["Argentina", "Colombia", "Mexico"],
+                    {"long_name": "country"},
+                ),
+                "country_id": ("x", np.arange(3, dtype=np.int64)),
+            },
+        )
+        ds_sub = ds_superset.sel(x=["ARG", "COL"]).copy()
+        ds_sub["a"] = ("x", [1.0, 2.0])
+        if use_dask:
+            ds_superset = ds_superset.chunk()
+            ds_sub = ds_sub.chunk()
+        actual_superset = ds_superset.combine_first(ds_sub)
+        expected_superset = ds_superset.copy()
+        expected_superset["a"] = ("x", [1.0, 2.0, 3.0])
+        assert_identical(expected_superset, actual_superset)
+        assert (
+            actual_superset.coords["country_name"].dtype
+            == ds_superset.coords["country_name"].dtype
+        )
+        assert actual_superset.coords["country_id"].dtype == np.int64
+        if use_dask:
+            assert isinstance(actual_superset["a"].data, dask_array_type)
+
+        # Genuine conflict on overlapping label drops the conflicting coordinate
+        ds_conflict = ds1.assign_coords(country_name=("x", ["WRONG", "Mexico"]))
+        actual_conflict = ds0.combine_first(ds_conflict)
+        assert "country_name" not in actual_conflict.coords
 
     def test_sortby(self) -> None:
         ds = Dataset(
