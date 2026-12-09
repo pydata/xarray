@@ -4,13 +4,13 @@ import functools
 import inspect
 import itertools
 import os
+import warnings
 from collections.abc import Callable
 from html import escape
 from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, TextIO
 
 from xarray.backends.common import BACKEND_ENTRYPOINTS, BackendEntrypoint
-from xarray.backends.netCDF4_ import NetCDF4BackendEntrypoint, _is_remote_fallback
 from xarray.core.options import OPTIONS
 from xarray.core.utils import emit_user_level_warning, is_remote_uri, module_available
 from xarray.util._report import package_version, show_report
@@ -222,26 +222,12 @@ def guess_engine(
         if must_support_groups and not backend.supports_groups:
             continue
         try:
-            can_open = backend.guess_can_open(store_spec)
+            if backend.guess_can_open(store_spec):
+                return engine
         except PermissionError:
             raise
         except Exception:
             emit_user_level_warning(f"{engine!r} fails while guessing", RuntimeWarning)
-            continue
-        if can_open:
-            if (
-                engine == "netcdf4"
-                and type(backend) is NetCDF4BackendEntrypoint
-                and _is_remote_fallback(store_spec)
-            ):
-                emit_user_level_warning(
-                    "Automatically selecting the netcdf4 engine for remote URLs "
-                    "without a recognized netCDF extension is deprecated and will "
-                    "change in a future version. Specify engine='netcdf4' explicitly "
-                    "to retain the current behavior.",
-                    FutureWarning,
-                )
-            return engine
 
     compatible_engines = []
     for engine, (_, backend_cls) in BACKEND_ENTRYPOINTS.items():
@@ -249,7 +235,16 @@ def guess_engine(
             backend = backend_cls()
             if must_support_groups and not backend.supports_groups:
                 continue
-            if backend.guess_can_open(store_spec):
+            # only used for the error message, so don't warn about the
+            # deprecated netcdf4 remote URL fallback here
+            with warnings.catch_warnings():
+                warnings.filterwarnings(
+                    "ignore",
+                    "Automatically selecting the netcdf4 engine",
+                    FutureWarning,
+                )
+                can_open = backend.guess_can_open(store_spec)
+            if can_open:
                 compatible_engines.append(engine)
         except Exception:
             emit_user_level_warning(f"{engine!r} fails while guessing", RuntimeWarning)

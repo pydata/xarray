@@ -51,6 +51,7 @@ from xarray.core import indexing
 from xarray.core.utils import (
     FrozenDict,
     close_on_error,
+    emit_user_level_warning,
     is_remote_uri,
     strip_uri_params,
     try_read_magic_number_from_path,
@@ -812,23 +813,6 @@ class NetCDF4DataStore(WritableCFDataStore):
         self._manager.close(**kwargs)
 
 
-def _has_netcdf_ext(path: str | os.PathLike, is_remote: bool = False) -> bool:
-    path = str(path).rstrip("/")
-    if is_remote:
-        path = strip_uri_params(path)
-    _, ext = os.path.splitext(path)
-    return ext in {".nc", ".nc4", ".cdf"}
-
-
-def _is_remote_fallback(filename_or_obj: T_PathFileOrDataStore) -> bool:
-    return (
-        isinstance(filename_or_obj, str)
-        and is_remote_uri(filename_or_obj)
-        and not _has_netcdf_ext(filename_or_obj, is_remote=True)
-        and "zarr" not in filename_or_obj.lower()
-    )
-
-
 class NetCDF4BackendEntrypoint(BackendEntrypoint):
     """Backend for netCDF files based on the netCDF4 package.
 
@@ -862,6 +846,15 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
         def _is_netcdf_magic(magic: bytes) -> bool:
             return magic.startswith((b"CDF", b"\211HDF\r\n\032\n"))
 
+        # Helper to check if extension is netCDF
+        def _has_netcdf_ext(path: str | os.PathLike, is_remote: bool = False) -> bool:
+            path = str(path).rstrip("/")
+            # For remote URIs, strip query parameters and fragments
+            if is_remote:
+                path = strip_uri_params(path)
+            _, ext = os.path.splitext(path)
+            return ext in {".nc", ".nc4", ".cdf"}
+
         if isinstance(filename_or_obj, str):
             if is_remote_uri(filename_or_obj):
                 # For remote URIs, check extension (accounting for query params/fragments)
@@ -870,6 +863,13 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
                     return True
                 elif "zarr" in filename_or_obj.lower():
                     return False
+                # deprecated fallback: claim all other remote URLs (#10931, #10951)
+                emit_user_level_warning(
+                    "Automatically selecting the netcdf4 engine for remote URLs "
+                    "without a netCDF file extension is deprecated. Specify "
+                    "engine='netcdf4' explicitly to keep the current behavior.",
+                    FutureWarning,
+                )
                 return True
 
         if isinstance(filename_or_obj, str | os.PathLike):

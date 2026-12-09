@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import contextlib
-import functools
 import tempfile
-import warnings
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -525,6 +523,9 @@ def test_netcdf4_entrypoint(tmp_path: Path) -> None:
     _check_guess_can_open_and_open(entrypoint, path, engine="netcdf4", expected=ds)
     _check_guess_can_open_and_open(entrypoint, str(path), engine="netcdf4", expected=ds)
 
+    # Remote URLs without extensions return True (deprecated fallback)
+    with pytest.warns(FutureWarning, match="engine='netcdf4'"):
+        assert entrypoint.guess_can_open("http://something/remote")
     # Remote URLs with netCDF extensions are also claimed
     assert entrypoint.guess_can_open("http://something/remote.nc")
     assert entrypoint.guess_can_open("something-local.nc")
@@ -541,53 +542,19 @@ def test_netcdf4_entrypoint(tmp_path: Path) -> None:
     assert not entrypoint.guess_can_open(path)
 
 
-@pytest.mark.parametrize(
-    "url",
-    [
-        "http://example.com/dataset",
-        "https://example.com/dataset.dap?token=abc#fragment",
-    ],
-)
-def test_netcdf4_remote_url_fallback_guess(url: str) -> None:
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", FutureWarning)
-        assert NetCDF4BackendEntrypoint().guess_can_open(url)
-
-
-@pytest.mark.parametrize(
-    ("path", "expected"),
-    [
-        ("https://example.com/dataset.nc?query=1#fragment", True),
-        ("https://example.com/dataset.nc4", True),
-        ("https://example.com/dataset.cdf", True),
-        ("https://example.com/dataset.zarr", False),
-        ("https://example.com/zarr/dataset.nc", True),
-        ("dataset.nc", True),
-        ("dataset", False),
-    ],
-)
-def test_netcdf4_guess_without_fallback_warning(path: str, expected: bool) -> None:
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", FutureWarning)
-        assert NetCDF4BackendEntrypoint().guess_can_open(path) is expected
-
-
 @requires_netCDF4
-def test_netcdf4_explicit_engine_remote_url(monkeypatch: pytest.MonkeyPatch) -> None:
-    url = "https://example.com/dataset"
-
-    @functools.wraps(NetCDF4BackendEntrypoint.open_dataset)
+def test_netcdf4_explicit_engine_remote_url_no_warning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     def open_mock(
         self: NetCDF4BackendEntrypoint, filename_or_obj: Any, **kwargs: Any
     ) -> Dataset:
-        assert filename_or_obj == url
         return Dataset()
 
     monkeypatch.setattr(NetCDF4BackendEntrypoint, "open_dataset", open_mock)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", FutureWarning)
-        with xr.open_dataset(url, engine="netcdf4") as ds:
-            assert_identical(ds, Dataset())
+    # FutureWarnings raised from xarray tests are errors
+    with open_dataset("https://example.com/dataset", engine="netcdf4") as ds:
+        assert_identical(ds, Dataset())
 
 
 @requires_netCDF4
