@@ -8599,8 +8599,8 @@ class Dataset(
         --------
         DataArray.sortby
         numpy.sort
-        pandas.sort_values
-        pandas.sort_index
+        pandas.DataFrame.sort_values
+        pandas.DataFrame.sort_index
 
         Examples
         --------
