@@ -36,6 +36,11 @@ Bug Fixes
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
   By `Ooi Pin Jun <https://github.com/pinjun99>`_.
+- :py:meth:`Dataset.rolling` and :py:meth:`Dataset.cumulative` ``count()`` now
+  delegate per variable so variables without all rolling dimensions apply their
+  own ``min_periods`` and unrelated variables are preserved untouched instead of
+  being masked to ``NaN`` or raising ``UFuncTypeError`` (:pull:`12010`).
+  By `ApacheWang <https://github.com/ApacheWang>`_.
 - Unary operations such as ``~`` on :py:class:`Variable`, :py:class:`DataArray`
   and :py:class:`Dataset` now raise a ``TypeError`` when the underlying duck
   array returns ``NotImplemented``, e.g. ``~`` on dask arrays with float data,
