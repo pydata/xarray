@@ -74,6 +74,7 @@ from typing import (
     TypeGuard,
     TypeVar,
     cast,
+    get_origin,
     overload,
     override,
 )
@@ -1174,14 +1175,16 @@ class UncachedAccessor[Accessor]:
         self._accessor = accessor
 
     @overload
-    def __get__(self, obj: None, cls) -> type[Accessor]: ...
+    def __get__(self, obj: None, cls: type) -> type[Accessor]: ...
 
     @overload
-    def __get__(self, obj: object, cls) -> Accessor: ...
+    def __get__(self, obj: object, cls: type) -> Accessor: ...
 
-    def __get__(self, obj: object | None, cls) -> type[Accessor] | Accessor:
+    def __get__(self, obj: object | None, cls: type) -> type[Accessor] | Accessor:
         if obj is None:
-            return self._accessor
+            # the class, not e.g. StringAccessor["DataArray"], whose __doc__ is
+            # the one of typing's generic alias
+            return get_origin(self._accessor) or self._accessor
 
         return self._accessor(obj)  # type: ignore[call-arg]  # assume it is a valid accessor!
 

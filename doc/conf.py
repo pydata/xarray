@@ -689,7 +689,16 @@ def warn_missing_reference(app: Sphinx, domain: Domain, node: pending_xref) -> b
         # types in the parameter and return sections, which are not checked yet
         if node.get("reftype") == "class":
             return True
-    if _is_external_accessor(node.get("reftarget", "")):
+    target = node.get("reftarget", "")
+    if _is_external_accessor(target):
+        return True
+    # members inherited from pandas, which the class pages list (e.g. the
+    # CFTimeIndex members, which depend on the pandas version)
+    if (
+        target.startswith("xarray.")
+        and not target.startswith("xarray.ufuncs.")
+        and _is_defined_outside_xarray(target)
+    ):
         return True
     return None
 

@@ -84,7 +84,9 @@ Documentation
 - Fail the documentation build on references that can't be resolved (Sphinx's
   nitpicky mode) and fix the broken references. Add missing methods to the API
   reference, e.g. :py:meth:`DataArray.cumulative_integrate`,
-  :py:meth:`DataTree.prune` and :py:meth:`computation.rolling_exp.RollingExp.std` (:pull:`12014`).
+  :py:meth:`DataTree.prune` and :py:meth:`computation.rolling_exp.RollingExp.std`. The pages of
+  :py:attr:`DataArray.str` and :py:attr:`DataArray.dt` now show their
+  docstrings instead of the one of ``typing``'s generic alias (:pull:`12014`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 

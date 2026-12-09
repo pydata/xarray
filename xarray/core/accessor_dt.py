@@ -661,6 +661,12 @@ class TimedeltaAccessor(TimeAccessor[T_DataArray]):
 class CombinedDatetimelikeAccessor(
     DatetimeAccessor[T_DataArray], TimedeltaAccessor[T_DataArray]
 ):
+    """Access datetime or timedelta fields, depending on the dtype.
+
+    For datetime-like dtypes (including cftime dates) ``DataArray.dt`` is a
+    ``DatetimeAccessor``, and for timedelta dtypes a ``TimedeltaAccessor``.
+    """
+
     def __new__(cls, obj: T_DataArray) -> Self:
         # CombinedDatetimelikeAccessor isn't really instantiated. Instead
         # we need to choose which parent (datetime or timedelta) is
