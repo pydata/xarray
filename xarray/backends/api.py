@@ -16,6 +16,8 @@ from typing import (
     cast,
 )
 
+import pandas as pd
+
 from xarray.backends import plugins
 from xarray.backends.common import (
     T_PathFileOrDataStore,
@@ -1792,7 +1794,7 @@ def open_mfdataset(
 
     paths1d: list[str | ReadBuffer]
     if combine == "nested":
-        if isinstance(concat_dim, str | DataArray) or concat_dim is None:
+        if isinstance(concat_dim, str | DataArray | pd.Index) or concat_dim is None:
             concat_dim = [concat_dim]  # type: ignore[assignment]
 
         # This creates a flat list which is easier to iterate over, whilst
