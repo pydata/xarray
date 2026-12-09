@@ -1285,7 +1285,7 @@ class Variable(
 
         See Also
         --------
-        dask.array.compute
+        dask.compute
         Variable.compute
         Variable.load_async
         DataArray.load
@@ -1318,7 +1318,7 @@ class Variable(
 
         See Also
         --------
-        dask.array.compute
+        dask.compute
         Variable.load
         Variable.compute
         DataArray.load_async
@@ -1350,7 +1350,7 @@ class Variable(
 
         See Also
         --------
-        dask.array.compute
+        dask.compute
         Variable.load
         Variable.load_async
         DataArray.compute

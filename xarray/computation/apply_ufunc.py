@@ -1172,11 +1172,11 @@ def apply_ufunc(
         - 'allowed': pass dask arrays directly on to ``func``. Prefer this option if
           ``func`` natively supports dask arrays.
         - 'parallelized': automatically parallelize ``func`` if any of the
-          inputs are a dask array by using :py:func:`dask.array.apply_gufunc`. Multiple output
+          inputs are a dask array by using :py:func:`dask.array.apply_gufunc <dask.array.gufunc.apply_gufunc>`. Multiple output
           arguments are supported. Only use this option if ``func`` does not natively
           support dask arrays (e.g. converts them to numpy arrays).
     dask_gufunc_kwargs : dict, optional
-        Optional keyword arguments passed to :py:func:`dask.array.apply_gufunc` if
+        Optional keyword arguments passed to :py:func:`dask.array.apply_gufunc <dask.array.gufunc.apply_gufunc>` if
         dask='parallelized'. Possible keywords are ``output_sizes``, ``allow_rechunk``
         and ``meta``.
     output_dtypes : list of dtype, optional
@@ -1197,7 +1197,7 @@ def apply_ufunc(
     numpy.broadcast_arrays
     numba.vectorize
     numba.guvectorize
-    dask.array.apply_gufunc
+    dask.array.gufunc.apply_gufunc
     xarray.map_blocks
 
     :ref:`dask.automatic-parallelization`

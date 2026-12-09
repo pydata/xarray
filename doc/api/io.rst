@@ -82,6 +82,7 @@ DataTree methods
    DataTree.load
    DataTree.compute
    DataTree.persist
+   DataTree.close
 
 .. ..
 
