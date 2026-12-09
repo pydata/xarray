@@ -85,6 +85,16 @@ def test_cumulative_vs_cum(d) -> None:
     assert_identical(result, expected)
 
 
+def test_cumulative_count_preserves_unrelated_numeric_variable() -> None:
+    ds = Dataset({"a": ("x", [1, np.nan, 2]), "c": ("z", [-2, 0, 3])})
+
+    actual = ds.cumulative("x").count()
+    expected = ds.assign(a=("x", [1.0, 1.0, 2.0]))
+
+    assert_identical(actual, expected)
+    assert actual["c"].dtype == ds["c"].dtype
+
+
 class TestDataArrayRolling:
     @pytest.mark.parametrize("da", (1, 2), indirect=True)
     @pytest.mark.parametrize("center", [True, False])
@@ -749,6 +759,87 @@ class TestDataArrayRollingExp:
 
 
 class TestDatasetRolling:
+    @pytest.mark.parametrize("center", [False, True])
+    @pytest.mark.parametrize("min_periods", [None, 2])
+    @pytest.mark.parametrize(
+        "keep_attrs, global_keep_attrs",
+        [(None, True), (None, False), (True, False), (False, True)],
+    )
+    def test_ndrolling_count(
+        self,
+        center: bool,
+        min_periods: int | None,
+        keep_attrs: bool | None,
+        global_keep_attrs: bool,
+        use_dask: bool,
+    ) -> None:
+        data = np.arange(20, dtype=float).reshape(5, 4)
+        data[0, 0] = np.nan
+        ds = Dataset(
+            {
+                "a": (("x", "y"), data, {"units": "m"}),
+                "b": ("x", [1, 2, 3, np.nan, 5], {"units": "s"}),
+                "c": ("z", [-1, 0, 10], {"units": "kg"}),
+            },
+            coords={"x": np.arange(5), "z": ["one", "two", "three"]},
+            attrs={"title": "rolling counts"},
+        )
+        if use_dask:
+            ds = ds.chunk({"x": 3, "y": 2, "z": 2})
+
+        with set_options(keep_attrs=global_keep_attrs):
+            actual = ds.rolling(x=3, y=3, center=center, min_periods=min_periods).count(
+                keep_attrs=keep_attrs
+            )
+            a = (
+                ds["a"]
+                .rolling(x=3, y=3, center=center, min_periods=min_periods)
+                .count(keep_attrs=keep_attrs)
+            )
+            b = (
+                ds["b"]
+                .rolling(x=3, center=center, min_periods=min_periods)
+                .count(keep_attrs=keep_attrs)
+            )
+
+        keep = global_keep_attrs if keep_attrs is None else keep_attrs
+        c = ds["c"].copy(deep=False)
+        if not keep:
+            c.attrs = {}
+        expected = Dataset(
+            {"a": a, "b": b, "c": c}, coords=ds.coords, attrs=ds.attrs if keep else {}
+        )
+
+        if use_dask:
+            assert all(var.chunks is not None for var in actual.data_vars.values())
+        assert_identical(actual, expected)
+        assert actual["c"].dtype == ds["c"].dtype
+
+    @pytest.mark.parametrize("method", ["rolling", "cumulative"])
+    @pytest.mark.parametrize(
+        "data",
+        [
+            np.array(["a", "b", "c"]),
+            np.array(["2020-01-01", "NaT", "2020-01-03"], dtype="datetime64[s]"),
+            np.array([-1, 0, 1], dtype="timedelta64[s]"),
+        ],
+        ids=["string", "datetime", "timedelta"],
+    )
+    def test_count_preserves_unrelated_nonnumeric_variable(
+        self, method: str, data: np.ndarray
+    ) -> None:
+        ds = Dataset({"a": ("x", [1, np.nan, 2, 3]), "c": ("z", data)})
+
+        if method == "rolling":
+            actual = ds.rolling(x=2).count()
+            expected = ds.assign(a=("x", [np.nan, np.nan, np.nan, 2.0]))
+        else:
+            actual = ds.cumulative("x").count()
+            expected = ds.assign(a=("x", [1.0, 1.0, 2.0, 3.0]))
+
+        assert_identical(actual, expected)
+        assert actual["c"].dtype == ds["c"].dtype
+
     @pytest.mark.parametrize(
         "funcname, argument",
         [
