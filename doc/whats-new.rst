@@ -80,6 +80,11 @@ Bug Fixes
   also stable, i.e. equal keys keep their original order instead of being
   reversed (:pull:`12000`).
   By `ApacheWang <https://github.com/ApacheWang>`_.
+- :py:meth:`Dataset.isel` and :py:meth:`DataArray.isel` with negative positions or
+  a boolean mask along a dimension with a :py:class:`~xarray.indexes.RangeIndex`
+  now return the right coordinate labels, instead of labels computed from the raw
+  positions (:pull:`11986`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
 
 
 Documentation
