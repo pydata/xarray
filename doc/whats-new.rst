@@ -29,7 +29,7 @@ Breaking Changes
   ``"A-MAY"``), deprecated since v2023.11.0 (``"Y"`` since v2024.01.1), now raise
   a ``ValueError`` for cftime dates, e.g. in :py:func:`date_range` and
   ``resample``. The error names the replacement, e.g. ``"ME"`` for ``"M"``
-  (:issue:`11721`).
+  (:issue:`11721`, :pull:`12013`).
   By `Akashdeep <https://github.com/akashdeep62992-star>`_.
 
 
