@@ -200,9 +200,8 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         if obj.dims and weights.dims and not set(obj.dims) & set(weights.dims):
             utils.emit_user_level_warning(
                 f"`weights` dimensions {tuple(weights.dims)} do not overlap with the "
-                f"dimensions {tuple(obj.dims)} of the object being weighted. The "
-                "data is treated as if it had size 1 along the dimensions of the "
-                "weights. Check that the dimension names match.",
+                f"dimensions {tuple(obj.dims)} of the object being weighted, so they "
+                "are broadcast against it. Check that the dimension names match.",
                 UserWarning,
             )
 
