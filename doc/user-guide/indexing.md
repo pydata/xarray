@@ -143,6 +143,23 @@ The arguments to these methods can be any objects that could index the array
 along the dimension given by the keyword, e.g., labels for an individual value,
 {py:class}`Python slice` objects or 1-dimensional arrays.
 
+Indexing with a single label or integer drops the dimension, and keeps the
+selected label as a scalar coordinate:
+
+```{code-cell}
+da.sel(space="IA")
+```
+
+To keep the dimension, pass a list with one element instead:
+
+```{code-cell}
+da.sel(space=["IA"])
+```
+
+This works the same way with {py:meth}`~xarray.DataArray.isel`,
+{py:attr}`~xarray.DataArray.loc` and positional indexing, e.g.
+`da.isel(space=[0])` or `da.loc[:, ["IA"]]`.
+
 ```{note}
 We would love to be able to do indexing with labeled dimension names inside
 brackets, but unfortunately, [Python does not yet support indexing with
