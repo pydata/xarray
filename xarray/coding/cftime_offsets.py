@@ -768,35 +768,7 @@ _FREQUENCIES: Mapping[str, type[BaseCFTimeOffset]] = {
 CFTIME_TICKS = (Hour, Minute, Second)
 
 
-def _generate_anchored_removed_frequencies(
-    removed: str, replacement: str
-) -> dict[str, str]:
-    pairs = {}
-    for abbreviation in _MONTH_ABBREVIATIONS.values():
-        pairs[f"{removed}-{abbreviation}"] = f"{replacement}-{abbreviation}"
-    return pairs
-
-
-# Former aliases, only kept to point to their replacements in the error message.
-_REMOVED_FREQUENCIES: dict[str, str] = {
-    "A": "YE",
-    "Y": "YE",
-    "AS": "YS",
-    "Q": "QE",
-    "M": "ME",
-    "H": "h",
-    "T": "min",
-    "S": "s",
-    "L": "ms",
-    "U": "us",
-    **_generate_anchored_removed_frequencies("A", "YE"),
-    **_generate_anchored_removed_frequencies("Y", "YE"),
-    **_generate_anchored_removed_frequencies("AS", "YS"),
-    **_generate_anchored_removed_frequencies("Q", "QE"),
-}
-
-
-_FREQUENCY_CONDITION = "|".join([*_FREQUENCIES, *_REMOVED_FREQUENCIES])
+_FREQUENCY_CONDITION = "|".join(_FREQUENCIES.keys())
 _PATTERN = rf"^((?P<multiple>[+-]?\d+)|())(?P<freq>({_FREQUENCY_CONDITION}))$"
 
 
@@ -813,15 +785,10 @@ def to_offset(
 
     match = re.match(_PATTERN, freq)
     if match is None:
-        raise ValueError("Invalid frequency string provided")
+        raise ValueError(f"Invalid frequency string {freq!r}")
     freq_data = match.groupdict()
 
     freq = freq_data["freq"]
-    if freq in _REMOVED_FREQUENCIES:
-        raise ValueError(
-            f"Frequency {freq!r} is no longer supported. Please use "
-            f"{_REMOVED_FREQUENCIES[freq]!r} instead."
-        )
     multiples = freq_data["multiple"]
     multiples = 1 if multiples is None else int(multiples)
     return _FREQUENCIES[freq](n=multiples)

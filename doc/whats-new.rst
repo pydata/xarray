@@ -24,12 +24,14 @@ New Features
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
-- The frequency strings ``"A"``, ``"Y"``, ``"AS"``, ``"Q"``, ``"M"``, ``"H"``,
-  ``"T"``, ``"S"``, ``"L"`` and ``"U"`` (also in forms like ``"2M"`` or
-  ``"A-MAY"``), deprecated since v2023.11.0 (``"Y"`` since v2024.01.1), now raise
-  a ``ValueError`` for cftime dates, e.g. in :py:func:`date_range` and
-  ``resample``. The error names the replacement, e.g. ``"ME"`` for ``"M"``
-  (:issue:`11721`, :pull:`12013`).
+- The cftime frequency aliases deprecated in v2023.11.0 (``"Y"`` in
+  v2024.01.1) now raise a ``ValueError``, e.g. in :py:func:`date_range`, ``resample`` and
+  :py:meth:`CFTimeIndex.shift`, as they do in pandas 3. Use ``"YE"`` instead of
+  ``"A"`` and ``"Y"``, ``"YS"`` instead of ``"AS"``, ``"QE"`` instead of
+  ``"Q"``, ``"ME"`` instead of ``"M"``, ``"h"`` instead of ``"H"``, ``"min"``
+  instead of ``"T"``, ``"s"`` instead of ``"S"``, ``"ms"`` instead of ``"L"``
+  and ``"us"`` instead of ``"U"``, also with a multiple or month anchor
+  (e.g. ``"YE-MAY"`` instead of ``"A-MAY"``) (:issue:`11721`, :pull:`12013`).
   By `Akashdeep <https://github.com/akashdeep62992-star>`_.
 
 

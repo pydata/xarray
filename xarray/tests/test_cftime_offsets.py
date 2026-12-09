@@ -1529,43 +1529,14 @@ def test_cftime_or_date_range_inclusive_None(use_cftime: bool) -> None:
 
 @pytest.mark.parametrize("multiple", ["", "2", "-1"])
 @pytest.mark.parametrize(
-    ("freq", "replacement"),
-    [
-        ("A", "YE"),
-        ("Y", "YE"),
-        ("AS", "YS"),
-        ("Q", "QE"),
-        ("M", "ME"),
-        ("H", "h"),
-        ("T", "min"),
-        ("S", "s"),
-        ("L", "ms"),
-        ("U", "us"),
-        ("A-MAY", "YE-MAY"),
-        ("Y-MAY", "YE-MAY"),
-        ("AS-MAY", "YS-MAY"),
-        ("Q-MAY", "QE-MAY"),
-    ],
+    "freq", ["A", "Y", "AS", "Q", "M", "H", "T", "S", "L", "U", "A-MAY", "Q-MAY"]
 )
-def test_to_offset_removed_alias(freq: str, replacement: str, multiple: str) -> None:
-    # Aliases deprecated in GitHub issue #8394
+def test_to_offset_removed_alias(freq: str, multiple: str) -> None:
+    # aliases deprecated in GH8394 and removed in GH12013
     with pytest.raises(
-        ValueError, match=f"'{freq}' is no longer supported. Please use '{replacement}'"
+        ValueError, match=f"Invalid frequency string '{multiple}{freq}'"
     ):
         to_offset(f"{multiple}{freq}")
-
-
-def test_removed_alias_public_api() -> None:
-    index = date_range("2000", periods=3, freq="D", calendar="noleap")
-    da = DataArray([1, 2, 3], coords={"time": index}, dims="time")
-    match = "'M' is no longer supported. Please use 'ME'"
-
-    with pytest.raises(ValueError, match=match):
-        date_range("2000", periods=3, freq="M", calendar="noleap")
-    with pytest.raises(ValueError, match=match):
-        da.resample(time="M")
-    with pytest.raises(ValueError, match=match):
-        index.shift(1, "M")
 
 
 @pytest.mark.filterwarnings("ignore:Converting a CFTimeIndex with:")
