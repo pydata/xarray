@@ -1015,6 +1015,7 @@ def expand_to_size_one(var: DataArray, weights: DataArray, dims: list) -> DataAr
 @pytest.mark.parametrize(
     "dim", ("x", "y", "z", ["x", "y"], ["y", "z"], ["x", "y", "z"], None)
 )
+@pytest.mark.filterwarnings("ignore:`weights` dimensions:UserWarning")
 def test_dataset_weighted_variables_without_reduced_dims(
     operation: str, dim: str | list[str] | None
 ) -> None:

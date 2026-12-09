@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import warnings
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any, Literal, cast, override
 
@@ -282,7 +283,14 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Reduce a DataArray by a weighted ``sum_of_squares`` along some dimension(s)."""
-        demeaned = da - da.weighted(self.weights).mean(dim=dim)
+        with warnings.catch_warnings():
+            # a variable of a Dataset may lack the weights' dimensions on purpose,
+            # it is then treated as if it had size 1 along them
+            warnings.filterwarnings(
+                "ignore", message="`weights` dimensions", category=UserWarning
+            )
+            mean = da.weighted(self.weights).mean(dim=dim)
+        demeaned = da - mean
         squared = (
             (demeaned.conj() * demeaned).real if da.dtype.kind == "c" else demeaned**2
         )
