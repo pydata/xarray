@@ -1021,18 +1021,10 @@ class DataArray(
             if isinstance(value, DataArray):
                 assert_coordinate_consistent(value, obj.coords.variables)
                 value = value.variable
-            # DataArray key -> Variable key. Tuples are (dims, data) indexers,
-            # converted to Variables as in isel and __getitem__.
-            key = {
-                k: (
-                    v.variable
-                    if isinstance(v, DataArray)
-                    else as_variable(v)
-                    if isinstance(v, tuple)
-                    else v
-                )
-                for k, v in self._item_key_to_dict(key).items()
-            }
+            # convert DataArray and (dims, data) keys to Variables, as in isel
+            key = dict(
+                self._to_temp_dataset()._validate_indexers(self._item_key_to_dict(key))
+            )
             self.variable[key] = value
 
     def __delitem__(self, key: Any) -> None:

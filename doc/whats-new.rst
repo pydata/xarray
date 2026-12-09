@@ -32,10 +32,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- Assigning to a :py:class:`DataArray` with a ``(dims, data)`` tuple indexer,
-  e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with the same
-  key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`).
-  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 - Unary operations such as ``~`` on :py:class:`Variable`, :py:class:`DataArray`
   and :py:class:`Dataset` now raise a ``TypeError`` when the underlying duck
   array returns ``NotImplemented``, e.g. ``~`` on dask arrays with float data,
@@ -74,6 +70,10 @@ Bug Fixes
   they had size 1 along them, without broadcasting their data against the
   weights (:issue:`7027`, :issue:`8679`, :pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Assigning to a :py:class:`DataArray` or :py:class:`Dataset` with a ``(dims, data)``
+  tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
+  the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 
 
 Documentation
