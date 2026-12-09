@@ -131,7 +131,7 @@ def test_coarsen_keep_attrs(funcname, argument) -> None:
     ds = Dataset(
         data_vars={
             "da": ("coord", data, da_attrs),
-            "da_not_coarsend": ("no_coord", data, da_not_coarsend_attrs),
+            "da_not_coarsened": ("no_coord", data, da_not_coarsend_attrs),
         },
         coords={"coord": ("coord", coords, attrs_coords)},
         attrs=global_attrs,
@@ -142,20 +142,20 @@ def test_coarsen_keep_attrs(funcname, argument) -> None:
     result = func(*argument)
     assert result.attrs == global_attrs
     assert result.da.attrs == da_attrs
-    assert result.da_not_coarsend.attrs == da_not_coarsend_attrs
+    assert result.da_not_coarsened.attrs == da_not_coarsend_attrs
     assert result.coord.attrs == attrs_coords
     assert result.da.name == "da"
-    assert result.da_not_coarsend.name == "da_not_coarsend"
+    assert result.da_not_coarsened.name == "da_not_coarsened"
 
     # discard attrs
     func = getattr(ds.coarsen(dim={"coord": 5}), funcname)
     result = func(*argument, keep_attrs=False)
     assert result.attrs == {}
     assert result.da.attrs == {}
-    assert result.da_not_coarsend.attrs == {}
+    assert result.da_not_coarsened.attrs == {}
     assert result.coord.attrs == {}
     assert result.da.name == "da"
-    assert result.da_not_coarsend.name == "da_not_coarsend"
+    assert result.da_not_coarsened.name == "da_not_coarsened"
 
     # test discard attrs using global option
     func = getattr(ds.coarsen(dim={"coord": 5}), funcname)
@@ -164,10 +164,10 @@ def test_coarsen_keep_attrs(funcname, argument) -> None:
 
     assert result.attrs == {}
     assert result.da.attrs == {}
-    assert result.da_not_coarsend.attrs == {}
+    assert result.da_not_coarsened.attrs == {}
     assert result.coord.attrs == {}
     assert result.da.name == "da"
-    assert result.da_not_coarsend.name == "da_not_coarsend"
+    assert result.da_not_coarsened.name == "da_not_coarsened"
 
     # keyword takes precedence over global option
     func = getattr(ds.coarsen(dim={"coord": 5}), funcname)
@@ -176,10 +176,10 @@ def test_coarsen_keep_attrs(funcname, argument) -> None:
 
     assert result.attrs == global_attrs
     assert result.da.attrs == da_attrs
-    assert result.da_not_coarsend.attrs == da_not_coarsend_attrs
+    assert result.da_not_coarsened.attrs == da_not_coarsend_attrs
     assert result.coord.attrs == attrs_coords
     assert result.da.name == "da"
-    assert result.da_not_coarsend.name == "da_not_coarsend"
+    assert result.da_not_coarsened.name == "da_not_coarsened"
 
     func = getattr(ds.coarsen(dim={"coord": 5}), funcname)
     with set_options(keep_attrs=True):
@@ -187,10 +187,10 @@ def test_coarsen_keep_attrs(funcname, argument) -> None:
 
     assert result.attrs == {}
     assert result.da.attrs == {}
-    assert result.da_not_coarsend.attrs == {}
+    assert result.da_not_coarsened.attrs == {}
     assert result.coord.attrs == {}
     assert result.da.name == "da"
-    assert result.da_not_coarsend.name == "da_not_coarsend"
+    assert result.da_not_coarsened.name == "da_not_coarsened"
 
 
 @pytest.mark.slow
