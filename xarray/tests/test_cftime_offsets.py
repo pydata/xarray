@@ -36,7 +36,6 @@ from xarray.coding.frequencies import infer_freq
 from xarray.core.dataarray import DataArray
 from xarray.tests import (
     _CFTIME_CALENDARS,
-    assert_no_warnings,
     requires_cftime,
     requires_pandas_3,
 )
@@ -205,6 +204,10 @@ def test_to_offset_offset_input(offset):
     [
         (pd.offsets.Second(n=3), Second(n=3)),
         (pd.offsets.MonthBegin(n=3), MonthBegin(n=3)),
+        (pd.offsets.MonthEnd(n=3), MonthEnd(n=3)),
+        (pd.offsets.QuarterEnd(startingMonth=11), QuarterEnd(month=11)),
+        (pd.offsets.YearEnd(month=5), YearEnd(month=5)),
+        (pd.offsets.Hour(n=3), Hour(n=3)),
     ],
     ids=_id_func,
 )
@@ -215,58 +218,39 @@ def test_to_offset_pandas_offset_input(pandas_offset, expected):
 @pytest.mark.parametrize(
     ("freq", "expected"),
     [
-        ("M", MonthEnd()),
-        ("2M", MonthEnd(n=2)),
         ("ME", MonthEnd()),
         ("2ME", MonthEnd(n=2)),
         ("MS", MonthBegin()),
         ("2MS", MonthBegin(n=2)),
         ("D", Day()),
         ("2D", Day(n=2)),
-        ("H", Hour()),
-        ("2H", Hour(n=2)),
         ("h", Hour()),
         ("2h", Hour(n=2)),
-        ("T", Minute()),
-        ("2T", Minute(n=2)),
         ("min", Minute()),
         ("2min", Minute(n=2)),
-        ("S", Second()),
-        ("2S", Second(n=2)),
-        ("L", Millisecond(n=1)),
-        ("2L", Millisecond(n=2)),
+        ("s", Second()),
+        ("2s", Second(n=2)),
         ("ms", Millisecond(n=1)),
         ("2ms", Millisecond(n=2)),
-        ("U", Microsecond(n=1)),
-        ("2U", Microsecond(n=2)),
         ("us", Microsecond(n=1)),
         ("2us", Microsecond(n=2)),
         # negative
-        ("-2M", MonthEnd(n=-2)),
         ("-2ME", MonthEnd(n=-2)),
         ("-2MS", MonthBegin(n=-2)),
         ("-2D", Day(n=-2)),
-        ("-2H", Hour(n=-2)),
         ("-2h", Hour(n=-2)),
-        ("-2T", Minute(n=-2)),
         ("-2min", Minute(n=-2)),
-        ("-2S", Second(n=-2)),
-        ("-2L", Millisecond(n=-2)),
+        ("-2s", Second(n=-2)),
         ("-2ms", Millisecond(n=-2)),
-        ("-2U", Microsecond(n=-2)),
         ("-2us", Microsecond(n=-2)),
     ],
     ids=_id_func,
 )
-@pytest.mark.filterwarnings("ignore::FutureWarning")  # Deprecation of "M" etc.
 def test_to_offset_sub_annual(freq, expected):
     assert to_offset(freq) == expected
 
 
 _ANNUAL_OFFSET_TYPES = {
-    "A": YearEnd,
-    "AS": YearBegin,
-    "Y": YearEnd,
     "YS": YearBegin,
     "YE": YearEnd,
 }
@@ -276,8 +260,7 @@ _ANNUAL_OFFSET_TYPES = {
     ("month_int", "month_label"), list(_MONTH_ABBREVIATIONS.items()) + [(0, "")]
 )
 @pytest.mark.parametrize("multiple", [None, 2, -1])
-@pytest.mark.parametrize("offset_str", ["AS", "A", "YS", "Y"])
-@pytest.mark.filterwarnings("ignore::FutureWarning")  # Deprecation of "A" etc.
+@pytest.mark.parametrize("offset_str", ["YS", "YE"])
 def test_to_offset_annual(month_label, month_int, multiple, offset_str):
     freq = offset_str
     offset_type = _ANNUAL_OFFSET_TYPES[offset_str]
@@ -298,15 +281,14 @@ def test_to_offset_annual(month_label, month_int, multiple, offset_str):
     assert result == expected
 
 
-_QUARTER_OFFSET_TYPES = {"Q": QuarterEnd, "QS": QuarterBegin, "QE": QuarterEnd}
+_QUARTER_OFFSET_TYPES = {"QS": QuarterBegin, "QE": QuarterEnd}
 
 
 @pytest.mark.parametrize(
     ("month_int", "month_label"), list(_MONTH_ABBREVIATIONS.items()) + [(0, "")]
 )
 @pytest.mark.parametrize("multiple", [None, 2, -1])
-@pytest.mark.parametrize("offset_str", ["QS", "Q", "QE"])
-@pytest.mark.filterwarnings("ignore::FutureWarning")  # Deprecation of "Q" etc.
+@pytest.mark.parametrize("offset_str", ["QS", "QE"])
 def test_to_offset_quarter(month_label, month_int, multiple, offset_str):
     freq = offset_str
     offset_type = _QUARTER_OFFSET_TYPES[offset_str]
@@ -1488,20 +1470,6 @@ def test_date_range_like(start, freq, cal_src, cal_tgt, use_cftime, exp0, exp_pd
         assert out.calendar == cal_tgt
 
 
-@requires_cftime
-@pytest.mark.parametrize(
-    "freq", ("YE", "YS", "YE-MAY", "MS", "ME", "QS", "h", "min", "s")
-)
-def test_date_range_like_no_deprecation(freq, use_cftime):
-    # ensure no internal warnings
-    # TODO: remove once freq string deprecation is finished
-
-    source = date_range("2000", periods=3, freq=freq, use_cftime=False)
-
-    with assert_no_warnings():
-        date_range_like(source, "standard", use_cftime=use_cftime)
-
-
 def test_date_range_like_same_calendar():
     src = date_range("2000-01-01", periods=12, freq="6h", use_cftime=False)
     out = date_range_like(src, "standard", use_cftime=False)
@@ -1559,13 +1527,45 @@ def test_cftime_or_date_range_inclusive_None(use_cftime: bool) -> None:
     np.testing.assert_equal(result_None.values, result_both.values)
 
 
+@pytest.mark.parametrize("multiple", ["", "2", "-1"])
 @pytest.mark.parametrize(
-    "freq", ["A", "AS", "Q", "M", "H", "T", "S", "L", "U", "Y", "A-MAY"]
+    ("freq", "replacement"),
+    [
+        ("A", "YE"),
+        ("Y", "YE"),
+        ("AS", "YS"),
+        ("Q", "QE"),
+        ("M", "ME"),
+        ("H", "h"),
+        ("T", "min"),
+        ("S", "s"),
+        ("L", "ms"),
+        ("U", "us"),
+        ("A-MAY", "YE-MAY"),
+        ("Y-MAY", "YE-MAY"),
+        ("AS-MAY", "YS-MAY"),
+        ("Q-MAY", "QE-MAY"),
+    ],
 )
-def test_to_offset_deprecation_warning(freq):
-    # Test for deprecations outlined in GitHub issue #8394
-    with pytest.warns(FutureWarning, match="is deprecated"):
-        to_offset(freq)
+def test_to_offset_removed_alias(freq: str, replacement: str, multiple: str) -> None:
+    # Aliases deprecated in GitHub issue #8394
+    with pytest.raises(
+        ValueError, match=f"'{freq}' is no longer supported. Please use '{replacement}'"
+    ):
+        to_offset(f"{multiple}{freq}")
+
+
+def test_removed_alias_public_api() -> None:
+    index = date_range("2000", periods=3, freq="D", calendar="noleap")
+    da = DataArray([1, 2, 3], coords={"time": index}, dims="time")
+    match = "'M' is no longer supported. Please use 'ME'"
+
+    with pytest.raises(ValueError, match=match):
+        date_range("2000", periods=3, freq="M", calendar="noleap")
+    with pytest.raises(ValueError, match=match):
+        da.resample(time="M")
+    with pytest.raises(ValueError, match=match):
+        index.shift(1, "M")
 
 
 @pytest.mark.filterwarnings("ignore:Converting a CFTimeIndex with:")

@@ -744,41 +744,23 @@ def _generate_anchored_offsets(
 
 
 _FREQUENCIES: Mapping[str, type[BaseCFTimeOffset]] = {
-    "A": YearEnd,
-    "AS": YearBegin,
-    "Y": YearEnd,
     "YE": YearEnd,
     "YS": YearBegin,
-    "Q": partial(QuarterEnd, month=12),  # type: ignore[dict-item]
     "QE": partial(QuarterEnd, month=12),  # type: ignore[dict-item]
     "QS": partial(QuarterBegin, month=1),  # type: ignore[dict-item]
-    "M": MonthEnd,
     "ME": MonthEnd,
     "MS": MonthBegin,
     "D": Day,
-    "H": Hour,
     "h": Hour,
-    "T": Minute,
     "min": Minute,
-    "S": Second,
     "s": Second,
-    "L": Millisecond,
     "ms": Millisecond,
-    "U": Microsecond,
     "us": Microsecond,
-    **_generate_anchored_offsets("AS", YearBegin),
-    **_generate_anchored_offsets("A", YearEnd),
     **_generate_anchored_offsets("YS", YearBegin),
-    **_generate_anchored_offsets("Y", YearEnd),
     **_generate_anchored_offsets("YE", YearEnd),
     **_generate_anchored_offsets("QS", QuarterBegin),
-    **_generate_anchored_offsets("Q", QuarterEnd),
     **_generate_anchored_offsets("QE", QuarterEnd),
 }
-
-
-_FREQUENCY_CONDITION = "|".join(_FREQUENCIES.keys())
-_PATTERN = rf"^((?P<multiple>[+-]?\d+)|())(?P<freq>({_FREQUENCY_CONDITION}))$"
 
 
 # pandas defines these offsets as "Tick" objects, which for instance have
@@ -786,18 +768,17 @@ _PATTERN = rf"^((?P<multiple>[+-]?\d+)|())(?P<freq>({_FREQUENCY_CONDITION}))$"
 CFTIME_TICKS = (Hour, Minute, Second)
 
 
-def _generate_anchored_deprecated_frequencies(
-    deprecated: str, recommended: str
+def _generate_anchored_removed_frequencies(
+    removed: str, replacement: str
 ) -> dict[str, str]:
     pairs = {}
     for abbreviation in _MONTH_ABBREVIATIONS.values():
-        anchored_deprecated = f"{deprecated}-{abbreviation}"
-        anchored_recommended = f"{recommended}-{abbreviation}"
-        pairs[anchored_deprecated] = anchored_recommended
+        pairs[f"{removed}-{abbreviation}"] = f"{replacement}-{abbreviation}"
     return pairs
 
 
-_DEPRECATED_FREQUENCIES: dict[str, str] = {
+# Former aliases, only kept to point to their replacements in the error message.
+_REMOVED_FREQUENCIES: dict[str, str] = {
     "A": "YE",
     "Y": "YE",
     "AS": "YS",
@@ -808,31 +789,19 @@ _DEPRECATED_FREQUENCIES: dict[str, str] = {
     "S": "s",
     "L": "ms",
     "U": "us",
-    **_generate_anchored_deprecated_frequencies("A", "YE"),
-    **_generate_anchored_deprecated_frequencies("Y", "YE"),
-    **_generate_anchored_deprecated_frequencies("AS", "YS"),
-    **_generate_anchored_deprecated_frequencies("Q", "QE"),
+    **_generate_anchored_removed_frequencies("A", "YE"),
+    **_generate_anchored_removed_frequencies("Y", "YE"),
+    **_generate_anchored_removed_frequencies("AS", "YS"),
+    **_generate_anchored_removed_frequencies("Q", "QE"),
 }
 
 
-_DEPRECATION_MESSAGE = (
-    "{deprecated_freq!r} is deprecated and will be removed in a future "
-    "version. Please use {recommended_freq!r} instead of "
-    "{deprecated_freq!r}."
-)
-
-
-def _emit_freq_deprecation_warning(deprecated_freq):
-    recommended_freq = _DEPRECATED_FREQUENCIES[deprecated_freq]
-    message = _DEPRECATION_MESSAGE.format(
-        deprecated_freq=deprecated_freq, recommended_freq=recommended_freq
-    )
-    emit_user_level_warning(message, FutureWarning)
+_FREQUENCY_CONDITION = "|".join([*_FREQUENCIES, *_REMOVED_FREQUENCIES])
+_PATTERN = rf"^((?P<multiple>[+-]?\d+)|())(?P<freq>({_FREQUENCY_CONDITION}))$"
 
 
 def to_offset(
     freq: BaseCFTimeOffset | str | timedelta | pd.Timedelta | pd.offsets.BaseOffset,
-    warn: bool = True,
 ) -> BaseCFTimeOffset:
     """Convert a frequency string to the appropriate subclass of BaseCFTimeOffset."""
     if isinstance(freq, BaseCFTimeOffset):
@@ -848,8 +817,11 @@ def to_offset(
     freq_data = match.groupdict()
 
     freq = freq_data["freq"]
-    if warn and freq in _DEPRECATED_FREQUENCIES:
-        _emit_freq_deprecation_warning(freq)
+    if freq in _REMOVED_FREQUENCIES:
+        raise ValueError(
+            f"Frequency {freq!r} is no longer supported. Please use "
+            f"{_REMOVED_FREQUENCIES[freq]!r} instead."
+        )
     multiples = freq_data["multiple"]
     multiples = 1 if multiples is None else int(multiples)
     return _FREQUENCIES[freq](n=multiples)
