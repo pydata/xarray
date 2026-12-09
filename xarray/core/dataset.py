@@ -2823,7 +2823,9 @@ class Dataset(
             else:
                 raise TypeError(type(v))
 
-    def _get_indexers_coords_and_indexes(self, indexers):
+    def _get_indexers_coords_and_indexes(
+        self, indexers: Mapping[Hashable, object]
+    ) -> tuple[dict[Hashable, Variable], dict[Hashable, Index]]:
         """Extract coordinates and indexes from indexers.
 
         Only coordinate with a name different from any of self.variables will
@@ -2831,7 +2833,7 @@ class Dataset(
         """
         from xarray.core.dataarray import DataArray
 
-        coords_list = []
+        coords_list: list[Coordinates] = []
         for k, v in indexers.items():
             if isinstance(v, DataArray):
                 if v.dtype.kind == "b":
@@ -2864,7 +2866,7 @@ class Dataset(
         for key, index in indexes.items():
             grouped_indexes.setdefault(id(index), []).append((key, index))
 
-        attached_indexes = {}
+        attached_indexes: dict[Hashable, Index] = {}
         for index_group in grouped_indexes.values():
             if all(
                 key not in self._variables or self._variables[key].equals(coords[key])
