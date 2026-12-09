@@ -701,7 +701,7 @@ def combine_nested(
 
     concat_dims = (
         [concat_dim]
-        if isinstance(concat_dim, str | DataArray) or concat_dim is None
+        if isinstance(concat_dim, str | DataArray | pd.Index) or concat_dim is None
         else concat_dim
     )
 
