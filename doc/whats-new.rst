@@ -25,13 +25,25 @@ New Features
 Breaking Changes
 ~~~~~~~~~~~~~~~~
 - The cftime frequency aliases deprecated in v2023.11.0 (``"Y"`` in
-  v2024.01.1) now raise a ``ValueError``, e.g. in :py:func:`date_range`, ``resample`` and
-  :py:meth:`CFTimeIndex.shift`, as they do in pandas 3. Use ``"YE"`` instead of
-  ``"A"`` and ``"Y"``, ``"YS"`` instead of ``"AS"``, ``"QE"`` instead of
-  ``"Q"``, ``"ME"`` instead of ``"M"``, ``"h"`` instead of ``"H"``, ``"min"``
-  instead of ``"T"``, ``"s"`` instead of ``"S"``, ``"ms"`` instead of ``"L"``
-  and ``"us"`` instead of ``"U"``, also with a multiple or month anchor
-  (e.g. ``"YE-MAY"`` instead of ``"A-MAY"``) (:issue:`11721`, :pull:`12013`).
+  v2024.01.1) now raise a ``ValueError``, e.g. in :py:func:`date_range`,
+  ``resample`` and :py:meth:`CFTimeIndex.shift`, as they do in pandas 3. Use the
+  replacements below, also with a multiple or month anchor (e.g. ``"YE-MAY"``
+  instead of ``"A-MAY"``) (:issue:`11721`, :pull:`12013`).
+
+  ===================  ===========
+  Removed              Replacement
+  ===================  ===========
+  ``"A"``, ``"Y"``     ``"YE"``
+  ``"AS"``             ``"YS"``
+  ``"Q"``              ``"QE"``
+  ``"M"``              ``"ME"``
+  ``"H"``              ``"h"``
+  ``"T"``              ``"min"``
+  ``"S"``              ``"s"``
+  ``"L"``              ``"ms"``
+  ``"U"``              ``"us"``
+  ===================  ===========
+
   By `Akashdeep <https://github.com/akashdeep62992-star>`_.
 
 
