@@ -32,11 +32,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- :py:meth:`DataArray.weighted` and :py:meth:`Dataset.weighted` now warn when
-  ``weights`` share no dimension with the weighted object. The weights were
-  silently broadcast and had no effect, so the result was an unweighted
-  reduction (:issue:`6952`).
-  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 - Unary operations such as ``~`` on :py:class:`Variable`, :py:class:`DataArray`
   and :py:class:`Dataset` now raise a ``TypeError`` when the underlying duck
   array returns ``NotImplemented``, e.g. ``~`` on dask arrays with float data,
@@ -75,6 +70,12 @@ Bug Fixes
   they had size 1 along them, without broadcasting their data against the
   weights (:issue:`7027`, :issue:`8679`, :pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.weighted` and :py:meth:`Dataset.weighted` now warn when
+  ``weights`` share no dimension with the weighted object, which usually means
+  that a dimension name is misspelled. The data is then treated as if it had
+  size 1 along the dimensions of the weights, so e.g. a weighted ``mean`` is
+  the unweighted mean (:issue:`6952`, :pull:`11890`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 
 
 Documentation

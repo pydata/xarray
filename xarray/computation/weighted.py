@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import copy
-import warnings
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any, Literal, cast, override
 
@@ -201,9 +200,9 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         if obj.dims and weights.dims and not set(obj.dims) & set(weights.dims):
             utils.emit_user_level_warning(
                 f"`weights` dimensions {tuple(weights.dims)} do not overlap with the "
-                f"dimensions {tuple(obj.dims)} of the object being weighted, so the "
-                "weights are broadcast and have no effect along the reduced "
-                "dimensions. Check that the dimension names match.",
+                f"dimensions {tuple(obj.dims)} of the object being weighted. The "
+                "data is treated as if it had size 1 along the dimensions of the "
+                "weights. Check that the dimension names match.",
                 UserWarning,
             )
 
@@ -283,14 +282,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Reduce a DataArray by a weighted ``sum_of_squares`` along some dimension(s)."""
-        with warnings.catch_warnings():
-            # a variable of a Dataset may lack the weights' dimensions on purpose,
-            # it is then treated as if it had size 1 along them
-            warnings.filterwarnings(
-                "ignore", message="`weights` dimensions", category=UserWarning
-            )
-            mean = da.weighted(self.weights).mean(dim=dim)
-        demeaned = da - mean
+        demeaned = da - self._weighted_mean(da, dim=dim)
         squared = (
             (demeaned.conj() * demeaned).real if da.dtype.kind == "c" else demeaned**2
         )
