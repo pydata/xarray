@@ -32,6 +32,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
+  backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
+  or selecting the whole axis (:issue:`11981`).
+  By `Ooi Pin Jun <https://github.com/pinjun99>`_.
 - Unary operations such as ``~`` on :py:class:`Variable`, :py:class:`DataArray`
   and :py:class:`Dataset` now raise a ``TypeError`` when the underlying duck
   array returns ``NotImplemented``, e.g. ``~`` on dask arrays with float data,
@@ -76,6 +80,22 @@ Bug Fixes
   coordinate, and fitting along a cftime coordinate raised a ``TypeError``
   (:pull:`11999`).
   By `Swayam Prajapati <https://github.com/Swayam-27>`_.
+- :py:meth:`Dataset.sortby` and :py:meth:`DataArray.sortby` with
+  ``ascending=False`` sort by the first key again when a later key contains NaN
+  or NaT, which broke in v2026.02.0 (:pull:`11118`). Descending sorts are now
+  also stable, i.e. equal keys keep their original order instead of being
+  reversed (:pull:`12000`).
+  By `ApacheWang <https://github.com/ApacheWang>`_.
+- :py:meth:`Dataset.isel` and :py:meth:`DataArray.isel` with negative positions or
+  a boolean mask along a dimension with a :py:class:`~xarray.indexes.RangeIndex`
+  now return the right coordinate labels, instead of labels computed from the raw
+  positions (:pull:`11986`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
+- String accessor methods on fixed-width string arrays now accept
+  ``StringDType`` arguments (e.g. ``contains``, ``cat``, ``+``, ``replace``)
+  instead of raising ``TypeError: cannot cast dtype StringDType()``, and
+  ``replace`` accepts a ``StringDType`` replacement (:issue:`11785`).
+  By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
 
 
 Documentation

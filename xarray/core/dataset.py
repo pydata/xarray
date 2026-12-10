@@ -8599,8 +8599,8 @@ class Dataset(
         --------
         DataArray.sortby
         numpy.sort
-        pandas.sort_values
-        pandas.sort_index
+        pandas.DataFrame.sort_values
+        pandas.DataFrame.sort_index
 
         Examples
         --------
@@ -8652,18 +8652,18 @@ class Dataset(
             if ascending:
                 indices[key] = np.lexsort(tuple(reversed(arrays)))
             else:
-                # For descending order, we need to keep NaNs at the end.
-                # By adding notnull(arr) as additional sort keys, null values
-                # sort to the beginning (False=0 < True=1), then reversing
-                # puts them at the end. See https://github.com/pydata/xarray/issues/7358
-                indices[key] = np.lexsort(
-                    tuple(
-                        [
-                            *reversed(arrays),
-                            *[duck_array_ops.notnull(arr) for arr in reversed(arrays)],
-                        ]
-                    )
-                )[::-1]
+                # For descending order, keep NaNs at the end while preserving key
+                # precedence and sort stability. Interleaving each key with its
+                # notnull mask puts nulls first (False=0 < True=1) per key without
+                # elevating secondary nullness above primary values, and a reversed
+                # positional tie-breaker ensures reversing keeps original tie order.
+                # See https://github.com/pydata/xarray/issues/7358
+                n = aligned_self.sizes[key]
+                lex_keys: list[Any] = [np.arange(n - 1, -1, -1)]
+                for arr in reversed(arrays):
+                    lex_keys.append(arr)
+                    lex_keys.append(duck_array_ops.notnull(arr))
+                indices[key] = np.lexsort(tuple(lex_keys))[::-1]
         return aligned_self.isel(indices)
 
     def quantile(
