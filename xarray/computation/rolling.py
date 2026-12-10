@@ -1002,6 +1002,14 @@ class DatasetRolling(Rolling["Dataset"]):
             DataArrayRolling._counts, keep_attrs=keep_attrs
         )
 
+    @override
+    def count(self, keep_attrs: bool | None = None) -> Dataset:
+        return self._dataset_implementation(
+            DataArrayRolling.count, keep_attrs=keep_attrs
+        )
+
+    count.__doc__ = Rolling.count.__doc__
+
     def _array_reduce(
         self,
         array_agg_func,
