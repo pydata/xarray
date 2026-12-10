@@ -5147,6 +5147,14 @@ class Dataset(
                     current_variables,
                     {k: self._variables[k] for k in var_names},
                 )
+                # the level variables share a single dimension, which must be
+                # either ``dim`` or a level that is replaced by ``dim`` (GH3512)
+                var_dim = self._variables[var_names[0]].dims[0] if var_names else dim
+                if var_dim != dim and var_dim not in idx.index.names:
+                    raise ValueError(
+                        f"dimension mismatch: try setting a multi-index for dimension {dim!r} with "
+                        f"variables {var_names!r} that have dimension {var_dim!r}"
+                    )
                 for n in idx.index.names:
                     replace_dims[n] = dim
 
