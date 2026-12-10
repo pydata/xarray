@@ -85,6 +85,11 @@ Bug Fixes
   now return the right coordinate labels, instead of labels computed from the raw
   positions (:pull:`11986`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- String accessor methods on fixed-width string arrays now accept
+  ``StringDType`` arguments (e.g. ``contains``, ``cat``, ``+``, ``replace``)
+  instead of raising ``TypeError: cannot cast dtype StringDType()``, and
+  ``replace`` accepts a ``StringDType`` replacement (:issue:`11785`).
+  By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
 
 
 Documentation
