@@ -94,7 +94,7 @@ Bug Fixes
   returns ``periods`` dates when ``end`` and ``periods`` are given and ``end``
   is not on the frequency, e.g. ``freq="MS"`` with an ``end`` in the middle of a
   month. Previously one date was missing, and ``periods=1`` gave an empty
-  index. This matches :py:func:`pandas.date_range` (:pull:`XXXXX`).
+  index. This matches :py:func:`pandas.date_range` (:pull:`12016`).
   By `Ajay Mekala <https://github.com/mekala27-45>`_.
 
 
