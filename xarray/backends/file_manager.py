@@ -5,7 +5,7 @@ import threading
 import uuid
 from collections.abc import Callable, Hashable, Iterator, Mapping, MutableMapping
 from contextlib import AbstractContextManager, contextmanager, suppress
-from typing import Any, Literal, TypeVar, cast, override
+from typing import Any, Literal, cast, override
 
 from xarray.backends.common import _get_mtime
 from xarray.backends.locks import acquire
@@ -42,8 +42,6 @@ assert FILE_CACHE.maxsize, "file cache must be at least size one"
 # removes it from the cache, while a thread holds either. Separate locks could
 # deadlock there.
 _PIN_LOCK = FILE_CACHE._lock
-
-T_File = TypeVar("T_File", bound=Closable)
 
 # Number of managers that have not closed each cache entry.
 REF_COUNTS: dict[Any, int] = {}
@@ -109,7 +107,7 @@ class FileManager[T_File: Closable]:
         raise NotImplementedError()
 
 
-class CachingFileManager(FileManager[T_File]):
+class CachingFileManager[T_File: Closable](FileManager[T_File]):
     """Wrapper for automatically opening and closing file objects.
 
     Unlike files, CachingFileManager objects can be safely pickled and passed
@@ -508,7 +506,7 @@ def _get_none() -> None:
     return None
 
 
-class PickleableFileManager(FileManager[T_File]):
+class PickleableFileManager[T_File: Closable](FileManager[T_File]):
     """File manager that supports pickling by reopening a file object.
 
     Use PickleableFileManager for wrapping file-like objects that do not natively
@@ -619,7 +617,7 @@ def _remove_del_methods():
     del PickleableFileManager.__del__
 
 
-class DummyFileManager(FileManager[T_File]):
+class DummyFileManager[T_File: Closable](FileManager[T_File]):
     """FileManager that simply wraps an open file in the FileManager interface."""
 
     def __init__(

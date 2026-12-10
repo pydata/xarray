@@ -7,7 +7,7 @@ from collections import ChainMap
 from collections.abc import Callable, Generator, Hashable, Sequence
 from functools import partial
 from numbers import Number
-from typing import TYPE_CHECKING, Any, TypeVar, get_args, override
+from typing import TYPE_CHECKING, Any, get_args, override
 
 import numpy as np
 import pandas as pd
@@ -42,8 +42,6 @@ if TYPE_CHECKING:
     Interpolator = Callable[..., Callable[..., np.ndarray]]  # *Interpolator
     # interpolator objects return callables that can be evaluated
     SourceDest = dict[Hashable, tuple[Variable, Variable]]
-
-    T = TypeVar("T")
 
 
 def _get_nan_block_lengths(

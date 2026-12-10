@@ -3903,3 +3903,40 @@ def test_stringdtype_result_keeps_na_object(dtype: np.dtype, func: Callable) -> 
 
     assert result.dtype == dtype
     assert result.values.tolist() == expected.values.tolist()
+
+
+@pytest.mark.parametrize(
+    "obj_dtype",
+    [
+        pytest.param(np.str_, id="str"),
+        pytest.param(np.dtypes.StringDType(), id="StringDType"),
+    ],
+)
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda da, other: da.str.contains(other), id="contains"),
+        pytest.param(lambda da, other: da.str.cat(other, sep="-"), id="cat"),
+        pytest.param(lambda da, other: da.str + other, id="add"),
+        pytest.param(lambda da, other: da.str.replace("a", other), id="replace"),
+        pytest.param(lambda da, other: da.str.startswith(other), id="startswith"),
+    ],
+)
+def test_stringdtype_argument(obj_dtype: np.dtype | type, func: Callable) -> None:
+    # GH11785: StringDType arguments can't be cast to "U" with astype("U")
+    values = xr.DataArray(["abc", "a_b"], dims="x")
+    other = xr.DataArray(["a", "_"], dims="x")
+
+    result = func(values.astype(obj_dtype), other.astype(np.dtypes.StringDType()))
+    expected = func(values, other)
+    assert result.values.tolist() == expected.values.tolist()
+
+
+def test_stringdtype_argument_missing_value_not_stringified() -> None:
+    # GH11785: missing values must not silently become "nan"
+    values = xr.DataArray(["abc", "a_b"], dims="x")
+    other = xr.DataArray(
+        np.array(["a", None], dtype=np.dtypes.StringDType(na_object=None)), dims="x"
+    )
+    with pytest.raises((TypeError, ValueError)):
+        values.str + other
