@@ -5249,6 +5249,18 @@ class TestDataset:
         ds.loc[index] = xr.Dataset({"da": w}, coords={"b": ds.coords["b"]})
         assert (ds.loc[index]["da"] == w).all()
 
+    def test_setitem_tuple_indexer(self) -> None:
+        # regression test for GH10387: (dims, data) tuples work like Variables
+        indexer = np.array([0, 1, 0])
+        actual = Dataset({"v": (("a", "b"), np.zeros((2, 3)))})
+        actual[dict(a=("b", indexer))] += 1
+
+        expected = Dataset({"v": (("a", "b"), np.zeros((2, 3)))})
+        expected[dict(a=Variable("b", indexer))] += 1
+
+        assert_identical(actual, expected)
+        np.testing.assert_array_equal(actual.v.values, [[1, 0, 1], [0, 1, 0]])
+
     @pytest.mark.parametrize("dtype", [str, bytes])
     def test_setitem_str_dtype(self, dtype) -> None:
         ds = xr.Dataset(coords={"x": np.array(["x", "y"], dtype=dtype)})

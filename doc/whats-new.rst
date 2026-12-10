@@ -100,6 +100,10 @@ Bug Fixes
   instead of raising ``TypeError: cannot cast dtype StringDType()``, and
   ``replace`` accepts a ``StringDType`` replacement (:issue:`11785`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- Assigning to a :py:class:`DataArray` or :py:class:`Dataset` with a ``(dims, data)``
+  tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
+  the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 
 
 Documentation
