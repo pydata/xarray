@@ -285,3 +285,37 @@ def test_bogus_entrypoint() -> None:
     )
     with pytest.warns(UserWarning, match="Failed to load chunk manager"):
         assert len(load_chunkmanagers([entry_point])) == 0
+
+
+@pytest.mark.parametrize(
+    "chunks,previous_chunks,expected",
+    [
+        (("preserve", "preserve", "preserve"), (128, 128, 1), (128, 128, 8)),
+        (("preserve", "preserve", 1), (128, 128, 1), (128, 1024, 1)),
+        (
+            ("preserve", "preserve", 1),
+            ((128,) * 10, (128, 256, 256, 512), (1,) * 20),
+            (256, (128, 256, 256, 512), 1),
+        ),
+        (
+            ("preserve", 128, 1),
+            ((128,) * 10, (128, 256, 256, 512), (1,) * 20),
+            (1024, 128, 1),
+        ),
+    ],
+    ids=[
+        "preserve-all",
+        "keep-exactly-last-dim",
+        "preserve-with-non-uniform-chunks",
+        "int-with-non-uniform-chunks",
+    ],
+)
+def test_preserve_chunks(chunks, previous_chunks, expected) -> None:
+    actual = ChunkManagerEntrypoint.preserve_chunks(
+        chunks=chunks,
+        shape=(1280, 1280, 20),
+        target=1024 * 1024,
+        typesize=8,
+        previous_chunks=previous_chunks,
+    )
+    assert actual == expected
