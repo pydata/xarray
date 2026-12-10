@@ -310,8 +310,34 @@ def as_shared_dtype(scalars_or_arrays, xp=None):
     # Note that result_type() safely gets the dtype from dask arrays without
     # evaluating them.
     dtype = dtypes.result_type(*scalars_or_arrays, xp=xp)
+    if any(isinstance(x, PandasExtensionArray) for x in scalars_or_arrays):
+        dtype = _avoid_extension_array_data_loss(scalars_or_arrays, dtype)
 
     return [asarray(x, dtype=dtype, xp=xp) for x in scalars_or_arrays]
+
+
+def _avoid_extension_array_data_loss(arrays, dtype):
+    """Return ``object`` dtype if casting an extension array to ``dtype``
+    would turn existing values into missing values.
+
+    This happens e.g. when concatenating ordered categoricals with different
+    categories, where the common dtype only covers the categories of one of
+    the arrays.
+    """
+    for array in arrays:
+        if not isinstance(array, PandasExtensionArray) or array.dtype == dtype:
+            continue
+        with warnings.catch_warnings():
+            # a lossy cast is expected here, e.g. pandas warns before turning
+            # values outside the categories into NaN
+            warnings.simplefilter("ignore")
+            try:
+                cast = array.astype(dtype)
+            except (TypeError, ValueError):
+                return np.dtype(object)
+        if np.count_nonzero(pd.isna(cast)) > np.count_nonzero(pd.isna(array.array)):
+            return np.dtype(object)
+    return dtype
 
 
 def broadcast_to(array, shape):
