@@ -131,16 +131,58 @@ def _apply_str_ufunc(
 
     from xarray.computation.apply_ufunc import apply_ufunc
 
-    return apply_ufunc(
+    # the width of the strings is only known per chunk
+    fix_width = np.dtype(dtype).kind in "SU" and any(
+        is_chunked_array(getattr(arg, "data", arg)) for arg in (obj, *func_args)
+    )
+
+    result = apply_ufunc(
         func,
         obj,
         *func_args,
         vectorize=vectorize,
         dask="parallelized",
-        output_dtypes=[dtype],
+        # np.vectorize with a signature truncates strings
+        # See: https://github.com/numpy/numpy/issues/8352
+        output_dtypes=[np.object_ if fix_width and vectorize else dtype],
         output_core_dims=output_core_dims,
         dask_gufunc_kwargs=dask_gufunc_kwargs,
         **func_kwargs,
+    )
+    if fix_width:
+        result = _astype_str(result, dtype)
+    return result
+
+
+def _astype_str(arr: Any, dtype: DTypeLike) -> Any:
+    """Cast to a string dtype, with the same width for all chunks.
+
+    The chunks of a string array are truncated to the dtype of the first chunk
+    when they are concatenated.
+    """
+    dtype = np.dtype(dtype)
+    if dtype.kind not in "SU" or not is_chunked_array(arr.data) or arr.size == 0:
+        return duck_array_ops.astype(arr, dtype.kind)
+
+    from xarray.computation.apply_ufunc import apply_ufunc
+
+    kind = dtype.kind
+    charsize = np.dtype(f"{kind}1").itemsize
+    arr = apply_ufunc(
+        lambda x: x.astype(kind), arr, dask="parallelized", output_dtypes=[dtype]
+    )
+    width = apply_ufunc(
+        lambda x: np.full(x.shape, x.dtype.itemsize // charsize),
+        arr,
+        dask="parallelized",
+        output_dtypes=[int],
+    ).max()
+    return apply_ufunc(
+        lambda x, w: x.astype(f"{kind}{w}"),
+        arr,
+        width,
+        dask="parallelized",
+        output_dtypes=[dtype],
     )
 
 
@@ -2172,7 +2214,7 @@ class StringAccessor[T_DataArray: DataArray]:
         else:
             # dtype MUST be object or strings can be truncated
             # See: https://github.com/numpy/numpy/issues/8352
-            return duck_array_ops.astype(
+            return _astype_str(
                 self._apply(
                     func=_get_res_multi,
                     func_args=(pat,),
@@ -2346,7 +2388,7 @@ class StringAccessor[T_DataArray: DataArray]:
 
             return res
 
-        return duck_array_ops.astype(
+        return _astype_str(
             self._apply(
                 # dtype MUST be object or strings can be truncated
                 # See: https://github.com/numpy/numpy/issues/8352
@@ -2473,7 +2515,7 @@ class StringAccessor[T_DataArray: DataArray]:
 
         # dtype MUST be object or strings can be truncated
         # See: https://github.com/numpy/numpy/issues/8352
-        return duck_array_ops.astype(
+        return _astype_str(
             self._apply(
                 func=arrfunc,
                 func_args=(sep,),
@@ -2597,7 +2639,7 @@ class StringAccessor[T_DataArray: DataArray]:
 
         # dtype MUST be object or strings can be truncated
         # See: https://github.com/numpy/numpy/issues/8352
-        return duck_array_ops.astype(
+        return _astype_str(
             self._apply(
                 func=_dosplit,
                 func_args=(sep,),

@@ -91,6 +91,10 @@ Bug Fixes
   ``replace`` accepts a ``StringDType`` replacement (:issue:`11785`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
 
+- String accessor methods that return strings, e.g. ``cat``, ``upper``,
+  ``format`` and ``replace`` with a regular expression, no longer truncate their
+  results on dask arrays (:issue:`6828`, :pull:`11962`).
+  By `Vladimir Saraikin <https://github.com/vsaraikin>`_.
 
 Documentation
 ~~~~~~~~~~~~~

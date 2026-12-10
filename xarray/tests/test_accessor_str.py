@@ -89,6 +89,55 @@ def test_dask_string_results(dtype, func: Callable) -> None:
     assert_equal(result, expected)
 
 
+@requires_dask
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda s: s.cat(s._obj, sep="-"), id="cat"),
+        pytest.param(lambda s: s + s._obj, id="add"),
+        pytest.param(lambda s: s * 2, id="mul"),
+        pytest.param(lambda s: s % ("abc",), id="mod"),
+        pytest.param(lambda s: s.join(sep="-"), id="join"),
+        pytest.param(lambda s: s.slice(1, 4), id="slice"),
+        pytest.param(lambda s: s.slice_replace(1, 2, "abc"), id="slice_replace"),
+        pytest.param(lambda s: s.upper(), id="upper"),
+        pytest.param(lambda s: s.replace("[lo]", "abc"), id="replace"),
+        pytest.param(lambda s: s.extract("(.)(.*)", dim="group"), id="extract"),
+        pytest.param(lambda s: s.partition("part"), id="partition"),
+    ],
+)
+def test_dask_string_width(dtype, func: Callable) -> None:
+    # GH6828
+    values = xr.DataArray(["%s", "a %s", "Hello World %s"], dims="x").astype(dtype)
+
+    expected = func(values.str)
+    result = func(values.chunk(x=1).str).compute()
+
+    assert result.dtype == expected.dtype
+    assert_equal(result, expected)
+
+
+@requires_dask
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda s: s.format("abc"), id="format"),
+        pytest.param(lambda s: s.translate({ord("o"): "abc"}), id="translate"),
+        pytest.param(lambda s: s.wrap(5), id="wrap"),
+        pytest.param(lambda s: s.encode("utf-8"), id="encode"),
+        pytest.param(lambda s: s.encode("utf-8").str.decode("utf-8"), id="decode"),
+    ],
+)
+def test_dask_string_width_str(func: Callable) -> None:
+    values = xr.DataArray(["{}", "ß {}", "Hello World {}"], dims="x")
+
+    expected = func(values.str)
+    result = func(values.chunk(x=1).str).compute()
+
+    assert result.dtype == expected.dtype
+    assert_equal(result, expected)
+
+
 def test_count(dtype) -> None:
     values = xr.DataArray(["foo", "foofoo", "foooofooofommmfoo"]).astype(dtype)
     pat_str = dtype(r"f[o]+")
