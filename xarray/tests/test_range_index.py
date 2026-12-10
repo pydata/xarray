@@ -340,6 +340,26 @@ def test_range_index_sel() -> None:
         ds.sel(x=0.1, method="nearest", tolerance=1e-3)
 
 
+def test_range_index_sel_nearest_out_of_bounds() -> None:
+    ds = create_dataset_arange(0.0, 1.0, 0.1)
+
+    # Labels past the coordinate bounds select the nearest edge, like they do
+    # with a PandasIndex, instead of raising IndexError.
+    actual = ds.sel(x=1.6, method="nearest")
+    expected = ds.isel(x=-1)
+    assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
+
+    # Negative labels must not wrap around to the other end of the coordinate.
+    actual = ds.sel(x=-0.4, method="nearest")
+    expected = ds.isel(x=0)
+    assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
+
+    # Same for array labels.
+    actual = ds.sel(x=[-0.4, 0.42, 1.6], method="nearest")
+    expected = ds.isel(x=[0, 4, 9])
+    assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
+
+
 def test_range_index_to_pandas_index() -> None:
     ds = create_dataset_arange(0.0, 1.0, 0.1)
 
