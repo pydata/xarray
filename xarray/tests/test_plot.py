@@ -3071,6 +3071,12 @@ class TestDatasetScatterPlots(PlotTestCase):
         ds2["hue"] = pd.timedelta_range("-1D", periods=4, freq="D", unit="ns")  # type: ignore[call-arg,unused-ignore]
         ds2.plot.scatter(x="A", y="B", hue="hue")
 
+    def test_timezone_aware_datetime_hue(self) -> None:
+        ds2 = self.ds.copy()
+        # Timezone-aware datetimes use a pandas extension dtype (GH7593).
+        ds2["hue"] = pd.date_range("2000-1-1", periods=4, tz="UTC")
+        ds2.plot.scatter(x="A", y="B", hue="hue")
+
     def test_facetgrid_hue_style(self) -> None:
         ds2 = self.ds.copy()
 
@@ -3248,6 +3254,13 @@ class TestDatetimePlot(PlotTestCase):
         # Make sure only mpl converters are used, use type() so only
         # mpl.dates.AutoDateLocator passes and no other subclasses:
         assert type(ax.xaxis.get_major_locator()) is mpl.dates.AutoDateLocator
+
+    def test_timezone_aware_scatter(self) -> None:
+        # Timezone-aware datetimes use a pandas extension dtype, which must
+        # not break the dtype checks in the plotting code (GH7593).
+        times = pd.date_range(start="2017-01-01", freq="MS", periods=12, tz="UTC")
+        darray = self.darray.assign_coords(time=times)
+        darray.plot.scatter(x="time")
 
 
 @pytest.mark.filterwarnings("ignore:setting an array element with a sequence")
