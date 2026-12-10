@@ -655,10 +655,8 @@ class Coordinates(AbstractCoordinates):
             indexes=coords_to_align.xindexes,
         )
 
-        # special case for PandasMultiIndex: updating only its dimension coordinate
-        # is still allowed but depreciated.
-        # It is the only case where we need to actually drop coordinates here (multi-index levels)
-        # TODO: remove when removing PandasMultiIndex's dimension coordinate.
+        # Drop the indexed coordinates replaced by `other`, so that their original
+        # index is not kept if the new coordinates are not indexed.
         self._drop_coords(self._names - coords_to_align._names)
 
         self._update_coords(coords, indexes)
@@ -1214,20 +1212,7 @@ def drop_indexed_coords(
     for idx, idx_coords in coords.xindexes.group_by_index():
         idx_drop_coords = set(idx_coords) & coords_to_drop
 
-        # special case for pandas multi-index: still allow but deprecate
-        # dropping only its dimension coordinate.
-        # TODO: remove when removing PandasMultiIndex's dimension coordinate.
-        if isinstance(idx, PandasMultiIndex) and idx_drop_coords == {idx.dim}:
-            idx_drop_coords.update(idx.index.names)
-            emit_user_level_warning(
-                f"updating coordinate {idx.dim!r}, which is a PandasMultiIndex, would leave "
-                f"the multi-index level coordinates {list(idx.index.names)!r} in an inconsistent state. "
-                f"This will raise an error in the future. Use `.drop_vars({list(idx_coords)!r})` "
-                "to drop the coordinates' values before assigning new coordinate values.",
-                FutureWarning,
-            )
-
-        elif idx_drop_coords and len(idx_drop_coords) != len(idx_coords):
+        if idx_drop_coords and len(idx_drop_coords) != len(idx_coords):
             idx_drop_coords_str = ", ".join(f"{k!r}" for k in idx_drop_coords)
             idx_coords_str = ", ".join(f"{k!r}" for k in idx_coords)
             raise ValueError(
