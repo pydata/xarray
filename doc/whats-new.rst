@@ -32,11 +32,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- :py:class:`~xarray.indexes.RangeIndex` now clamps out-of-bounds labels to the
-  nearest coordinate edge when selecting with ``method="nearest"``, like
-  :py:class:`~xarray.indexes.PandasIndex` does, instead of raising ``IndexError``
-  or wrapping negative labels around to the other end of the coordinate.
-  By `MSedgeMC <https://github.com/MSedgeMC>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
@@ -95,6 +90,12 @@ Bug Fixes
   instead of raising ``TypeError: cannot cast dtype StringDType()``, and
   ``replace`` accepts a ``StringDType`` replacement (:issue:`11785`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- :py:class:`~xarray.indexes.RangeIndex` now clamps out-of-bounds labels to the
+  nearest coordinate edge when selecting with ``method="nearest"``, like
+  :py:class:`~xarray.indexes.PandasIndex` does, instead of raising ``IndexError``
+  or wrapping negative labels around to the other end of the coordinate
+  (:pull:`12027`).
+  By `MSedgeMC <https://github.com/MSedgeMC>`_.
 
 
 Documentation
