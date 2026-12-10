@@ -1998,6 +1998,17 @@ class TestVariable(VariableSubclassobjects):
         with set_options(use_bottleneck=False):
             v.min()
 
+    @requires_bottleneck
+    @pytest.mark.parametrize("compute_backend", ["bottleneck"], indirect=True)
+    @pytest.mark.parametrize("name", ["min", "max", "mean", "std", "var", "median"])
+    def test_reduce_float32_bottleneck(self, name: str, compute_backend: str) -> None:
+        # bottleneck returns python floats for reductions over all axes
+        v = Variable(
+            ("x", "y"), np.array([[1.5, np.nan, 2.0], [3.0, 4.0, np.nan]], "f4")
+        )
+        assert getattr(v, name)().dtype == np.float32
+        assert getattr(v, name)("x").dtype == np.float32
+
     @pytest.mark.parametrize("skipna", [True, False, None])
     @pytest.mark.parametrize("q", [0.25, [0.50], [0.25, 0.75]])
     @pytest.mark.parametrize(

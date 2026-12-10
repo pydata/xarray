@@ -105,6 +105,10 @@ Bug Fixes
   the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 
+- Fix ``min``, ``max``, ``mean``, ``std``, ``var`` and ``median`` over all dimensions
+  returning ``float64`` for ``float32`` data when bottleneck is used without numbagg
+  (:issue:`6876`, :pull:`11976`).
+  By `sohailshk <https://github.com/sohailshk>`_.
 
 Documentation
 ~~~~~~~~~~~~~
