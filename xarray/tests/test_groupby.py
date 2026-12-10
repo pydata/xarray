@@ -3955,6 +3955,125 @@ class TestSeasonGrouperAndResampler:
         result_unit, _ = np.datetime_data(result.time.dtype)
         assert result_unit == time_unit
 
+    @pytest.mark.parametrize(
+        "use_cftime",
+        [
+            pytest.param(False, id="datetime64"),
+            pytest.param(True, marks=requires_cftime, id="cftime"),
+        ],
+    )
+    def test_season_resampler_incomplete_non_dj_boundaries(
+        self, use_cftime: bool
+    ) -> None:
+        # Contiguous quarterly series starting mid-Q4 (Nov 2020 -> Dec 2022)
+        time = date_range("2020-11-01", "2022-12-31", freq="MS", use_cftime=use_cftime)
+        da = DataArray(time.year.astype(float), dims="time", coords={"time": time})
+        actual = da.resample(
+            time=SeasonResampler(["JFM", "AMJ", "JAS", "OND"], drop_incomplete=True)
+        ).mean()
+        expected_time = date_range(
+            "2021-01-01", "2022-10-01", freq="QS", use_cftime=use_cftime
+        )
+        expected = DataArray(
+            [2021.0, 2021.0, 2021.0, 2021.0, 2022.0, 2022.0, 2022.0, 2022.0],
+            dims="time",
+            coords={"time": expected_time},
+        )
+        assert_identical(actual, expected)
+
+        # Single-season resampler starting mid-season (Jul 2020 -> Dec 2022)
+        t_jjas = date_range(
+            "2020-07-01", "2022-12-31", freq="MS", use_cftime=use_cftime
+        )
+        da_jjas = DataArray(
+            t_jjas.year.astype(float), dims="time", coords={"time": t_jjas}
+        )
+        actual_jjas = da_jjas.resample(
+            time=SeasonResampler(["JJAS"], drop_incomplete=True)
+        ).mean()
+        expected_jjas = DataArray(
+            [2021.0, 2022.0],
+            dims="time",
+            coords={
+                "time": date_range(
+                    "2021-06-01", periods=2, freq="YS-JUN", use_cftime=use_cftime
+                )
+            },
+        )
+        assert_identical(actual_jjas, expected_jjas)
+
+    @pytest.mark.parametrize(
+        "use_cftime",
+        [
+            pytest.param(False, id="datetime64"),
+            pytest.param(True, marks=requires_cftime, id="cftime"),
+        ],
+    )
+    @pytest.mark.parametrize("drop_incomplete", [True, False])
+    def test_season_resampler_with_missing_seasons(
+        self, use_cftime: bool, drop_incomplete: bool
+    ) -> None:
+        # Missing JJA 2020 between MAM 2020 and SON 2020..SON 2021
+        t1 = date_range("2020-03-01", "2020-05-31", freq="MS", use_cftime=use_cftime)
+        t2 = date_range("2020-09-01", "2021-11-30", freq="MS", use_cftime=use_cftime)
+        time = xr.CFTimeIndex(t1.append(t2)) if use_cftime else t1.append(t2)
+        da = DataArray(
+            (time.year * 100 + time.month).astype(float),
+            dims="time",
+            coords={"time": time},
+        )
+        actual = da.resample(
+            time=SeasonResampler(
+                ["DJF", "MAM", "JJA", "SON"], drop_incomplete=drop_incomplete
+            )
+        ).mean()
+        expected_time = date_range(
+            "2020-03-01", "2021-09-01", freq="QS-DEC", use_cftime=use_cftime
+        )
+        expected = DataArray(
+            [
+                202004.0,
+                np.nan,
+                202010.0,
+                (202012.0 + 202101.0 + 202102.0) / 3.0,
+                202104.0,
+                202107.0,
+                202110.0,
+            ],
+            dims="time",
+            coords={"time": expected_time},
+        )
+        assert_allclose(actual, expected)
+
+    def test_season_resampler_excluded_leading_trailing_months(self) -> None:
+        # Series starts in Dec 2019 and ends in Jan 2022, outside ["JJA", "SON"]
+        time = pd.date_range("2019-12-01", "2022-01-31", freq="MS")
+        da = DataArray(time.year.astype(float), dims="time", coords={"time": time})
+        actual = da.resample(time=SeasonResampler(["JJA", "SON"])).mean()
+        expected = DataArray(
+            [2020.0, 2020.0, 2021.0, 2021.0],
+            dims="time",
+            coords={
+                "time": pd.DatetimeIndex(
+                    ["2020-06-01", "2020-09-01", "2021-06-01", "2021-09-01"]
+                )
+            },
+        )
+        assert_identical(actual, expected)
+
+    def test_season_resampler_empty_or_all_incomplete_raises(self) -> None:
+        # No observations match requested seasons
+        t_win = pd.date_range("2020-01-01", "2020-02-28", freq="MS")
+        da_win = DataArray([1.0, 2.0], dims="time", coords={"time": t_win})
+        with pytest.raises(ValueError, match="No observations match seasons"):
+            da_win.resample(time=SeasonResampler(["JJA"]))
+
+        # Only incomplete season(s) remain under drop_incomplete=True
+        t_inc = pd.date_range("2020-07-01", "2020-07-31", freq="D")
+        da_inc = DataArray(np.ones(len(t_inc)), dims="time", coords={"time": t_inc})
+        with pytest.raises(ValueError, match="No complete seasons found"):
+            da_inc.resample(time=SeasonResampler(["JJA"], drop_incomplete=True))
+
 
 def test_datetime_mean(use_dask, use_cftime):
     ds = xr.Dataset(
