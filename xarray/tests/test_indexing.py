@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from xarray import DataArray, Dataset, Variable, concat
+from xarray.backends import BackendArray
 from xarray.core import indexing, nputils
 from xarray.core.indexes import PandasIndex, PandasMultiIndex
 from xarray.core.types import T_Xarray
@@ -22,6 +23,7 @@ from xarray.tests import (
     raise_if_dask_computes,
     requires_dask,
     requires_pandas_3,
+    requires_sparse,
 )
 from xarray.tests.arrays import DuckArrayWrapper
 
@@ -304,6 +306,7 @@ class TestLazyArray:
             (slice(None), 4, slice(0, 4, 1)),
             (slice(1, -3), 7, slice(1, 4, 1)),
             (slice(None, None, -1), 8, slice(7, None, -1)),
+            (slice(-4, None, -1), 3, slice(0, 0, 1)),
             (np.array([-1, 3, -2]), 5, np.array([4, 3, 3])),
         ),
     )
@@ -814,9 +817,16 @@ def get_indexers(
 
 @pytest.mark.parametrize("size", [100, 99])
 @pytest.mark.parametrize(
-    "sl", [slice(1, -1, 1), slice(None, -1, 2), slice(-1, 1, -1), slice(-1, 1, -2)]
+    "sl",
+    [
+        slice(1, -1, 1),
+        slice(None, -1, 2),
+        slice(-1, 1, -1),
+        slice(-1, 1, -2),
+        slice(1, 1, -1),
+    ],
 )
-def test_decompose_slice(size, sl) -> None:
+def test_decompose_slice(size: int, sl: slice) -> None:
     x = np.arange(size)
     slice1, slice2 = indexing._decompose_slice(sl, size)
     expected = x[sl]
@@ -1162,6 +1172,24 @@ def test_as_indexable(array, expected_type):
     assert isinstance(actual, expected_type)
 
 
+@requires_sparse
+@pytest.mark.parametrize(
+    "key",
+    [
+        pytest.param(np.array([1, 2]), id="vector"),
+        pytest.param(np.array([[0, 2], [3, 1]]), id="multidimensional"),
+    ],
+)
+def test_pandas_indexing_sparse_indexer(key: np.ndarray) -> None:
+    import sparse
+
+    labels = np.array([10, 20, 30, 40])
+    adapter = indexing.PandasIndexingAdapter(pd.Index(labels))
+    indexer = indexing.VectorizedIndexer((sparse.COO.from_numpy(key),))
+    actual = adapter.vindex[indexer]
+    assert_array_equal(np.asarray(actual), labels[key])
+
+
 def test_indexing_1d_object_array() -> None:
     items = (np.arange(3), np.arange(6))
     arr = DataArray(np.array(items, dtype=object))
@@ -1266,6 +1294,39 @@ def test_backend_indexing_non_numpy() -> None:
         raw_indexing_method=array.__getitem__,
     )
     np.testing.assert_array_equal(indexed.array, np.array([1]))
+
+
+@pytest.mark.parametrize(
+    "keys",
+    [
+        (slice(1, 1, -1),),
+        (slice(-4, None, -1),),
+        (slice(1, 3, -1),),
+        (slice(None, -1, -1),),
+        # Reversing an empty negative-step selection stays empty, as in NumPy.
+        (slice(1, 1, -1), slice(None, None, -1)),
+    ],
+)
+def test_lazily_indexed_empty_negative_step_slice(keys: tuple[slice, ...]) -> None:
+    data = np.arange(3.0)
+
+    class BasicBackendArray(BackendArray):
+        shape = data.shape
+        dtype = data.dtype
+
+        def __getitem__(self, key: indexing.ExplicitIndexer) -> np.ndarray:
+            return indexing.explicit_indexing_adapter(
+                key, self.shape, indexing.IndexingSupport.BASIC, data.__getitem__
+            )
+
+    variable = Variable("x", indexing.LazilyIndexedArray(BasicBackendArray()))
+    expected = data
+    actual = variable
+    for key in keys:
+        expected = expected[key]
+        actual = actual.isel(x=key)
+    actual = actual.load()
+    assert_array_equal(actual.values, expected)
 
 
 @requires_pandas_3

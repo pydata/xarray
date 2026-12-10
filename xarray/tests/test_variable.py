@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import operator
 import warnings
 from abc import ABC
+from collections.abc import Callable
 from copy import copy, deepcopy
 from datetime import datetime, timedelta
 from textwrap import dedent
@@ -77,6 +79,9 @@ def var():
     [
         np.array(["a", "bc", "def"], dtype=object),
         np.array(["2019-01-01", "2019-01-02", "2019-01-03"], dtype="datetime64[ns]"),
+        np.array([datetime(2000, 1, 1), datetime(2000, 1, 2)], dtype=object),
+        np.array([timedelta(seconds=1), timedelta(seconds=2)], dtype=object),
+        np.array([1, "a"], dtype=object),
     ],
 )
 def test_as_compatible_data_writeable(data):
@@ -90,6 +95,63 @@ def test_as_compatible_data_writeable(data):
     assert as_compatible_data(data).flags.writeable
     if not has_pandas_3:
         pd.reset_option("mode.copy_on_write")
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param(np.array(["a", "bc"], dtype=object), id="string"),
+        pytest.param(np.array([1, 2], dtype=object), id="integer"),
+        pytest.param(np.array([datetime(2000, 1, 1)], dtype=object), id="datetime"),
+        pytest.param(np.array([timedelta(seconds=1)], dtype=object), id="timedelta"),
+        pytest.param(
+            np.array([np.datetime64("2000-01-01", "s")], dtype=object),
+            id="datetime64",
+        ),
+        # GH11484: labelled "mixed" / "datetime" by infer_dtype, but must still be
+        # handled exactly like the pd.Series roundtrip handles them
+        pytest.param(
+            np.array([pd.Timestamp("2000"), np.datetime64("2000-01-02")], dtype=object),
+            id="timestamp-and-datetime64",
+        ),
+        pytest.param(
+            np.array(
+                [pd.Timestamp("2000", tz="UTC"), pd.Timestamp("2000", tz="US/Eastern")],
+                dtype=object,
+            ),
+            id="mixed-timezones",
+        ),
+        pytest.param(
+            np.array(
+                [datetime(2000, 1, 1, tzinfo=pytz.utc), datetime(2000, 1, 1)],
+                dtype=object,
+            ),
+            id="tz-aware-and-naive",
+        ),
+    ],
+)
+# TODO: remove the infer_string parametrization (and the filterwarnings mark)
+#       once the option is removed in pandas 4.0
+@pytest.mark.filterwarnings("ignore:The 'future.infer_string' option is deprecated")
+@pytest.mark.parametrize("infer_string", [False, True])
+def test_as_compatible_data_object_matches_pandas_roundtrip(data, infer_string):
+    # GH11470: skipping the pd.Series roundtrip must not change the result
+    with pd.option_context("future.infer_string", infer_string):
+        expected = np.asarray(pd.Series(data, copy=False))
+        actual = as_compatible_data(data)
+    assert actual.dtype == expected.dtype
+    np.testing.assert_array_equal(actual, expected)
+
+
+# TODO: remove the option_context (and the filterwarnings mark) once the option
+#       is removed in pandas 4.0
+@pytest.mark.filterwarnings("ignore:The 'future.infer_string' option is deprecated")
+def test_as_compatible_data_object_strings_keep_none():
+    # GH11470: object strings are returned as-is, so None is not turned into NaN
+    # like the pd.Series roundtrip does when pandas infers the str dtype
+    data = np.array(["a", None], dtype=object)
+    with pd.option_context("future.infer_string", True):
+        assert as_compatible_data(data)[1] is None
 
 
 class VariableSubclassobjects(NamedArraySubclassobjects, ABC):
@@ -3296,3 +3358,76 @@ def test_explicitly_indexed_array_preserved() -> None:
     var = Variable(["x"], arr)
     result = var.drop_encoding()
     assert isinstance(result._data, indexing.ExplicitlyIndexed)
+
+
+@pytest.mark.parametrize("constructor", [Variable, DataArray])
+@pytest.mark.parametrize("dtype", [np.int64, np.float64])
+@pytest.mark.parametrize(
+    "operation, expected",
+    [
+        (operator.gt, [False, True, False]),
+        (operator.ge, [False, True, True]),
+        (operator.lt, [False, False, False]),
+        (operator.le, [False, False, True]),
+        (operator.eq, [False, False, True]),
+        (operator.ne, [True, True, False]),
+    ],
+)
+def test_comparison_with_masked_array(
+    constructor: type[Variable | DataArray],
+    dtype: type[np.int64 | np.float64],
+    operation: Callable,
+    expected: list[bool],
+    use_dask: bool,
+) -> None:
+    array = constructor(dims="x", data=[0, 1, 2])
+    if use_dask:
+        array = array.chunk()
+    masked = np.ma.array([0, 0, 2], mask=[True, False, False], dtype=dtype)
+    with raise_if_dask_computes():
+        actual = operation(array, masked)
+    assert actual.dtype == np.dtype(bool)
+    assert_identical(actual, constructor(dims="x", data=expected))
+    assert_array_equal(masked.data, [0, 0, 2])
+    assert_array_equal(masked.mask, [True, False, False])
+
+
+@pytest.mark.parametrize("mask", [True, False])
+def test_comparison_with_masked_scalar(mask: bool) -> None:
+    array = Variable("x", [0, 1, 2])
+    masked = np.ma.array(1, mask=mask)
+    actual = array >= masked
+    expected = [False, False, False] if mask else [False, True, True]
+    assert actual.dtype == np.dtype(bool)
+    assert_identical(actual, Variable("x", expected))
+
+
+@pytest.mark.parametrize("constructor", [Variable, DataArray])
+def test_inplace_binary_op_with_masked_array(
+    constructor: type[Variable | DataArray],
+) -> None:
+    array = constructor(dims="x", data=[1.0, 2.0, 3.0])
+    masked = np.ma.array([1.0, 2.0, 3.0], mask=[False, True, False])
+    array += masked
+    assert_identical(array, constructor(dims="x", data=[2.0, np.nan, 6.0]))
+    assert_array_equal(masked.data, [1.0, 2.0, 3.0])
+    assert_array_equal(masked.mask, [False, True, False])
+
+
+@pytest.mark.parametrize("constructor", [Variable, DataArray])
+def test_inplace_binary_op_with_unmasked_integer_array(
+    constructor: type[Variable | DataArray],
+) -> None:
+    array = constructor(dims="x", data=[1, 2, 3])
+    array += np.ma.array([1, 2, 3])
+    assert_identical(array, constructor(dims="x", data=[2, 4, 6]))
+
+
+def test_comparison_with_masked_array_broadcast() -> None:
+    array = Variable(("x", "y"), [[0, 1, 2], [2, 1, 0]])
+    masked = np.ma.array([0, 0, 2], mask=[True, False, False])
+    actual = array == masked
+    assert actual.dtype == np.dtype(bool)
+    assert_identical(
+        actual, Variable(("x", "y"), [[False, False, True], [False, False, False]])
+    )

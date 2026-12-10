@@ -41,9 +41,10 @@ from xarray.namedarray.pycompat import (
 )
 
 if TYPE_CHECKING:
+    from typing import Self
+
     from xarray.core.extension_array import PandasExtensionArray
     from xarray.core.indexes import Index
-    from xarray.core.types import Self
     from xarray.core.variable import Variable
     from xarray.namedarray._typing import Shape, duckarray
     from xarray.namedarray.parallelcompat import ChunkManagerEntrypoint
@@ -278,6 +279,8 @@ def normalize_slice(sl: slice, size: int) -> slice:
     slice(9, None, -1)
     """
     start, stop, step = sl.indices(size)
+    if start < 0:
+        return slice(0, 0, 1)
     return slice(start, stop if stop >= 0 else None, step)
 
 
@@ -1279,6 +1282,8 @@ def _decompose_slice(key: slice, size: int) -> tuple[slice, slice]:
     if step > 0:
         # If key already has a positive step, use it as is in the backend
         return key, slice(None)
+    elif start <= stop:
+        return slice(0, 0), slice(None)
     else:
         # determine stop precisely for step > 1 case
         # Use the range object to do the calculation
@@ -1791,7 +1796,7 @@ class NumpyIndexingAdapter(IndexingAdapter):
             array[key] = value
         except ValueError as exc:
             # More informative exception if read-only view
-            if not array.flags.writeable and not array.flags.owndata:
+            if not getattr(array.flags, "writeable", True) and not array.flags.owndata:
                 raise ValueError(
                     "Assignment destination is a view.  "
                     "Do you want to .copy() array first?"
@@ -2090,7 +2095,13 @@ class PandasIndexingAdapter(IndexingAdapter):
     def _index_get(
         self, indexer: ExplicitIndexer, func_name: str
     ) -> PandasIndexingAdapter | np.ndarray:
-        key = indexer.tuple
+        indexer = type(indexer)(
+            tuple(
+                to_numpy(k) if is_duck_array(k) and not isinstance(k, np.ndarray) else k
+                for k in indexer.tuple
+            )
+        )
+        key: Any = indexer.tuple
 
         if len(key) == 1:
             # unpack key so it can index a pandas.Index object (pandas.Index

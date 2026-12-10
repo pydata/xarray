@@ -26,6 +26,7 @@ from packaging.version import Version
 
 import xarray as xr  # only for Dataset and DataArray
 from xarray.compat.array_api_compat import to_like_array
+from xarray.compat.pdcompat import pandas_infers_string_dtype
 from xarray.computation import ops
 from xarray.computation.arithmetic import VariableArithmetic
 from xarray.core import common, dtypes, duck_array_ops, indexing, nputils, utils
@@ -264,12 +265,39 @@ def _possibly_convert_objects(values):
     3.0.0 pandas, object dtype inputs are cast to strings by `pandas.Series`
     but we output them as object dtype with the input metadata preserved as well.
 
-
     * datetime.datetime
     * datetime.timedelta
     * pd.Timestamp
     * pd.Timedelta
+
+    When pandas string inference is enabled, building that ``pd.Series`` is
+    expensive for string data (GH11470). So if ``pd.api.types.infer_dtype``
+    labels the values as a type the roundtrip never converts, they are returned
+    unchanged. Anything datetime-like, as well as "mixed" and "empty" (which may
+    hide datetime-likes), still goes through the roundtrip.
     """
+    not_converted_by_pandas = {
+        "string",
+        "bytes",
+        "integer",
+        "floating",
+        "mixed-integer",
+        "mixed-integer-float",
+        "decimal",
+        "complex",
+        "boolean",
+        "date",
+        "time",
+        "period",
+        "interval",
+    }
+    if (
+        pandas_infers_string_dtype()
+        and pd.api.types.infer_dtype(values.ravel(), skipna=True)
+        in not_converted_by_pandas
+    ):
+        return values
+
     as_series = pd.Series(values.ravel(), copy=False)
     result = np.asarray(as_series).reshape(values.shape)
     if not result.flags.writeable:
@@ -290,6 +318,20 @@ def _possibly_convert_objects(values):
     ):
         result = result.view(values.dtype)
     return result
+
+
+def _pandas_compatible_time_dtype(dtype: np.dtype) -> np.dtype:
+    """Return the datetime64 or timedelta64 dtype that pandas converts ``dtype`` to.
+
+    pandas only supports the units s, ms, us and ns: coarser units become s and
+    finer units become ns.
+    """
+    unit, _ = np.datetime_data(dtype)
+    if unit in ("Y", "M", "W", "D", "h", "m"):
+        return np.dtype(f"{dtype.kind}8[s]")
+    if unit in ("ps", "fs", "as"):
+        return np.dtype(f"{dtype.kind}8[ns]")
+    return dtype
 
 
 def as_compatible_data(
@@ -362,7 +404,13 @@ def as_compatible_data(
     if not is_numpy and (
         hasattr(data, "__array_function__") or hasattr(data, "__array_namespace__")
     ):
-        return cast("T_DuckArray", data)
+        duck_data = cast("duckarray[Any, Any]", data)
+        if isinstance(duck_data.dtype, np.dtype) and duck_data.dtype.kind in "mM":
+            # match the unit conversion of numpy data in _possibly_convert_objects
+            dtype = _pandas_compatible_time_dtype(duck_data.dtype)
+            if dtype != duck_data.dtype:
+                duck_data = duck_array_ops.astype(duck_data, dtype)
+        return cast("T_DuckArray", duck_data)
 
     # anything left will be converted to `numpy.ndarray`, including `numpy` scalars
     data = np.asarray(data)
@@ -1129,6 +1177,7 @@ class Variable(
                 value = Variable(dims[-value.ndim :], value)
         # broadcast to become assignable
         value = value.set_dims(dims).data
+        value = to_like_array(value, self._data)
 
         if new_order:
             value = duck_array_ops.asarray(value)
@@ -2660,15 +2709,27 @@ class Variable(
         if keep_attrs is None:
             keep_attrs = _get_keep_attrs(default=True)
         with np.errstate(all="ignore"):
-            result = self.__array_wrap__(f(self.data, *args, **kwargs))
-            if keep_attrs:
-                result.attrs = self.attrs
-            return result
+            data = f(self.data, *args, **kwargs)
+        if data is NotImplemented:
+            # unary operators have no reflected fallback, e.g. dask's ``~`` on floats
+            raise TypeError(
+                f"unsupported operand type for {getattr(f, '__name__', f)}: "
+                f"{type(self.data).__name__} with dtype {self.dtype}"
+            )
+        result = self.__array_wrap__(data)
+        if keep_attrs:
+            result.attrs = self.attrs
+        return result
 
     @override
-    def _binary_op(self, other, f, reflexive=False):
+    def _binary_op(
+        self, other: Any, f: Callable, reflexive: bool = False
+    ) -> Variable[Shape, Any, DimType_co]:
         if isinstance(other, xr.DataTree | xr.DataArray | xr.Dataset):
             return NotImplemented
+        if isinstance(other, np.ma.MaskedArray):
+            # replace masked values by NaN, like the Variable constructor (GH1792)
+            other = as_compatible_data(other)
         if reflexive and issubclass(type(self), type(other)):
             other_data, self_data, dims = _broadcast_compat_data(other, self)
         else:
@@ -2695,6 +2756,10 @@ class Variable(
     def _inplace_binary_op(self, other, f):
         if isinstance(other, xr.Dataset):
             raise TypeError("cannot add a Dataset to a Variable in-place")
+        if isinstance(other, np.ma.MaskedArray):
+            # replace masked values by NaN, like in _binary_op (GH1792), but
+            # keep the dtype if nothing is masked so that integers still work
+            other = as_compatible_data(other) if np.ma.is_masked(other) else other.data
         self_data, other_data, dims = _broadcast_compat_data(self, other)
         if dims != self.dims:
             raise ValueError("dimensions cannot change for in-place operations")
@@ -2726,13 +2791,12 @@ class Variable(
         isel.
         """
         if dim is None and axis is None:
-            warnings.warn(
+            emit_user_level_warning(
                 "Behaviour of argmin/argmax with neither dim nor axis argument will "
                 "change to return a dict of indices of each dimension. To get a "
                 "single, flat index, please use np.argmin(da.data) or "
                 "np.argmax(da.data) instead of da.argmin() or da.argmax().",
                 FutureWarning,
-                stacklevel=3,
             )
 
         argminmax_func = getattr(duck_array_ops, argminmax)

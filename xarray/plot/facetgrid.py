@@ -2,18 +2,19 @@ from __future__ import annotations
 
 import functools
 import itertools
-import warnings
 from collections.abc import Callable, Hashable, Iterable, MutableMapping
-from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Literal, Self, cast
 
 import numpy as np
 
 from xarray.core.formatting import format_item
 from xarray.core.types import HueStyleOptions, T_DataArrayOrSet
+from xarray.core.utils import emit_user_level_warning
 from xarray.plot.utils import (
     _LINEWIDTH_RANGE,
     _MARKERSIZE_RANGE,
     _add_legend,
+    _check_col_wrap,
     _determine_guide,
     _get_nice_quiver_magnitude,
     _group_hue_values,
@@ -27,12 +28,15 @@ from xarray.plot.utils import (
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
+    from matplotlib.backend_bases import RendererBase
     from matplotlib.cm import ScalarMappable
     from matplotlib.colorbar import Colorbar
     from matplotlib.figure import Figure
     from matplotlib.legend import Legend
     from matplotlib.quiver import QuiverKey
     from matplotlib.text import Annotation
+    from matplotlib.transforms import Bbox
+    from mpl_toolkits.mplot3d.axis3d import Axis
 
     from xarray.core.dataarray import DataArray
     from xarray.core.dataset import Dataset
@@ -54,6 +58,17 @@ def _nicetitle(coord, value, maxchar, template):
         title = title[: (maxchar - 3)] + "..."
 
     return title
+
+
+def _get_tightbbox_with_label(
+    axis: Axis, renderer: RendererBase | None = None, *, for_layout_only: bool = False
+) -> Bbox | None:
+    """Bounding box of a 3d axis that includes its label, also for the layout.
+
+    ``Axis3D.get_tightbbox`` leaves out the label when ``for_layout_only=True``, so
+    the layout engines would let it overlap neighbouring subplots.
+    """
+    return type(axis).get_tightbbox(axis, renderer)
 
 
 def _auto_grid(
@@ -79,9 +94,6 @@ def _auto_grid(
         ncol -= 1
 
     return ncol, nrow
-
-
-T_FacetGrid = TypeVar("T_FacetGrid", bound="FacetGrid")
 
 
 class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
@@ -112,6 +124,8 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
     axs : ndarray of matplotlib.axes.Axes
         Array containing axes in corresponding position, as returned from
         :py:func:`matplotlib.pyplot.subplots`.
+    axes : ndarray of matplotlib.axes.Axes
+        Alias of ``axs``, which is the preferred name.
     col_labels : list of matplotlib.text.Annotation
         Column titles.
     row_labels : list of matplotlib.text.Annotation
@@ -192,6 +206,8 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
         """
         import matplotlib.pyplot as plt
 
+        _check_col_wrap(col_wrap, row, col)
+
         # Handle corner case of nonunique coordinates
         rep_col = col is not None and not data[col].to_index().is_unique
         rep_row = row is not None and not data[row].to_index().is_unique
@@ -209,8 +225,8 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
             ncol = len(data[col])
             nfacet = nrow * ncol
             if col_wrap is not None:
-                warnings.warn(
-                    "Ignoring col_wrap since both col and row were passed", stacklevel=2
+                emit_user_level_warning(
+                    "Ignoring col_wrap since both col and row were passed"
                 )
         elif row and not col:
             single_group = row
@@ -264,6 +280,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
             squeeze=False,
             figsize=figsize,
             subplot_kw=subplot_kws,
+            layout="constrained",
         )
 
         # Set up the lists of names for the row and column facet variables
@@ -318,26 +335,11 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
 
     @property
     def axes(self) -> np.ndarray:
-        warnings.warn(
-            (
-                "self.axes is deprecated since 2022.11 in order to align with "
-                "matplotlibs plt.subplots, use self.axs instead."
-            ),
-            FutureWarning,
-            stacklevel=2,
-        )
+        """Alias of :py:attr:`axs`, which is the preferred name."""
         return self.axs
 
     @axes.setter
     def axes(self, axs: np.ndarray) -> None:
-        warnings.warn(
-            (
-                "self.axes is deprecated since 2022.11 in order to align with "
-                "matplotlibs plt.subplots, use self.axs instead."
-            ),
-            FutureWarning,
-            stacklevel=2,
-        )
         self.axs = axs
 
     @property
@@ -349,12 +351,12 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
         return self.axs[-1, :]
 
     def map_dataarray(
-        self: T_FacetGrid,
+        self: FacetGrid[DataArray],
         func: Callable,
         x: Hashable | None,
         y: Hashable | None,
         **kwargs: Any,
-    ) -> T_FacetGrid:
+    ) -> FacetGrid[DataArray]:
         """Apply a plotting function to a 2d facet's subset of the data.
 
         This is more convenient and less general than ``FacetGrid.map``
@@ -422,10 +424,12 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
         if kwargs.get("add_colorbar", True):
             self.add_colorbar(**cbar_kwargs)
 
+        self._label_outer_3d_axes()
+
         return self
 
     def map_plot1d(
-        self: T_FacetGrid,
+        self: FacetGrid[DataArray],
         func: Callable,
         x: Hashable | None,
         y: Hashable | None,
@@ -435,7 +439,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
         markersize: Hashable | None = None,
         linewidth: Hashable | None = None,
         **kwargs: Any,
-    ) -> T_FacetGrid:
+    ) -> FacetGrid[DataArray]:
         """Apply a plotting function to a 1d facet's subset of the data.
 
         This is more convenient and less general than ``FacetGrid.map``
@@ -523,14 +527,13 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
 
         add_labels_ = np.zeros(self.axs.shape + (3,), dtype=bool)
         if coords_to_plot["z"] is not None:
-            # 3d plots looks better with all labels. 3d plots can't sharex either so it
-            # is easy to get lost while rotating the plots:
+            # 3d plots are labelled on the outer subplots at the end, depending on
+            # the viewing angle (see _label_outer_3d_axes):
             add_labels_[:] = True
         else:
             # Subplots should have labels on the left and bottom edges only:
             add_labels_[-1, :, 0] = True  # x
             add_labels_[:, 0, 1] = True  # y
-            # add_labels_[:, :, 2] = True  # z
 
         # Set up the lists of names for the row and column facet variables:
         if self._single_group:
@@ -605,10 +608,12 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
 
             self.add_colorbar(**cbar_kwargs)
 
+        self._label_outer_3d_axes()
+
         return self
 
     def map_dataarray_line(
-        self: T_FacetGrid,
+        self: FacetGrid[DataArray],
         func: Callable,
         x: Hashable | None,
         y: Hashable | None,
@@ -616,7 +621,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
         add_legend: bool = True,
         _labels=None,
         **kwargs: Any,
-    ) -> T_FacetGrid:
+    ) -> FacetGrid[DataArray]:
         from xarray.plot.dataarray_plot import _infer_line_data
 
         for d, ax in zip(self.name_dicts.flat, self.axs.flat, strict=True):
@@ -650,7 +655,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
         return self
 
     def map_dataset(
-        self: T_FacetGrid,
+        self: FacetGrid[Dataset],
         func: Callable,
         x: Hashable | None = None,
         y: Hashable | None = None,
@@ -658,7 +663,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
         hue_style: HueStyleOptions = None,
         add_guide: bool | None = None,
         **kwargs: Any,
-    ) -> T_FacetGrid:
+    ) -> FacetGrid[Dataset]:
         from xarray.plot.dataset_plot import _infer_meta_data
 
         kwargs["add_guide"] = False
@@ -718,15 +723,63 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
         if not self._finalized:
             self.set_axis_labels(*axlabels)
             self.set_titles()
-            self.fig.tight_layout()
 
             for ax, namedict in zip(self.axs.flat, self.name_dicts.flat, strict=True):
                 if namedict is None:
                     ax.set_visible(False)
+                    # hidden 3d axes break the layout engine (no bounding box)
+                    ax.set_in_layout(False)
 
             self._finalized = True
 
-    def _adjust_fig_for_guide(self, guide) -> None:
+    def _label_outer_3d_axes(self) -> None:
+        """Only label the axes of the outer 3d subplots, like in 2d grids.
+
+        The horizontal axes are labelled on the lowest subplot of each column. The
+        vertical axis is labelled on the leftmost or rightmost subplot of each row,
+        depending on which side of the box matplotlib draws it for the current view.
+        This needs a draw, so call it once the grid is complete.
+        """
+        if not any(ax.name == "3d" for ax in self.axs.flat):
+            return
+        visible = np.array(
+            [[name is not None for name in row] for row in self.name_dicts]
+        )
+        outer_bottom = np.zeros_like(visible)
+        outer_left = np.zeros_like(visible)
+        outer_right = np.zeros_like(visible)
+        for i, row in enumerate(visible):
+            if row.any():
+                outer_left[i, np.flatnonzero(row)[0]] = True
+                outer_right[i, np.flatnonzero(row)[-1]] = True
+        for j, col in enumerate(visible.T):
+            if col.any():
+                outer_bottom[np.flatnonzero(col)[-1], j] = True
+
+        # all subplots share the view, so the first one tells where the labels are
+        ax0 = self.axs.flat[0]
+        vertical = "xyz"[getattr(ax0, "_vertical_axis", 2)]
+        self.fig.draw_without_rendering()
+        box = ax0.get_window_extent()
+        axes_center = box.x0 + box.width / 2
+        for name in "xyz":
+            if name != vertical:
+                outer = outer_bottom
+            else:
+                label = getattr(ax0, f"{name}axis").label.get_window_extent()
+                right = label.x0 + label.width / 2 > axes_center
+                outer = outer_right if right else outer_left
+            for ax, is_outer in zip(self.axs.flat, outer.flat, strict=True):
+                if not is_outer:
+                    getattr(ax, f"set_{name}label")("")
+
+        # matplotlib leaves the axis labels of 3d axes out of the layout, so the
+        # remaining outer labels could overlap the neighbouring subplots or be cut off:
+        for ax in self.axs.flat:
+            for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
+                axis.get_tightbbox = functools.partial(_get_tightbbox_with_label, axis)
+
+    def _adjust_fig_for_guide(self, guide: Legend) -> None:
         # Draw the plot to set the bounding boxes correctly
         if hasattr(self.fig.canvas, "get_renderer"):
             renderer = self.fig.canvas.get_renderer()
@@ -740,18 +793,8 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
         total_width = figure_width + guide_width
         self.fig.set_figwidth(total_width)
 
-        # Draw the plot again to get the new transformations
-        self.fig.draw(renderer)
-
-        # Now calculate how much space we need on the right side
-        guide_width = guide.get_window_extent(renderer).width / self.fig.dpi
-        space_needed = guide_width / total_width + 0.02
-        # margin = .01
-        # _space_needed = margin + space_needed
-        right = 1 - space_needed
-
-        # Place the subplot axes to give space for the legend
-        self.fig.subplots_adjust(right=right)
+        # The constrained layout engine makes room for the guide, as long as it
+        # was placed with an "outside" location.
 
     def add_legend(
         self,
@@ -761,7 +804,9 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
         **kwargs: Any,
     ) -> None:
         if use_legend_elements:
-            self.figlegend = _add_legend(**kwargs)
+            self.figlegend = _add_legend(
+                loc=kwargs.pop("loc", "outside right upper"), **kwargs
+            )
         else:
             assert self._hue_var is not None
             handles: Any = self._mappables[-1]
@@ -778,7 +823,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
                 handles=handles,
                 labels=labels,
                 title=label if label is not None else label_from_attrs(self._hue_var),
-                loc=kwargs.pop("loc", "center right"),
+                loc=kwargs.pop("loc", "outside center right"),
                 **kwargs,
             )
         self._adjust_fig_for_guide(self.figlegend)
@@ -1012,9 +1057,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
             ):
                 tick.label1.set_fontsize(fontsize)
 
-    def map(
-        self: T_FacetGrid, func: Callable, *args: Hashable, **kwargs: Any
-    ) -> T_FacetGrid:
+    def map(self, func: Callable, *args: Hashable, **kwargs: Any) -> Self:
         """Apply a plotting function to each facet's subset of the data.
 
         Parameters
@@ -1102,18 +1145,17 @@ def _easy_facetgrid(
         subplot_kws=subplot_kws,
     )
 
+    # the kind says whether data is a DataArray or a Dataset
     if kind == "line":
-        return g.map_dataarray_line(plotfunc, x, y, **kwargs)
-
-    if kind == "dataarray":
-        return g.map_dataarray(plotfunc, x, y, **kwargs)
-
-    if kind == "plot1d":
-        return g.map_plot1d(plotfunc, x, y, **kwargs)
-
-    if kind == "dataset":
-        return g.map_dataset(plotfunc, x, y, **kwargs)
-
-    raise ValueError(
-        f"kind must be one of `line`, `dataarray`, `dataset` or `plot1d`, got {kind}"
-    )
+        cast("FacetGrid[DataArray]", g).map_dataarray_line(plotfunc, x, y, **kwargs)
+    elif kind == "dataarray":
+        cast("FacetGrid[DataArray]", g).map_dataarray(plotfunc, x, y, **kwargs)
+    elif kind == "plot1d":
+        cast("FacetGrid[DataArray]", g).map_plot1d(plotfunc, x, y, **kwargs)
+    elif kind == "dataset":
+        cast("FacetGrid[Dataset]", g).map_dataset(plotfunc, x, y, **kwargs)
+    else:
+        raise ValueError(
+            f"kind must be one of `line`, `dataarray`, `dataset` or `plot1d`, got {kind}"
+        )
+    return g

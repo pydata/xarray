@@ -4,7 +4,7 @@ import pickle
 import re
 import sys
 import warnings
-from collections.abc import Hashable
+from collections.abc import Hashable, Mapping
 from copy import copy, deepcopy
 from io import StringIO
 from textwrap import dedent
@@ -37,10 +37,11 @@ from xarray.core import dtypes, indexing, utils
 from xarray.core.common import duck_array_ops, full_like
 from xarray.core.coordinates import Coordinates, DatasetCoordinates
 from xarray.core.indexes import Index, PandasIndex
+from xarray.core.indexing import IndexSelResult
 from xarray.core.types import ArrayLike, QueryEngineOptions, QueryParserOptions
 from xarray.core.utils import is_scalar
 from xarray.groupers import SeasonResampler, TimeResampler
-from xarray.namedarray.pycompat import array_type, integer_types
+from xarray.namedarray.pycompat import integer_types
 from xarray.testing import _assert_internal_invariants
 from xarray.tests import (
     DuckArrayWrapper,
@@ -55,6 +56,7 @@ from xarray.tests import (
     create_test_data,
     dask_array_api,
     dask_array_type,
+    has_pandas_3,
     has_pyarrow,
     raise_if_dask_computes,
     requires_bottleneck,
@@ -70,12 +72,72 @@ from xarray.tests import (
 )
 from xarray.tests.indexes import ScalarIndex, XYIndex
 
-sparse_array_type = array_type("sparse")
-
 pytestmark = [
     pytest.mark.filterwarnings("error:Mean of empty slice"),
     pytest.mark.filterwarnings("error:All-NaN (slice|axis) encountered"),
 ]
+
+
+class ScalarPreservingIndex(Index):
+    def __init__(
+        self,
+        axes: Mapping[Hashable, PandasIndex],
+        scalars: Mapping[Hashable, Variable] | None = None,
+    ) -> None:
+        self.axes = dict(axes)
+        self.scalars = dict(scalars or {})
+
+    @classmethod
+    def from_variables(
+        cls, variables: Mapping[Hashable, Variable], *, options: Mapping[str, Any]
+    ) -> ScalarPreservingIndex:
+        return cls(
+            {
+                name: PandasIndex.from_variables({name: var}, options={})
+                for name, var in variables.items()
+            }
+        )
+
+    def create_variables(
+        self, variables: Mapping[Hashable, Variable] | None = None
+    ) -> dict[Hashable, Variable]:
+        result = dict(self.scalars)
+        for name, axis in self.axes.items():
+            source = (
+                {name: variables[name]} if variables and name in variables else None
+            )
+            result.update(axis.create_variables(source))
+        return result
+
+    def isel(self, indexers: Mapping[Hashable, Any]) -> ScalarPreservingIndex:
+        axes = {}
+        scalars = dict(self.scalars)
+        for name, axis in self.axes.items():
+            if axis.dim in indexers:
+                reduced = axis.isel({axis.dim: indexers[axis.dim]})
+                if reduced is None:
+                    position = np.asarray(indexers[axis.dim]).item()
+                    scalars[name] = Variable((), axis.index[position])
+                else:
+                    axes[name] = reduced
+            else:
+                axes[name] = axis
+        return type(self)(axes, scalars)
+
+    def sel(self, labels: dict[Hashable, Any]) -> IndexSelResult:
+        indexers = {}
+        for name, label in labels.items():
+            indexers.update(self.axes[name].sel({name: label}).dim_indexers)
+        return IndexSelResult(indexers)
+
+
+def create_scalar_preserving_array() -> DataArray:
+    array = DataArray(
+        np.arange(6).reshape(2, 3),
+        dims=("y", "x"),
+        coords={"y": [0, 1], "x": [10, 20, 30]},
+    )
+    return array.drop_indexes(["y", "x"]).set_xindex(["y", "x"], ScalarPreservingIndex)
 
 
 def create_append_test_data(seed=None) -> tuple[Dataset, Dataset, Dataset]:
@@ -2014,6 +2076,36 @@ class TestDataset:
         expected = Dataset({"foo": 1}, {"x": 0})
         selected = data.isel(x=0, drop=False)
         assert_identical(expected, selected)
+
+    @pytest.mark.parametrize("method", ["isel", "sel"])
+    @pytest.mark.parametrize("as_dataset", [False, True])
+    def test_drop_scalar_coordinate_rejects_partial_index_drop(
+        self, method: str, as_dataset: bool
+    ) -> None:
+        array = create_scalar_preserving_array()
+        obj = array.to_dataset(name="data") if as_dataset else array
+
+        with pytest.raises(ValueError, match="would corrupt the following index"):
+            getattr(obj, method)(x=0 if method == "isel" else 10, drop=True)
+
+    @pytest.mark.parametrize("as_dataset", [False, True])
+    @pytest.mark.parametrize("indexer", [0, DataArray(0)])
+    @pytest.mark.parametrize("extra_index", [False, True])
+    def test_drop_all_scalar_index_coordinates(
+        self, as_dataset: bool, indexer: int | DataArray, extra_index: bool
+    ) -> None:
+        array = create_scalar_preserving_array()
+        if extra_index:
+            array = array.expand_dims(z=[0, 1])
+        obj = array.to_dataset(name="data") if as_dataset else array
+
+        result = obj.isel(x=indexer, y=0, drop=True)
+        expected_coords = {"z"} if extra_index else set()
+        assert set(result.coords) == expected_coords
+        assert set(result.xindexes) == expected_coords
+        if extra_index:
+            assert_identical(result["z"], obj["z"])
+            assert isinstance(result.xindexes["z"], PandasIndex)
 
     def test_head(self) -> None:
         data = create_test_data()
@@ -4268,6 +4360,8 @@ class TestDataset:
 
     @requires_sparse
     def test_unstack_sparse(self) -> None:
+        import sparse
+
         ds = xr.Dataset(
             {"var": (("x",), np.arange(6))},
             coords={"x": [0, 1, 2] * 2, "y": (("x",), ["a"] * 3 + ["b"] * 3)},
@@ -4277,13 +4371,13 @@ class TestDataset:
         # test fill_value
         actual1 = ds.unstack("index", sparse=True)
         expected1 = ds.unstack("index")
-        assert isinstance(actual1["var"].data, sparse_array_type)
+        assert isinstance(actual1["var"].data, sparse.SparseArray)
         assert actual1["var"].variable._to_dense().equals(expected1["var"].variable)
         assert actual1["var"].data.density < 1.0
 
         actual2 = ds["var"].unstack("index", sparse=True)
         expected2 = ds["var"].unstack("index")
-        assert isinstance(actual2.data, sparse_array_type)
+        assert isinstance(actual2.data, sparse.SparseArray)
         assert actual2.variable._to_dense().equals(expected2.variable)
         assert actual2.data.density < 1.0
 
@@ -4295,7 +4389,7 @@ class TestDataset:
             {"var": (("z", "foo", "bar"), np.ones((3, 4, 5)))}, coords=coords
         )
         actual3 = ds_eye.unstack(sparse=True, fill_value=0)
-        assert isinstance(actual3["var"].data, sparse_array_type)
+        assert isinstance(actual3["var"].data, sparse.SparseArray)
         expected3 = xr.Dataset(
             {
                 "var": (
@@ -4454,6 +4548,42 @@ class TestDataset:
         d0 = D.isel(x=0)
         assert_identical(d0, x0)
 
+    @pytest.mark.parametrize(
+        "indexer, variables",
+        [(slice(0, 2), ["a"]), ([4, 5], ["c"]), ([0, 1, 4, 5], ["a", "c"])],
+    )
+    @pytest.mark.parametrize("level", [0, "variable", -1])
+    def test_to_unstacked_dataset_after_feature_selection(
+        self,
+        indexer: slice | list[int],
+        variables: list[str],
+        level: int | str,
+        use_dask: bool,
+    ) -> None:
+        data = xr.Dataset(
+            {
+                "a": (("sample", "y"), [[1, 2], [3, 4]]),
+                "b": (("sample", "y"), [[5, 6], [7, 8]]),
+                "c": (("sample", "y"), [[9, 10], [11, 12]]),
+            },
+            coords={"sample": [10, 20], "y": ["u", "v"]},
+        )
+        data["sample"].attrs["long_name"] = "sample identifier"
+        data["y"].attrs["long_name"] = "channel"
+        if use_dask:
+            data = data.chunk()
+
+        stacked = data.to_stacked_array("features", sample_dims=["sample"])
+        if level != 0:
+            stacked = stacked.reorder_levels(features=["y", "variable"])
+        selected = stacked.isel(features=indexer)
+        original = selected.copy(deep=True)
+
+        actual = selected.to_unstacked_dataset("features", level=level)
+
+        assert_identical(actual, data[variables])
+        assert_identical(selected, original)
+
     def test_to_stacked_array_to_unstacked_dataset_different_dimension(self) -> None:
         # test when variables have different dimensionality
         a, b = create_test_stacked_array()
@@ -4463,6 +4593,136 @@ class TestDataset:
         y = D.to_stacked_array("features", sample_dims)
         x = y.to_unstacked_dataset("features")
         assert_identical(D, x)
+
+    @pytest.mark.parametrize("sample_size", [1, 2])
+    @pytest.mark.parametrize("feature_size", [1, 3])
+    @pytest.mark.parametrize("level", [0, "variable", -1])
+    def test_to_unstacked_dataset_distinct_dimensions(
+        self, sample_size: int, feature_size: int, level: int | str, use_dask: bool
+    ) -> None:
+        # GH3495, GH9541: absent dimensions must not be confused with singletons.
+        data = xr.Dataset(
+            {
+                "a": (
+                    ("sample", "x"),
+                    np.arange(sample_size * feature_size).reshape(
+                        sample_size, feature_size
+                    ),
+                ),
+                "b": (
+                    ("sample", "y"),
+                    np.arange(sample_size * 2).reshape(sample_size, 2),
+                ),
+                "c": ("sample", np.arange(sample_size)),
+            },
+            coords={
+                "sample": np.arange(sample_size),
+                "x": np.arange(feature_size),
+                "y": [10, 20],
+            },
+        )
+        data["x"].attrs["units"] = "m"
+        data["sample"].attrs["long_name"] = "sample identifier"
+        if use_dask:
+            data = data.chunk({"sample": 1})
+
+        stacked = data.to_stacked_array("features", sample_dims=["sample"])
+        if level != 0:
+            stacked = stacked.reorder_levels(features=["x", "y", "variable"])
+        original = stacked.copy(deep=True)
+        with raise_if_dask_computes():
+            actual = stacked.to_unstacked_dataset("features", level=level)
+
+        assert_identical(actual, data)
+        if has_pandas_3:
+            # pandas < 3 casts the padded index levels to object
+            assert {k: v.dtype for k, v in actual.coords.items()} == {
+                k: v.dtype for k, v in data.coords.items()
+            }
+        assert_identical(stacked, original)
+        if use_dask:
+            assert all(var.chunks is not None for var in actual.data_vars.values())
+
+    @pytest.mark.parametrize("sample_size", [1, 2])
+    @pytest.mark.parametrize("feature_size", [1, 3])
+    def test_to_unstacked_dataset_multiple_dimensions(
+        self, sample_size: int, feature_size: int, use_dask: bool
+    ) -> None:
+        values = np.arange(sample_size * 2 * feature_size, dtype=float).reshape(
+            sample_size, 2, feature_size
+        )
+        values[0, 0, 0] = np.nan
+        data = xr.Dataset(
+            {
+                "temperature": (("time", "x", "y"), values),
+                "precipitation": (("time", "x", "y"), values + 100),
+            },
+            coords={
+                "time": np.arange(sample_size),
+                "x": [20, 10],
+                "y": np.arange(feature_size)[::-1],
+                "lat": (
+                    ("x", "y"),
+                    np.arange(2 * feature_size).reshape(2, feature_size),
+                ),
+                "reference_time": 42,
+            },
+        )
+        data["lat"].attrs["units"] = "degrees_north"
+        if use_dask:
+            data = data.copy(
+                data={
+                    name: var.chunk({"time": 1}).data
+                    for name, var in data.data_vars.items()
+                }
+            )
+
+        stacked = data.to_stacked_array("features", sample_dims=["time"])
+        original = stacked.copy(deep=True)
+        with raise_if_dask_computes():
+            actual = stacked.to_unstacked_dataset("features")
+
+        assert_identical(actual, data)
+        assert list(actual) == list(data)
+        assert_identical(stacked, original)
+        if use_dask:
+            assert all(var.chunks is not None for var in actual.data_vars.values())
+
+    def test_to_unstacked_dataset_variable_order(self, use_dask: bool) -> None:
+        data = xr.Dataset(
+            {"john": ("x", [42]), "bob": ("x", [24]), "alice": ("x", [42])}
+        )
+        if use_dask:
+            data = data.chunk()
+        stacked = data.to_stacked_array("features", sample_dims=["x"])
+        actual = stacked.to_unstacked_dataset("features")
+
+        assert_identical(actual, data)
+        assert list(actual) == list(data)
+
+    def test_to_unstacked_dataset_selected_multiple_dimensions(
+        self, use_dask: bool
+    ) -> None:
+        data = xr.Dataset(
+            {
+                "a": (("sample", "x", "y"), np.arange(8).reshape(2, 2, 2)),
+                "b": (("sample", "x", "y"), np.arange(8, 16).reshape(2, 2, 2)),
+                "c": (("sample", "x", "y"), np.arange(16, 24).reshape(2, 2, 2)),
+            },
+            coords={"sample": [10, 20], "x": [1, 2], "y": ["u", "v"]},
+        )
+        if use_dask:
+            data = data.chunk()
+        selected = data.to_stacked_array("features", ["sample"]).isel(
+            features=[5, 7, 1, 3]
+        )
+        original = selected.copy(deep=True)
+        with raise_if_dask_computes():
+            actual = selected.to_unstacked_dataset("features")
+
+        assert_identical(actual, data[["b", "a"]].sel(y=["v"]))
+        assert list(actual) == ["b", "a"]
+        assert_identical(selected, original)
 
     def test_to_stacked_array_preserves_dtype(self) -> None:
         # regression test for bug found in https://github.com/pydata/xarray/pull/8872#issuecomment-2081218616
@@ -5255,10 +5515,12 @@ class TestDataset:
             data.merge(other)
 
         other = Dataset({"level_1": ("x", range(4))})
-        with pytest.raises(
-            ValueError, match=r"unable to determine.*coordinates or not.*"
+        with pytest.warns(
+            UserWarning,
+            match=r"unable to unambiguously determine.*coordinates or not.*",
         ):
-            data.merge(other)
+            out = data.merge(other)
+        assert "level_1" in out.coords
 
         # `other` Dataset coordinates are ignored (bug or feature?)
         other = Dataset(coords={"level_1": ("x", range(4))})
@@ -6599,6 +6861,23 @@ class TestDataset:
         actual = ds.var("a")
         assert_identical(expected, actual)
 
+    @pytest.mark.parametrize("func", ["std", "var"])
+    def test_reduce_variable_without_dim(
+        self, func: str, compute_backend: str | None
+    ) -> None:
+        # numbagg < 0.9.6 reduced variables without the reduced dimension over all of
+        # their dimensions instead of none
+        ds = Dataset(
+            {
+                "a": (("x", "y"), np.arange(6.0).reshape(2, 3)),
+                "b": ("y", [1.0, 2.0, 4.0]),
+            }
+        )
+        actual = getattr(ds, func)("x")
+        # like reducing over a dimension of size 1
+        expected = getattr(ds["b"].expand_dims("x"), func)("x")
+        assert_identical(actual["b"], expected)
+
     def test_reduce_only_one_axis(self) -> None:
         def mean_only_one_axis(x, axis):
             if not isinstance(axis, integer_types):
@@ -7654,6 +7933,67 @@ class TestDataset:
         assert_array_equal(result["A"].values, [[2, 3, 1], [5, 6, 4]])
         assert_array_equal(result["B"].values, [[8, 9, 7], [11, 12, 10]])
 
+    @pytest.mark.parametrize(
+        "a, b, expected",
+        [
+            pytest.param(
+                [1.0, 2.0, 3.0], [10.0, np.nan, 30.0], [2, 1, 0], id="secondary-nan"
+            ),
+            pytest.param(
+                [2.0, 2.0, 2.0, 1.0, np.nan, np.nan],
+                [np.nan, 1.0, 5.0, 10.0, 1.0, 2.0],
+                [2, 1, 0, 3, 5, 4],
+                id="ties-and-nans",
+            ),
+            pytest.param(
+                [1, 2, 3],
+                np.array(["2024-01-01", "NaT", "2024-01-03"], dtype="datetime64[D]"),
+                [2, 1, 0],
+                id="secondary-nat",
+            ),
+        ],
+    )
+    def test_sortby_descending_multi_key_nans(
+        self, a: list | np.ndarray, b: list | np.ndarray, expected: list[int]
+    ) -> None:
+        # NaN/NaT in a secondary key must not change the order of the primary key
+        ds = Dataset({"a": ("x", a), "b": ("x", b), "pos": ("x", np.arange(len(a)))})
+        result = ds.sortby(["a", "b"], ascending=False)
+        assert_array_equal(result["pos"].values, expected)
+
+    def test_sortby_descending_multi_key_nans_dataarray(self) -> None:
+        da = DataArray(
+            [0, 1, 2],
+            dims="x",
+            coords={"a": ("x", [1.0, 2.0, 3.0]), "b": ("x", [10.0, np.nan, 30.0])},
+        )
+        result = da.sortby(["a", "b"], ascending=False)
+        assert_array_equal(result.values, [2, 1, 0])
+
+    @pytest.mark.parametrize(
+        "keys, expected",
+        [
+            pytest.param({"a": [1, 2, 1, 2, 1]}, [1, 3, 0, 2, 4], id="ties"),
+            pytest.param(
+                {"a": [1.0, np.nan, 1.0, np.nan], "b": [2.0, np.nan, 2.0, np.nan]},
+                [0, 2, 1, 3],
+                id="nan-ties",
+            ),
+            pytest.param({"a": np.array([], dtype=float)}, [], id="empty"),
+        ],
+    )
+    def test_sortby_descending_stability(
+        self, keys: dict[str, Any], expected: list[int]
+    ) -> None:
+        # equal keys keep their original order, also when sorting descending
+        size = len(next(iter(keys.values())))
+        ds = Dataset(
+            {name: ("x", values) for name, values in keys.items()}
+            | {"pos": ("x", np.arange(size))}
+        )
+        result = ds.sortby(list(keys), ascending=False)
+        assert_array_equal(result["pos"].values, expected)
+
     def test_attribute_access(self) -> None:
         ds = create_test_data(seed=1)
         for key in ["var1", "var2", "var3", "time", "dim1", "dim2", "dim3", "numbers"]:
@@ -8520,12 +8860,7 @@ def test_no_dict() -> None:
 
 
 def test_subclass_slots() -> None:
-    """Test that Dataset subclasses must explicitly define ``__slots__``.
-
-    .. note::
-       As of 0.13.0, this is actually mitigated into a FutureWarning for any class
-       defined outside of the xarray package.
-    """
+    """Test that Dataset subclasses must explicitly define ``__slots__``."""
     with pytest.raises(AttributeError) as e:
 
         class MyDS(Dataset):
