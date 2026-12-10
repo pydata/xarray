@@ -4785,20 +4785,18 @@ class DataArray(
         from xarray.backends.api import DATAARRAY_NAME, DATAARRAY_VARIABLE
         from xarray.backends.writers import to_zarr
 
-        if self.name is None:
-            # If no name is set then use a generic xarray name
-            dataset = self.to_dataset(name=DATAARRAY_VARIABLE)
-        elif self.name in self.coords or self.name in self.dims:
-            # The name is the same as one of the coords names, which the netCDF data model
-            # does not support, so rename it but keep track of the old name
-            dataset = self.to_dataset(name=DATAARRAY_VARIABLE)
+        use_fallback = (
+            self.name is None or self.name in self.coords or self.name in self.dims
+        )
+        dataset = self.to_dataset(
+            name=DATAARRAY_VARIABLE if use_fallback else self.name
+        )
+        if use_fallback and self.name is not None:
             dataset.attrs[DATAARRAY_NAME] = self.name
-        else:
-            # No problems with the name - so we're fine!
-            dataset = self.to_dataset()
 
         return to_zarr(  # type: ignore[call-overload,misc]
             dataset,
+            _use_dataarray_fallback=use_fallback,
             store=store,
             mode=mode,
             group=group,

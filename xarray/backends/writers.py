@@ -14,6 +14,8 @@ import numpy as np
 
 from xarray import backends, conventions
 from xarray.backends.api import (
+    DATAARRAY_NAME,
+    DATAARRAY_VARIABLE,
     _normalize_path,
     delayed_close_after_writes,
 )
@@ -682,6 +684,50 @@ def get_writable_zarr_store(
     )
 
 
+def _prepare_zarr_v3_dataarray(
+    dataset: Dataset, encoding: Mapping, zstore: ZarrStore, use_fallback: bool
+) -> tuple[Dataset, Mapping]:
+    attrs = zstore.zarr_group.attrs
+    stored_name = attrs.get(DATAARRAY_VARIABLE)
+    if (
+        DATAARRAY_NAME in attrs
+        and isinstance(stored_name, str)
+        and stored_name in zstore.members
+    ):
+        if stored_name in dataset.variables or stored_name in dataset.dims:
+            raise ValueError(
+                f"{stored_name!r} is a generated DataArray name in this Zarr group. "
+                "Use a different variable name or group."
+            )
+        if not use_fallback:
+            # Appending another variable must not discard the existing marker.
+            dataset.attrs.update(
+                {DATAARRAY_VARIABLE: stored_name, DATAARRAY_NAME: attrs[DATAARRAY_NAME]}
+            )
+            return dataset, encoding
+        name = stored_name
+    elif use_fallback and DATAARRAY_VARIABLE not in zstore.members:
+        # Zarr v3 reserves names beginning with two underscores.
+        name = "_xarray_dataarray_variable_"
+        while name in dataset.coords or name in dataset.dims or name in zstore.members:
+            name += "_"
+    else:
+        # Preserve explicit names and use the old key for updates to legacy stores.
+        return dataset, encoding
+
+    dataset = dataset.rename_vars({DATAARRAY_VARIABLE: name})
+    # Store the actual key as well as the original name. A similar name may
+    # belong to a real user variable in the same group.
+    dataset.attrs[DATAARRAY_VARIABLE] = name
+    # Existing readers decode this sentinel as None. Unlike a JSON null,
+    # it can also be serialized to NetCDF.
+    dataset.attrs.setdefault(DATAARRAY_NAME, DATAARRAY_VARIABLE)
+    if DATAARRAY_VARIABLE in encoding:
+        encoding = dict(encoding)
+        encoding[name] = encoding.pop(DATAARRAY_VARIABLE)
+    return dataset, encoding
+
+
 # compute=True returns ZarrStore
 @overload
 def to_zarr(
@@ -700,6 +746,7 @@ def to_zarr(
     storage_options: dict[str, str] | None = None,
     write_empty_chunks: bool | None = None,
     chunkmanager_store_kwargs: dict[str, Any] | None = None,
+    _use_dataarray_fallback: bool | None = None,
 ) -> backends.ZarrStore: ...
 
 
@@ -721,6 +768,7 @@ def to_zarr(
     storage_options: dict[str, str] | None = None,
     write_empty_chunks: bool | None = None,
     chunkmanager_store_kwargs: dict[str, Any] | None = None,
+    _use_dataarray_fallback: bool | None = None,
 ) -> Delayed: ...
 
 
@@ -741,6 +789,7 @@ def to_zarr(
     zarr_format: int | None = None,
     write_empty_chunks: bool | None = None,
     chunkmanager_store_kwargs: dict[str, Any] | None = None,
+    _use_dataarray_fallback: bool | None = None,
 ) -> backends.ZarrStore | Delayed:
     """Create an appropriate datastore for writing a dataset to a zarr store.
 
@@ -771,6 +820,15 @@ def to_zarr(
         zarr_format=zarr_format,
         write_empty_chunks=write_empty_chunks,
     )
+
+    # Dataset writes do not need the DataArray name convention.
+    if (
+        _use_dataarray_fallback is not None
+        and zstore.zarr_group.metadata.zarr_format == 3
+    ):
+        dataset, encoding = _prepare_zarr_v3_dataarray(
+            dataset, encoding, zstore, _use_dataarray_fallback
+        )
 
     dataset = zstore._validate_and_autodetect_region(dataset)
     zstore._validate_encoding(encoding)

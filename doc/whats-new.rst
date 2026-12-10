@@ -32,6 +32,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.to_zarr` no longer generates a reserved Zarr v3 node name
+  when the array has no name or shares its name with a coordinate or dimension
+  (:issue:`12028`).
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
