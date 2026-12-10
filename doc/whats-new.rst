@@ -32,6 +32,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Support outer and vectorized integer-array indexing on strict Python Array API
+  arrays (2024.12+) in ``ArrayApiIndexingAdapter`` (:issue:`8667`).
+  By `Dinesh Kumar <https://github.com/dineshjingar2001>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).

@@ -1849,35 +1849,112 @@ class ArrayApiIndexingAdapter(IndexingAdapter):
             )
         self.array = array
 
+    def _xp_asarray(self, x: Any, *, dtype: Any = None):
+        xp = self.array.__array_namespace__()
+        kwargs: dict[str, Any] = {}
+        if hasattr(self.array, "device"):
+            kwargs["device"] = self.array.device
+        if dtype is not None:
+            kwargs["dtype"] = dtype
+        return xp.asarray(x, **kwargs)
+
+    def _xp_index(self, x: Any):
+        xp = self.array.__array_namespace__()
+        if isinstance(self.array, array_type("sparse")) or not hasattr(xp, "asarray"):
+            return np.asarray(x)
+        return self._xp_asarray(x)
+
+    def _prepare_value(self, value: Any):
+        xp = self.array.__array_namespace__()
+        if (
+            isinstance(value, bool | int | float | complex)
+            or hasattr(value, "__array_namespace__")
+            or isinstance(self.array, array_type("sparse"))
+            or not hasattr(xp, "asarray")
+        ):
+            return value
+        return self._xp_asarray(value, dtype=self.array.dtype)
+
+    def _check_vectorized_version(self) -> None:
+        xp = self.array.__array_namespace__()
+        version = getattr(xp, "__array_api_version__", "2024.12")
+        if tuple(int(p) for p in version.split(".")) < (2024, 12):
+            raise TypeError(
+                "Vectorized indexing requires array API version >= 2024.12, "
+                f"got {version!r}"
+            )
+
     @override
     def _oindex_get(self, indexer: OuterIndexer):
-        # manual orthogonal indexing (implemented like DaskIndexingAdapter)
+        # manual orthogonal indexing (array API disallows mixing slices and integer arrays)
+        xp = self.array.__array_namespace__()
         key = indexer.tuple
         value = self.array
         for axis, subkey in reversed(list(enumerate(key))):
-            value = value[(slice(None),) * axis + (subkey, Ellipsis)]
+            if is_duck_array(subkey) and hasattr(xp, "take"):
+                xp_subkey = self._xp_index(subkey)
+                if xp_subkey.ndim == 0:
+                    idx_1d = (
+                        np.reshape(xp_subkey, (1,))
+                        if isinstance(xp_subkey, np.ndarray)
+                        else xp.reshape(xp_subkey, (1,))
+                    )
+                    value = xp.squeeze(
+                        xp.take(value, idx_1d, axis=axis),
+                        axis=axis,
+                    )
+                else:
+                    value = xp.take(value, xp_subkey, axis=axis)
+            else:
+                value = value[(slice(None),) * axis + (subkey, Ellipsis)]
         return value
 
     @override
     def _vindex_get(self, indexer: VectorizedIndexer):
-        raise TypeError("Vectorized indexing is not supported")
+        self._check_vectorized_version()
+        expanded_indexer_ = VectorizedIndexer(
+            expanded_indexer(indexer.tuple, self.ndim)
+        )
+        array_indexer = _arrayize_vectorized_indexer(expanded_indexer_, self.shape)
+        xp_key = tuple(self._xp_index(k) for k in array_indexer.tuple)
+        return self.array[xp_key]
 
     @override
     def __getitem__(self, indexer: ExplicitIndexer):
         self._check_and_raise_if_non_basic_indexer(indexer)
-        return self.array[indexer.tuple]
+        key = expanded_indexer(indexer.tuple, self.ndim)
+        return self.array[key]
 
     @override
     def _oindex_set(self, indexer: OuterIndexer, value: Any) -> None:
-        self.array[indexer.tuple] = value
+        key = expanded_indexer(indexer.tuple, self.ndim)
+        if any(is_duck_array(k) for k in key):
+            vindexer = _outer_to_vectorized_indexer(OuterIndexer(key), self.shape)
+            self._vindex_set(vindexer, value)
+        else:
+            self.array[key] = self._prepare_value(value)
 
     @override
     def _vindex_set(self, indexer: VectorizedIndexer, value: Any) -> None:
-        raise TypeError("Vectorized indexing is not supported")
+        self._check_vectorized_version()
+        expanded_indexer_ = VectorizedIndexer(
+            expanded_indexer(indexer.tuple, self.ndim)
+        )
+        array_indexer = _arrayize_vectorized_indexer(expanded_indexer_, self.shape)
+        xp_key = tuple(self._xp_index(k) for k in array_indexer.tuple)
+        try:
+            self.array[xp_key] = self._prepare_value(value)
+        except IndexError as exc:
+            if "setitem" in str(exc) or "Fancy indexing" in str(exc):
+                raise TypeError(
+                    "Vectorized indexing assignment is not supported by this array API implementation"
+                ) from exc
+            raise
 
     def __setitem__(self, indexer: ExplicitIndexer, value: Any) -> None:
         self._check_and_raise_if_non_basic_indexer(indexer)
-        self.array[indexer.tuple] = value
+        key = expanded_indexer(indexer.tuple, self.ndim)
+        self.array[key] = self._prepare_value(value)
 
     def transpose(self, order):
         xp = self.array.__array_namespace__()
