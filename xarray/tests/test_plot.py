@@ -3261,6 +3261,10 @@ class TestDatetimePlot(PlotTestCase):
         times = pd.date_range(start="2017-01-01", freq="MS", periods=12, tz="UTC")
         darray = self.darray.assign_coords(time=times)
         darray.plot.scatter(x="time")
+        ax = plt.gca()
+        assert isinstance(
+            ax.xaxis.get_major_formatter(), mpl.dates.ConciseDateFormatter
+        )
 
 
 @pytest.mark.filterwarnings("ignore:setting an array element with a sequence")

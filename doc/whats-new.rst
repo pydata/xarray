@@ -47,9 +47,6 @@ Bug Fixes
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
-- Scatter plots no longer raise a ``TypeError`` when a timezone-aware
-  datetime coordinate is used on an axis or as ``hue`` (:issue:`7593`).
-  By `MSedgeMC <https://github.com/MSedgeMC>`_.
 - :py:meth:`DataArray.median` and :py:meth:`Dataset.median` no longer raise on
   ``datetime64`` data and return the median date, like :py:meth:`DataArray.mean`.
   For ``timedelta64`` data, ``median`` now skips ``NaT`` by default like ``mean``
@@ -93,6 +90,10 @@ Bug Fixes
   instead of raising ``TypeError: cannot cast dtype StringDType()``, and
   ``replace`` accepts a ``StringDType`` replacement (:issue:`11785`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- Scatter plots no longer raise a ``TypeError`` when a timezone-aware
+  datetime coordinate is used on an axis or as ``hue``
+  (:issue:`7593`, :pull:`12025`).
+  By `MSedgeMC <https://github.com/MSedgeMC>`_.
 
 
 Documentation
