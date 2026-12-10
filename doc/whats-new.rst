@@ -79,6 +79,17 @@ Bug Fixes
   instead of raising ``TypeError: cannot cast dtype StringDType()``, and
   ``replace`` accepts a ``StringDType`` replacement (:issue:`11785`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- :py:meth:`Dataset.sortby` and :py:meth:`DataArray.sortby` with
+  ``ascending=False`` sort by the first key again when a later key contains NaN
+  or NaT, which broke in v2026.02.0 (:pull:`11118`). Descending sorts are now
+  also stable, i.e. equal keys keep their original order instead of being
+  reversed (:pull:`12000`).
+  By `ApacheWang <https://github.com/ApacheWang>`_.
+- :py:meth:`Dataset.isel` and :py:meth:`DataArray.isel` with negative positions or
+  a boolean mask along a dimension with a :py:class:`~xarray.indexes.RangeIndex`
+  now return the right coordinate labels, instead of labels computed from the raw
+  positions (:pull:`11986`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
 
 
 Documentation
