@@ -100,6 +100,12 @@ Bug Fixes
   instead of raising ``TypeError: cannot cast dtype StringDType()``, and
   ``replace`` accepts a ``StringDType`` replacement (:issue:`11785`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- :py:func:`date_range` with ``use_cftime=True`` or a non-standard calendar now
+  returns ``periods`` dates when ``end`` and ``periods`` are given and ``end``
+  is not on the frequency, e.g. ``freq="MS"`` with an ``end`` in the middle of a
+  month. Previously one date was missing, and ``periods=1`` gave an empty
+  index. This matches :py:func:`pandas.date_range` (:pull:`12016`).
+  By `Ajay Mekala <https://github.com/mekala27-45>`_.
 
 
 Documentation

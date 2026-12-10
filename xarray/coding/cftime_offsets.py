@@ -44,7 +44,7 @@ from __future__ import annotations
 
 import re
 import warnings
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from datetime import datetime, timedelta
 from functools import partial
 from typing import TYPE_CHECKING, ClassVar, Literal, get_args, override
@@ -70,6 +70,7 @@ from xarray.core.utils import attempt_import, emit_user_level_warning
 
 if TYPE_CHECKING:
     from xarray.core.types import (
+        CFTimeDatetime,
         PDDatetimeUnitOptions,
         Self,
         TypeAlias,
@@ -943,7 +944,12 @@ def _generate_linear_date_range(start, end, periods):
     )
 
 
-def _generate_linear_date_range_with_freq(start, end, periods, freq):
+def _generate_linear_date_range_with_freq(
+    start: CFTimeDatetime | None,
+    end: CFTimeDatetime | None,
+    periods: int | None,
+    freq: str | BaseCFTimeOffset | timedelta | pd.Timedelta | pd.offsets.BaseOffset,
+) -> Iterator[CFTimeDatetime]:
     """Generate a regular range of cftime.datetime objects with a given frequency.
 
     Adapted from pandas.tseries.offsets.generate_range (now at
@@ -975,14 +981,25 @@ def _generate_linear_date_range_with_freq(start, end, periods, freq):
         else:
             start = offset.rollback(start)
 
-    if periods is None and end < start and offset.n >= 0:
-        end = None
-        periods = 0
+    if periods is None:
+        # start and end are both given
+        assert start is not None and end is not None
+        if end < start and offset.n >= 0:
+            end = None
+            periods = 0
 
     if end is None:
+        assert start is not None and periods is not None
         end = start + (periods - 1) * offset
 
     if start is None:
+        assert periods is not None
+        # Roll end onto the offset first, so that an end date between two
+        # offset dates does not cost a period (as in pandas)
+        if offset.n >= 0:
+            end = offset.rollback(end)
+        else:
+            end = offset.rollforward(end)
         start = end - (periods - 1) * offset
 
     current = start
