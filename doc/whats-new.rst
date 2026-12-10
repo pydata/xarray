@@ -24,6 +24,10 @@ New Features
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
+- The default for ``phony_dims`` in the h5netcdf backend is now  ``"access"``.
+  Pass ``phony_dims=None`` to retain the previous behavior, or ``phony_dims="sort"``
+  for netCDF-compatible dimension naming (:issue:`10049`, :pull:`10058`, :pull:`12023`).
+  By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
 
 
 Deprecations
