@@ -24,6 +24,11 @@ New Features
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
+- The ``eagerly_compute_group`` argument of :py:meth:`Dataset.groupby`,
+  :py:meth:`DataArray.groupby`, :py:meth:`Dataset.groupby_bins` and
+  :py:meth:`DataArray.groupby_bins`, which has had no effect since v2025.04.0,
+  has been removed. Passing it now raises a ``TypeError`` (:issue:`11721`).
+  By `Markiyan <https://github.com/markfili-sketch>`_.
 
 
 Deprecations
