@@ -81,7 +81,7 @@ def _maybe_chunk(
             var.shape
             and var.chunks
             and chunks
-            and any(c == "auto" for c in chunks.values())
+            and any(c == "preserve" for c in chunks.values())
         ):
             chunk_shape = chunkmanager.preserve_chunks(
                 tuple(chunks.get(dim, ()) for dim in var.dims),

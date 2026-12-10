@@ -2630,12 +2630,12 @@ def test_open_dataset_chunking_zarr(chunks, tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "chunks,expected",
     [
-        ("auto", (160, 500)),
+        ("preserve", (160, 500)),
         (-1, (500, 500)),
         ({}, (10, 10)),
-        ({"x": "auto"}, (500, 10)),
+        ({"x": "preserve"}, (500, 10)),
         ({"x": -1}, (500, 10)),
-        ({"x": "auto", "y": -1}, (160, 500)),
+        ({"x": "preserve", "y": -1}, (160, 500)),
     ],
 )
 def test_open_dataset_chunking_zarr_with_preserve(

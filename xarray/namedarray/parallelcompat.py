@@ -780,10 +780,10 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
     ) -> tuple[T_ChunkDim, ...]:
         """Determine optimal chunks close to target size without splitting previous_chunks.
 
-        This takes in a chunks argument potentially containing ``"auto"`` for several
-        dimensions. This function replaces ``"auto"`` with concrete dimension sizes that
+        This takes in a chunks argument potentially containing ``"preserve"`` for several
+        dimensions. This function replaces ``"preserve"`` with concrete dimension sizes that
         try to get chunks to be close to certain size in bytes, provided by the ``target=``
-        keyword. Any dimensions marked as ``"auto"`` will potentially be multiplied
+        keyword. Any dimensions marked as ``"preserve"`` will potentially be multiplied
         by some factor to get close to the byte target, while never splitting
         ``previous_chunks``. If chunks are non-uniform along a particular dimension
         then that dimension will always use exactly ``previous_chunks``.
@@ -792,7 +792,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         ----------
         chunks: tuple[int | str | tuple[int], ...]
             A tuple of either dimensions or tuples of explicit chunk dimensions
-            Some entries should be "auto".
+            Some entries should be "preserve".
         shape: tuple[int]
             The shape of the array
         target: int
@@ -806,7 +806,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         Examples
         --------
         >>> ChunkManagerEntrypoint.preserve_chunks(
-        ...     chunks=("auto", "auto", "auto"),
+        ...     chunks=("preserve", "preserve", "preserve"),
         ...     shape=(1280, 1280, 20),
         ...     target=500 * 1024,
         ...     typesize=8,
@@ -815,7 +815,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         (128, 128, 2)
 
         >>> ChunkManagerEntrypoint.preserve_chunks(
-        ...     chunks=("auto", "auto", 1),
+        ...     chunks=("preserve", "preserve", 1),
         ...     shape=(1280, 1280, 20),
         ...     target=1 * 1024 * 1024,
         ...     typesize=8,
@@ -824,7 +824,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         (128, 1024, 1)
 
         >>> ChunkManagerEntrypoint.preserve_chunks(
-        ...     chunks=("auto", "auto", 1),
+        ...     chunks=("preserve", "preserve", 1),
         ...     shape=(1280, 1280, 20),
         ...     target=1 * 1024 * 1024,
         ...     typesize=8,
@@ -833,7 +833,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         (256, (128, 256, 256, 512), 1)
         """
         new_chunks = [*previous_chunks]
-        auto_dims = [c == "auto" for c in chunks]
+        preserve_dims = [c == "preserve" for c in chunks]
         max_chunks = np.array(shape)
         for i, previous_chunk in enumerate(previous_chunks):
             chunk = chunks[i]
@@ -848,19 +848,19 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
                         previous_chunk = previous_chunk[0]
                     # For non-uniform chunks, leave them alone
                     else:
-                        auto_dims[i] = False
+                        preserve_dims[i] = False
                         max_chunks[i] = max(previous_chunk)
 
                 if isinstance(previous_chunk, int):
-                    # auto, None or () means we want to track previous chunk
-                    if chunk == "auto" or not chunk:
+                    # preserve, None or () means we want to track previous chunk
+                    if chunk == "preserve" or not chunk:
                         max_chunks[i] = previous_chunk
                     # otherwise use the explicitly provided chunk
                     else:
                         new_chunks[i] = chunk
                         max_chunks[i] = chunk if isinstance(chunk, int) else max(chunk)
 
-        if not any(auto_dims):
+        if not any(preserve_dims):
             return chunks
 
         while True:
@@ -872,7 +872,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
 
             num_chunks = np.zeros_like(shape, dtype=float)
             np.divide(shape, max_chunks, out=num_chunks, where=(max_chunks != 0))
-            num_chunks = num_chunks * auto_dims
+            num_chunks = num_chunks * preserve_dims
             chunk_bytes = np.prod(max_chunks) * typesize
 
             if chunk_bytes > target or abs(chunk_bytes - target) / target < 0.5:
