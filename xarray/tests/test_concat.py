@@ -214,6 +214,17 @@ def test_concat_extension_array(var) -> None:
     ).all()  # need to wrap in series because pyarrow bool does not support `all`
 
 
+def test_concat_ordered_categoricals_different_categories() -> None:
+    # GH10247: values must not silently become NaN when the categories differ
+    ds1 = Dataset({"var": ("dim0", pd.Categorical([1, 2, 3], ordered=True))})
+    ds2 = Dataset({"var": ("dim0", pd.Categorical([1, 2, 4], ordered=True))})
+    concatenated = concat([ds1, ds2], dim="dim0")
+    assert concatenated["var"].dtype == np.dtype(object)
+    assert_array_equal(
+        concatenated["var"].values, np.array([1, 2, 3, 1, 2, 4], dtype=object)
+    )
+
+
 def test_concat_missing_multiple_consecutive_var() -> None:
     datasets = create_concat_datasets(3, seed=123)
     expected = concat(datasets, dim="day")

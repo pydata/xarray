@@ -90,6 +90,10 @@ Bug Fixes
   instead of raising ``TypeError: cannot cast dtype StringDType()``, and
   ``replace`` accepts a ``StringDType`` replacement (:issue:`11785`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- Concatenating ordered :py:class:`pandas.Categorical` arrays with different
+  categories now falls back to ``object`` dtype instead of silently converting
+  values to ``NaN`` (:issue:`10247`).
+  By `MSedgeMC <https://github.com/MSedgeMC>`_.
 
 
 Documentation

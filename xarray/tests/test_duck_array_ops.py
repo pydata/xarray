@@ -210,6 +210,21 @@ class TestOps:
             == type(categorical1)._concat_same_type((categorical1, categorical2))
         ).all()
 
+    def test_concatenate_extension_duck_array_ordered_different_categories(self):
+        # GH10247: ordered categoricals with different categories have no
+        # common categorical dtype, so concatenation must fall back to object
+        # instead of turning values into NaN
+        categorical1 = pd.Categorical(["cat1", "cat2"], ordered=True)
+        categorical2 = pd.Categorical(["cat1", "cat3"], ordered=True)
+        concate_res = concatenate(
+            [PandasExtensionArray(categorical1), PandasExtensionArray(categorical2)]
+        )
+        assert not isinstance(concate_res, PandasExtensionArray)
+        assert concate_res.dtype == np.dtype(object)
+        assert_array_equal(
+            concate_res, np.array(["cat1", "cat2", "cat1", "cat3"], dtype=object)
+        )
+
     @requires_pyarrow
     def test_extension_array_pyarrow_concatenate(self, arrow1, arrow2):
         concatenated = concatenate(
