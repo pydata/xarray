@@ -7,6 +7,7 @@ import subprocess
 import sys
 from contextlib import suppress
 from textwrap import dedent, indent
+from typing import Any, get_origin
 import packaging.version
 import sphinx_autosummary_accessors
 import yaml
@@ -23,6 +24,7 @@ from sphinx.ext.autodoc import (
     PropertyDocumenter,
 )
 from sphinx.util import logging
+from sphinx.util.docstrings import prepare_docstring
 
 import xarray
 
@@ -703,7 +705,27 @@ def warn_missing_reference(app: Sphinx, domain: Domain, node: pending_xref) -> b
     return None
 
 
+def use_docstring_of_generic_class(
+    app: Sphinx,
+    what: str,
+    name: str,
+    obj: Any,
+    options: dict[str, Any],
+    lines: list[str],
+) -> None:
+    """Document subscripted generics like ``StringAccessor["DataArray"]`` (which
+    ``DataArray.str`` returns on the class) with the docstring of the class
+    instead of the one of typing's generic alias."""
+    origin = get_origin(obj)
+    if isinstance(origin, type) and origin.__module__.startswith("xarray."):
+        lines[:] = prepare_docstring(origin.__doc__ or "")
+
+
 def setup(app: Sphinx) -> None:
+    # before napoleon converts the docstring (priority 500)
+    app.connect(
+        "autodoc-process-docstring", use_docstring_of_generic_class, priority=100
+    )
     app.connect("missing-reference", resolve_relative_reference)
     app.connect("warn-missing-reference", warn_missing_reference)
     app.connect("html-page-context", html_page_context)
