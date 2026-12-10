@@ -79,7 +79,10 @@ with contextlib.suppress(ImportError):
     import netCDF4 as nc4
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from xarray.backends.api import T_NetcdfEngine, T_NetcdfTypes
+    from xarray.backends.common import T_PathFileOrDataStore
 
 
 @requires_netCDF4
@@ -1267,11 +1270,12 @@ class TestDask(DatasetIOBase):
         class Backend(xr.backends.BackendEntrypoint):
             def open_dataset(
                 self,
-                filename_or_obj: str,
+                filename_or_obj: T_PathFileOrDataStore,
                 *,
-                closed_paths: list[Path],
-                drop_variables: str | list[str] | None = None,
+                drop_variables: str | Iterable[str] | None = None,
+                closed_paths: list[Path] | None = None,
             ) -> Dataset:
+                assert isinstance(filename_or_obj, str)
                 path = Path(filename_or_obj)
                 if path == missing:
                     raise FileNotFoundError(path)
@@ -1279,6 +1283,7 @@ class TestDask(DatasetIOBase):
                     coords={"t": [int(path == stored)]}, attrs={"source": path.name}
                 )
                 if path == stored:
+                    assert closed_paths is not None
                     ds.set_close(lambda: closed_paths.append(path))
                 return ds
 

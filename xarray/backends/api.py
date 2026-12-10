@@ -1821,7 +1821,7 @@ def open_mfdataset(
     if isinstance(attrs_file, os.PathLike):
         attrs_file = os.fspath(attrs_file)
     attrs_index = None
-    datasets = []
+    datasets: list[Dataset] = []
     invalid_paths = set()
     for p in paths1d:
         try:
