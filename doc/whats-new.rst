@@ -78,10 +78,6 @@ Bug Fixes
   they had size 1 along them, without broadcasting their data against the
   weights (:issue:`7027`, :issue:`8679`, :pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
-- Assigning to a :py:class:`DataArray` or :py:class:`Dataset` with a ``(dims, data)``
-  tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
-  the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
-  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 - :py:meth:`Dataset.sortby` and :py:meth:`DataArray.sortby` with
   ``ascending=False`` sort by the first key again when a later key contains NaN
   or NaT, which broke in v2026.02.0 (:pull:`11118`). Descending sorts are now
@@ -98,6 +94,10 @@ Bug Fixes
   instead of raising ``TypeError: cannot cast dtype StringDType()``, and
   ``replace`` accepts a ``StringDType`` replacement (:issue:`11785`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- Assigning to a :py:class:`DataArray` or :py:class:`Dataset` with a ``(dims, data)``
+  tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
+  the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 
 
 Documentation
