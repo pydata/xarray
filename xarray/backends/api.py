@@ -964,7 +964,10 @@ def open_dataarray(
 
     # Reset names if they were changed during saving
     # to ensure that we can 'roundtrip' perfectly
-    if DATAARRAY_NAME in dataset.attrs:
+    stored_name = dataset.attrs.get(DATAARRAY_VARIABLE)
+    if DATAARRAY_NAME in dataset.attrs and (
+        not isinstance(stored_name, str) or stored_name == data_array.name
+    ):
         data_array.name = dataset.attrs[DATAARRAY_NAME]
         del dataset.attrs[DATAARRAY_NAME]
 
