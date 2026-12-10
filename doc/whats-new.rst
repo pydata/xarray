@@ -74,11 +74,6 @@ Bug Fixes
   they had size 1 along them, without broadcasting their data against the
   weights (:issue:`7027`, :issue:`8679`, :pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
-- String accessor methods on fixed-width string arrays now accept
-  ``StringDType`` arguments (e.g. ``contains``, ``cat``, ``+``, ``replace``)
-  instead of raising ``TypeError: cannot cast dtype StringDType()``, and
-  ``replace`` accepts a ``StringDType`` replacement (:issue:`11785`).
-  By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
 - :py:meth:`Dataset.sortby` and :py:meth:`DataArray.sortby` with
   ``ascending=False`` sort by the first key again when a later key contains NaN
   or NaT, which broke in v2026.02.0 (:pull:`11118`). Descending sorts are now
@@ -90,6 +85,11 @@ Bug Fixes
   now return the right coordinate labels, instead of labels computed from the raw
   positions (:pull:`11986`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- String accessor methods on fixed-width string arrays now accept
+  ``StringDType`` arguments (e.g. ``contains``, ``cat``, ``+``, ``replace``)
+  instead of raising ``TypeError: cannot cast dtype StringDType()``, and
+  ``replace`` accepts a ``StringDType`` replacement (:issue:`11785`).
+  By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
 
 
 Documentation
