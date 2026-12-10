@@ -10093,8 +10093,6 @@ class Dataset(
     def eval(
         self,
         statement: str,
-        *,
-        parser: QueryParserOptions | Default = _default,
     ) -> Self | DataArray:
         """Calculate an expression supplied as a string in the context of the dataset.
 
@@ -10145,14 +10143,6 @@ class Dataset(
             b        (x) float64 40B 0.0 0.25 0.5 0.75 1.0
             c        (x) float64 40B 0.0 1.25 2.5 3.75 5.0
         """
-        if parser is not _default:
-            emit_user_level_warning(
-                "The 'parser' argument to Dataset.eval() is deprecated and will be "
-                "removed in a future version. Logical operators (and/or/not) are now "
-                "always transformed to bitwise operators (&/|/~) for array compatibility.",
-                FutureWarning,
-            )
-
         statement = statement.strip()
 
         # Check for assignment: "target = expr"
