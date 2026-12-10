@@ -268,7 +268,7 @@ def get_clean_interp_index(
     Notes
     -----
     If indexing is along the time dimension, datetime coordinates are converted
-    to time deltas with respect to 1970-01-01.
+    to time deltas in nanoseconds with respect to their smallest value.
     """
     # Question: If use_coordinate is a string, what role does `dim` play?
     from xarray.coding.cftimeindex import CFTimeIndex
@@ -302,9 +302,10 @@ def get_clean_interp_index(
             raise ValueError(f"Index {index.name!r} has duplicate values")
 
     # Special case for non-standard calendar indexes
-    # Numerical datetime values are defined with respect to 1970-01-01T00:00:00 in units of nanoseconds
+    # Numerical datetime values are in units of nanoseconds since the smallest value,
+    # which keeps them small enough to be exact in float64
     if isinstance(index, CFTimeIndex | pd.DatetimeIndex):
-        offset = type(index[0])(1970, 1, 1)
+        offset = index.min()
         if isinstance(index, CFTimeIndex):
             index = index.values
         index = Variable(

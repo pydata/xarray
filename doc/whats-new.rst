@@ -711,6 +711,10 @@ Bug Fixes
   array, or with dask larger than its first chunk, and no longer name the result
   after the dask array (:pull:`11925`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.interpolate_na` and :py:meth:`Dataset.interpolate_na` no longer
+  lose precision for datetime coordinates far from 1970, e.g. nanosecond timestamps
+  are now distinguished (:issue:`11749`, :pull:`11958`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Documentation
