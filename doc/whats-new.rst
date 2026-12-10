@@ -78,6 +78,12 @@ Bug Fixes
   they had size 1 along them, without broadcasting their data against the
   weights (:issue:`7027`, :issue:`8679`, :pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.curvefit` and :py:meth:`Dataset.curvefit` now convert
+  datetime and cftime coordinates to numbers the same way as :py:meth:`DataArray.polyfit`.
+  Before, the fitted coefficients depended on the resolution of a ``datetime64``
+  coordinate, and fitting along a cftime coordinate raised a ``TypeError``
+  (:pull:`11999`).
+  By `Swayam Prajapati <https://github.com/Swayam-27>`_.
 - :py:meth:`Dataset.sortby` and :py:meth:`DataArray.sortby` with
   ``ascending=False`` sort by the first key again when a later key contains NaN
   or NaT, which broke in v2026.02.0 (:pull:`11118`). Descending sorts are now
