@@ -3071,6 +3071,12 @@ class TestDatasetScatterPlots(PlotTestCase):
         ds2["hue"] = pd.timedelta_range("-1D", periods=4, freq="D", unit="ns")  # type: ignore[call-arg,unused-ignore]
         ds2.plot.scatter(x="A", y="B", hue="hue")
 
+    def test_timezone_aware_datetime_hue(self) -> None:
+        ds2 = self.ds.copy()
+        # Timezone-aware datetimes use a pandas extension dtype (GH7593).
+        ds2["hue"] = pd.date_range("2000-1-1", periods=4, tz="UTC")
+        ds2.plot.scatter(x="A", y="B", hue="hue")
+
     def test_facetgrid_hue_style(self) -> None:
         ds2 = self.ds.copy()
 
@@ -3248,6 +3254,63 @@ class TestDatetimePlot(PlotTestCase):
         # Make sure only mpl converters are used, use type() so only
         # mpl.dates.AutoDateLocator passes and no other subclasses:
         assert type(ax.xaxis.get_major_locator()) is mpl.dates.AutoDateLocator
+
+    def test_timezone_aware_scatter(self) -> None:
+        # Timezone-aware datetimes use a pandas extension dtype, which must
+        # not break the dtype checks in the plotting code (GH7593).
+        times = pd.date_range(start="2017-01-01", freq="MS", periods=12, tz="UTC")
+        darray = self.darray.assign_coords(time=times)
+        darray.plot.scatter(x="time")
+        ax = plt.gca()
+        assert isinstance(
+            ax.xaxis.get_major_formatter(), mpl.dates.ConciseDateFormatter
+        )
+
+    @pytest.mark.parametrize(
+        ("plot", "axis"),
+        [
+            pytest.param(lambda da: da.plot.line(x="time", hue="y"), "x", id="line"),
+            pytest.param(lambda da: da.isel(y=0).plot.line(y="time"), "y", id="line-y"),
+            pytest.param(lambda da: da.plot.step(x="time", hue="y"), "x", id="step"),
+            pytest.param(
+                lambda da: da.plot.scatter(x="time", hue="y"), "x", id="scatter"
+            ),
+            pytest.param(lambda da: da.time.plot.hist(), "x", id="hist"),
+            pytest.param(lambda da: da.plot.pcolormesh(x="time"), "x", id="pcolormesh"),
+            pytest.param(lambda da: da.plot.imshow(x="time"), "x", id="imshow"),
+            pytest.param(lambda da: da.plot.contour(x="time"), "x", id="contour"),
+            pytest.param(lambda da: da.plot.contourf(x="time"), "x", id="contourf"),
+        ],
+    )
+    def test_timezone_aware_axis(
+        self, plot: Callable[[DataArray], object], axis: Literal["x", "y"]
+    ) -> None:
+        # Timezone-aware datetimes are plotted as dates like naive ones (GH7593).
+        times = pd.date_range(start="2017-01-01", freq="MS", periods=3, tz="UTC")
+        darray = DataArray(
+            np.arange(12.0).reshape(3, 4),
+            dims=("time", "y"),
+            coords={"time": times, "y": np.arange(4)},
+        )
+        plot(darray)
+        locator = getattr(plt.gca(), f"{axis}axis").get_major_locator()
+        assert isinstance(locator, mpl.dates.DateLocator)
+
+    def test_timezone_aware_hue_and_facets(self) -> None:
+        # Timezone-aware datetimes as hue and facet labels (GH7593).
+        times = pd.date_range(start="2017-01-01", freq="MS", periods=3, tz="UTC")
+        darray = DataArray(
+            np.arange(12.0).reshape(3, 4),
+            dims=("time", "y"),
+            coords={"time": times, "y": np.arange(4)},
+        )
+        darray.plot.line(x="y", hue="time")
+        legend = plt.gca().get_legend()
+        assert legend is not None
+        assert "2017-02-01" in legend.get_texts()[1].get_text()
+
+        g = darray.plot.line(x="y", col="time")
+        assert "2017-02-01" in g.axs.flat[1].get_title()
 
 
 @pytest.mark.filterwarnings("ignore:setting an array element with a sequence")

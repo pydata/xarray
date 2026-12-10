@@ -1140,7 +1140,7 @@ def _add_labels(
             if label is not None:
                 getattr(ax, f"set_{axis}label")(label)
 
-        if np.issubdtype(darray.dtype, np.datetime64):
+        if getattr(darray.dtype, "kind", None) == "M":
             _set_concise_date(ax, axis=axis)
 
 
