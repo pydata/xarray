@@ -2636,6 +2636,7 @@ def test_open_dataset_chunking_zarr(chunks, tmp_path: Path) -> None:
         ({"x": "preserve"}, (500, 10)),
         ({"x": -1}, (500, 10)),
         ({"x": "preserve", "y": -1}, (160, 500)),
+        ({"x": "preserve", "y": 20}, (500, 20)),
     ],
 )
 def test_open_dataset_chunking_zarr_with_preserve(

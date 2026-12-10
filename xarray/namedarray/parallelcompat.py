@@ -847,9 +847,13 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
                         new_chunks[i] = previous_chunk[0]
                         previous_chunk = previous_chunk[0]
                     # For non-uniform chunks, leave them alone
-                    else:
+                    elif chunk == "preserve" or not chunk:
                         preserve_dims[i] = False
                         max_chunks[i] = max(previous_chunk)
+                    # unless the there is an explicitly provided chunk
+                    else:
+                        new_chunks[i] = chunk
+                        max_chunks[i] = chunk if isinstance(chunk, int) else max(chunk)
 
                 if isinstance(previous_chunk, int):
                     # preserve, None or () means we want to track previous chunk
