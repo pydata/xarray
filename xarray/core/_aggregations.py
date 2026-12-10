@@ -1158,7 +1158,6 @@ class DataTreeAggregations:
         dask.array.cumsum
         Dataset.cumsum
         DataArray.cumsum
-        DataTree.cumulative
         :ref:`agg`
             User guide on reduction or aggregation operations.
 
@@ -1267,7 +1266,6 @@ class DataTreeAggregations:
         dask.array.cumprod
         Dataset.cumprod
         DataArray.cumprod
-        DataTree.cumulative
         :ref:`agg`
             User guide on reduction or aggregation operations.
 
