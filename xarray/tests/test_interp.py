@@ -1150,7 +1150,7 @@ def test_interp1d_bounds_error() -> None:
 )
 @pytest.mark.parametrize("dims", [("x", "y", "z"), ("z", "x", "y")])
 def test_interp_mixed_dimensions_fill_value(
-    method: InterpOptions,
+    method: InterpnOptions,
     fill_value: float | None,
     dims: tuple[str, ...],
     use_dask: bool,
