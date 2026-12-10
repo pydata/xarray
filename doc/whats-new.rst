@@ -203,6 +203,12 @@ Breaking Changes
   :py:class:`DataArray`, :py:class:`Variable` and groupby objects, deprecated
   since v2022.03.0, has been removed. Use ``method`` instead (:issue:`11721`, :pull:`11750`).
   By `Yagnik Trivedi <https://github.com/Yagnik-Trivedi>`_.
+- The ``parser`` argument of :py:meth:`Dataset.eval`, deprecated since
+  v2026.01.0, has been removed. Logical operators (``and``/``or``/``not``) are
+  always transformed to bitwise operators (``&``/``|``/``~``) for array
+  compatibility. Use :py:meth:`Dataset.query` if you need the ``parser`` option
+  (:issue:`11721`).
+  By `MSedgeMC <https://github.com/MSedgeMC>`_.
 - Passing keyword-only arguments of :py:meth:`Dataset.groupby`,
   :py:meth:`DataArray.groupby`, :py:meth:`Dataset.resample` and
   :py:meth:`DataArray.resample` positionally, deprecated since v2024.07.0, now
