@@ -444,6 +444,35 @@ def test_shared_hdf5_refreshes_after_all_datasets_close(
         assert "b" in reopened
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows cannot replace open files")
+@requires_h5netcdf
+@pytest.mark.parametrize(
+    "engine", ["h5netcdf", pytest.param("netcdf4", marks=requires_netCDF4)]
+)
+def test_shared_hdf5_replaced_file_is_picked_up(
+    tmp_path: Path, engine: str
+) -> None:
+    # GH12034: replacing the file at a path (new inode) while a dataset from
+    # that path is still open must not serve the old file to a new open.
+    import h5netcdf
+
+    path = tmp_path / "data.nc"
+    replacement = tmp_path / "replacement.nc"
+    with h5netcdf.File(path, "w") as file:
+        file.create_variable("a", (), data=1)
+    with h5netcdf.File(replacement, "w") as file:
+        file.create_variable("a", (), data=2)
+
+    first = open_dataset(path, engine=engine)
+    try:
+        os.replace(replacement, path)
+        with open_dataset(path, engine=engine) as second:
+            assert second["a"].values.tolist() == 2
+        assert first["a"].values.tolist() == 1
+    finally:
+        first.close()
+
+
 def test_file_manager_cache_with_pickle(tmpdir) -> None:
     path = str(tmpdir.join("testing.txt"))
     with open(path, "w") as f:

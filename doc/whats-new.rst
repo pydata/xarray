@@ -32,6 +32,12 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:func:`open_dataset` and :py:func:`open_dataarray` no longer return data
+  from a file that was replaced at the same path (for example by
+  ``os.replace``) while another dataset from that path is still open: the
+  shared file cache now keys shared read handles by the file's device and
+  inode, so a new open reads the file currently at the path (:issue:`12034`).
+  By `1915rising <https://github.com/1915rising>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
