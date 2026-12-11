@@ -817,6 +817,45 @@ class ZarrBase(CFEncodedBase):
                 xr.concat([ds, ds_to_append], dim="time"),
             )
 
+    @skip_if_zarr_format_2("datetime64 arrays are only stored natively in v3")
+    def test_append_datetime_with_native_dtype_encoding(self) -> None:
+        # GH 10639: with a native datetime64 dtype in the encoding, the store
+        # holds datetimes directly and CF decoding does not record units /
+        # calendar in the encoding. Appended values must still be written
+        # with the store's units, not encoded relative to themselves.
+        encoding = {
+            "time": {
+                "dtype": "datetime64[ms]",
+                "units": "milliseconds since 1970-01-01T00:00:00",
+            }
+        }
+
+        def make(time: str, value: float) -> xr.Dataset:
+            return xr.Dataset(
+                {"da": ("time", [value])},
+                coords={
+                    "time": np.array(
+                        [np.datetime64(time, "ms")], dtype="datetime64[ms]"
+                    )
+                },
+            )
+
+        ds = make("2001-01-01 00:01", 1.0)
+        ds_to_append = make("2001-01-01 00:02", 2.0)
+        with self.create_zarr_target() as store_target:
+            ds.to_zarr(store_target, mode="w", encoding=encoding, **self.version_kwargs)
+            ds_to_append.to_zarr(
+                store_target, append_dim="time", **self.version_kwargs
+            )
+            actual = xr.open_dataset(
+                store_target, engine="zarr", **self.version_kwargs
+            ).compute()
+        expected = xr.concat([ds, ds_to_append], dim="time")
+        # native datetime64 arrays keep their CF units / calendar in the
+        # attributes when read back, unlike numerically encoded datetimes
+        actual["time"].attrs.clear()
+        assert_identical(expected, actual)
+
     def test_append_with_new_variable(self) -> None:
         ds, ds_to_append, ds_with_new_var = create_append_test_data()
 

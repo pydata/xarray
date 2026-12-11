@@ -32,6 +32,12 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Appending to a Zarr store no longer corrupts ``datetime64`` (or
+  ``timedelta64``) variables that were written with a native datetime dtype
+  in their encoding: appended values are now encoded with the units and
+  calendar of the values already in the store instead of relative to
+  themselves (:issue:`10639`).
+  By `1915rising <https://github.com/1915rising>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).

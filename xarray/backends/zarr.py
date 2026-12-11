@@ -669,6 +669,30 @@ def _validate_datatypes_for_zarr_append(vname, existing_var, new_var):
         )
 
 
+def _existing_store_encoding(existing_var: Variable) -> dict[str, Any]:
+    """Encoding to use when writing new values for an existing store variable.
+
+    Variables decoded from a store normally carry the encoding used to write
+    them. Native datetime64 / timedelta64 arrays (as stored by Zarr v3) are
+    the exception: they pass through CF decoding unmodified (GH 6453), so
+    their ``units`` (and ``calendar``) stay in the attributes and no encoding
+    is recorded. Recover them here so that appended values are encoded
+    exactly like the values already in the store, instead of being encoded
+    relative to themselves.
+    """
+    encoding = dict(existing_var.encoding)
+    if "units" not in encoding and "units" in existing_var.attrs:
+        if np.issubdtype(existing_var.dtype, np.datetime64):
+            encoding["units"] = existing_var.attrs["units"]
+            if "calendar" in existing_var.attrs:
+                encoding["calendar"] = existing_var.attrs["calendar"]
+            encoding.setdefault("dtype", existing_var.dtype)
+        elif np.issubdtype(existing_var.dtype, np.timedelta64):
+            encoding["units"] = existing_var.attrs["units"]
+            encoding.setdefault("dtype", existing_var.dtype)
+    return encoding
+
+
 def _validate_and_transpose_existing_dims(
     var_name, new_var, existing_var, region, append_dim
 ):
@@ -1157,7 +1181,9 @@ class ZarrStore(AbstractWritableDataStore):
                     vn, existing_vars[vn], variables[vn]
                 )
                 vars_with_encoding[vn] = variables[vn].copy(deep=False)
-                vars_with_encoding[vn].encoding = existing_vars[vn].encoding
+                vars_with_encoding[vn].encoding = _existing_store_encoding(
+                    existing_vars[vn]
+                )
             vars_with_encoding, _ = self.encode(vars_with_encoding, {})
             variables_encoded.update(vars_with_encoding)
 
