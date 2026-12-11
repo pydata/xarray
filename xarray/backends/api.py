@@ -13,7 +13,6 @@ from typing import (
     Any,
     Literal,
     Union,
-    cast,
 )
 
 from xarray.backends import plugins
@@ -123,9 +122,10 @@ def delayed_close_after_writes(writes, store):
     return dask.delayed(_finalize_store)(writes, store)
 
 
-def _multi_file_closer(closers):
+def _multi_file_closer(closers: Iterable[Callable[[], None] | None]) -> None:
     for closer in closers:
-        closer()
+        if closer is not None:
+            closer()
 
 
 def load_dataset(filename_or_obj: T_PathFileOrDataStore, **kwargs) -> Dataset:
@@ -1818,12 +1818,14 @@ def open_mfdataset(
             f"'errors' must be 'raise', 'warn' or 'ignore', got '{errors}'"
         )
 
-    datasets = []
+    if isinstance(attrs_file, os.PathLike):
+        attrs_file = os.fspath(attrs_file)
+    attrs_index = None
+    datasets: list[Dataset] = []
     invalid_paths = set()
     for p in paths1d:
         try:
             ds = open_(p, **open_kwargs)
-            datasets.append(ds)
         except Exception as e:
             if errors == "raise":
                 raise
@@ -1831,6 +1833,10 @@ def open_mfdataset(
                 emit_user_level_warning(f"Could not open {p} due to {e}. Ignoring.")
             # remove invalid paths
             invalid_paths.add(p)
+        else:
+            if attrs_file is not None and attrs_index is None and p == attrs_file:
+                attrs_index = len(datasets)
+            datasets.append(ds)
 
     if invalid_paths:
         paths = _remove_path(paths, invalid_paths)
@@ -1888,8 +1894,11 @@ def open_mfdataset(
 
     # read global attributes from the attrs_file or from the first dataset
     if attrs_file is not None:
-        if isinstance(attrs_file, os.PathLike):
-            attrs_file = cast(str, os.fspath(attrs_file))
-        combined.attrs = datasets[paths1d.index(attrs_file)].attrs
+        if attrs_index is None:
+            combined.close()
+            raise ValueError(
+                f"Could not find attrs_file {attrs_file!r} among the opened files"
+            )
+        combined.attrs = datasets[attrs_index].attrs
 
     return combined

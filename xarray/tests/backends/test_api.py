@@ -79,7 +79,10 @@ with contextlib.suppress(ImportError):
     import netCDF4 as nc4
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from xarray.backends.api import T_NetcdfEngine, T_NetcdfTypes
+    from xarray.backends.common import T_PathFileOrDataStore
 
 
 @requires_netCDF4
@@ -1237,6 +1240,71 @@ class TestDask(DatasetIOBase):
                 assert actual.attrs["test2"] == ds2.attrs["test2"]
                 # attributes from ds1 are not retained, e.g.,
                 assert "test1" not in actual.attrs
+
+    @pytest.mark.parametrize("attrs_index", [0, 1])
+    def test_open_mfdataset_attrs_file_after_skip(
+        self, tmp_path: Path, attrs_index: int
+    ) -> None:
+        files = [tmp_path / "a.nc", tmp_path / "b.nc"]
+        original = Dataset({"v": ("t", [10, 20])}, coords={"t": [0, 1]})
+        for i, path in enumerate(files):
+            shard = original.isel(t=[i]).assign_attrs(source=path.name)
+            shard.to_netcdf(path)
+
+        missing = tmp_path / "missing.nc"
+        with open_mfdataset(
+            [missing, *files], attrs_file=files[attrs_index], errors="ignore"
+        ) as actual:
+            expected = original.assign_attrs(source=files[attrs_index].name)
+            assert_identical(actual, expected)
+
+    @pytest.mark.parametrize("select_missing", [False, True])
+    def test_open_mfdataset_skipped_attrs_file(
+        self, tmp_path: Path, select_missing: bool
+    ) -> None:
+        missing = tmp_path / "missing.nc"
+        memory = tmp_path / "memory.nc"
+        stored = tmp_path / "stored.nc"
+        closed: list[Path] = []
+
+        class Backend(xr.backends.BackendEntrypoint):
+            def open_dataset(
+                self,
+                filename_or_obj: T_PathFileOrDataStore,
+                *,
+                drop_variables: str | Iterable[str] | None = None,
+                closed_paths: list[Path] | None = None,
+            ) -> Dataset:
+                assert isinstance(filename_or_obj, str)
+                path = Path(filename_or_obj)
+                if path == missing:
+                    raise FileNotFoundError(path)
+                ds = Dataset(
+                    coords={"t": [int(path == stored)]}, attrs={"source": path.name}
+                )
+                if path == stored:
+                    assert closed_paths is not None
+                    ds.set_close(lambda: closed_paths.append(path))
+                return ds
+
+        error = (
+            pytest.raises(ValueError, match=re.escape(missing.name))
+            if select_missing
+            else contextlib.nullcontext()
+        )
+        with pytest.warns(UserWarning, match="Ignoring"), error:
+            actual = open_mfdataset(
+                [missing, memory, stored],
+                attrs_file=missing if select_missing else stored,
+                errors="warn",
+                engine=Backend,
+                backend_kwargs={"closed_paths": closed},
+            )
+        if not select_missing:
+            with actual:
+                expected = Dataset(coords={"t": [0, 1]}, attrs={"source": stored.name})
+                assert_identical(actual, expected)
+        assert closed == [stored]
 
     def test_open_mfdataset_attrs_file_path(self) -> None:
         original = Dataset({"foo": ("x", np.random.randn(10))})
