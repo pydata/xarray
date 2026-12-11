@@ -104,6 +104,11 @@ Bug Fixes
   tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
   the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- :py:meth:`DataArray.var` and :py:meth:`DataArray.std` on ``object`` arrays now
+  give the right result when reducing the last axis of a 2-D array, return NaN when
+  ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
+  raises a ``TypeError`` (:pull:`11987`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
 
 
 Documentation
