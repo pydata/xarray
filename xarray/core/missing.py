@@ -873,7 +873,24 @@ def _interpnd(
 
     # stack new_x to 1 vector, with reshape
     xi = stack([ravel(x1.data) for x1 in new_x], axis=-1)
+    missing_slices = None
+    if interp_kwargs.get("method") == "slinear":
+        missing_slices = np.isnan(data).all(axis=tuple(range(len(x))))
+        if missing_slices.any():
+            # An earlier independent interpolation can introduce entirely
+            # missing slices. They must not enter SciPy's spline solver.
+            data = np.where(missing_slices, 0, data)
     rslt: np.ndarray = interp_func(x, data, xi, **interp_kwargs)  # type: ignore[assignment]
+    if missing_slices is not None and missing_slices.any():
+        missing = np.broadcast_to(missing_slices, rslt.shape)
+        if interp_kwargs.get("fill_value", np.nan) is not None:
+            in_bounds = np.ones(len(xi), dtype=bool)
+            for axis, coord in enumerate(x):
+                in_bounds &= (xi[:, axis] >= coord.data[0]) & (
+                    xi[:, axis] <= coord.data[-1]
+                )
+            missing = missing & in_bounds.reshape((-1,) + (1,) * missing_slices.ndim)
+        rslt = np.where(missing, np.nan, rslt)
     # move back the interpolation axes to the last position
     rslt = permute_dims(rslt, range(-rslt.ndim + 1, 1))
     rslt = reshape(rslt, rslt.shape[:-1] + new_x[0].shape)
