@@ -9,7 +9,7 @@ from xarray.core import duck_array_ops
 from xarray.core.coordinate_transform import CoordinateTransform
 from xarray.core.dataarray import DataArray
 from xarray.core.indexes import CoordinateTransformIndex, Index, PandasIndex
-from xarray.core.indexing import IndexSelResult
+from xarray.core.indexing import IndexSelResult, normalize_array
 from xarray.core.variable import Variable
 
 
@@ -418,9 +418,12 @@ class RangeIndex(CoordinateTransformIndex):
         ) == 0:
             return None
         else:
-            values = self.transform.forward({self.dim: np.asarray(idxer)})[
-                self.coord_name
-            ]
+            positions = np.asarray(idxer)
+            if positions.dtype.kind == "b":
+                # boolean mask -> integer positions
+                positions = np.flatnonzero(positions)
+            positions = normalize_array(positions, self.size)
+            values = self.transform.forward({self.dim: positions})[self.coord_name]
             if isinstance(idxer, Variable):
                 new_dim = idxer.dims[0]
             else:
