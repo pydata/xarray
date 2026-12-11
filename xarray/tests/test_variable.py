@@ -2740,8 +2740,8 @@ class TestIndexVariable(VariableSubclassobjects):
         v = IndexVariable("time", time)
         assert v.values[0] == time[0]
         assert v.values[0].tzinfo is not None
-        assert v[0].item() == time[0]
-        assert v[0].item().tzinfo is not None
+        assert v[0].item() == time[0]  # type: ignore[attr-defined]
+        assert v[0].item().tzinfo is not None  # type: ignore[attr-defined]
 
     # These tests make use of multi-dimensional variables, which are not valid
     # IndexVariable objects:
