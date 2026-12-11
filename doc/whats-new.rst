@@ -346,6 +346,8 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Selecting a single element of a timezone-aware datetime index with
+  :py:meth:`Dataset.isel` no longer drops the timezone (:issue:`9307`).
 - Reductions on :py:meth:`DataArray.coarsen` and :py:meth:`Dataset.coarsen`
   no longer pass their keyword arguments, e.g. ``min_count`` or ``skipna``, on to
   ``coord_func``.
