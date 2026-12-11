@@ -449,9 +449,7 @@ def test_shared_hdf5_refreshes_after_all_datasets_close(
 @pytest.mark.parametrize(
     "engine", ["h5netcdf", pytest.param("netcdf4", marks=requires_netCDF4)]
 )
-def test_shared_hdf5_replaced_file_is_picked_up(
-    tmp_path: Path, engine: str
-) -> None:
+def test_shared_hdf5_replaced_file_is_picked_up(tmp_path: Path, engine: str) -> None:
     # GH12034: replacing the file at a path (new inode) while a dataset from
     # that path is still open must not serve the old file to a new open.
     import h5netcdf
