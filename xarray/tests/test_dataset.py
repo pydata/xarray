@@ -8835,7 +8835,9 @@ def test_integrate_small_int_and_bool() -> None:
         coords={"x": np.arange(5.0)},
     )
     np.testing.assert_allclose(b.integrate("x").values, 3.0)
-    np.testing.assert_allclose(b.cumulative_integrate("x").values, [0.0, 1.0, 1.5, 2.0, 3.0])
+    np.testing.assert_allclose(
+        b.cumulative_integrate("x").values, [0.0, 1.0, 1.5, 2.0, 3.0]
+    )
 
 
 def test_trapezoid_datetime(use_dask, use_cftime) -> None:
