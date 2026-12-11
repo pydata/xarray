@@ -35,6 +35,10 @@ Bug Fixes
 - Preserve indexed coordinates whose name differs from their dimension as
   columns in :py:meth:`Dataset.to_dataframe` (:issue:`10851`).
   By `Yuvraj Lamba <https://github.com/uvcode01-max>`_.
+- Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
+  backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
+  or selecting the whole axis (:issue:`11981`).
+  By `Ooi Pin Jun <https://github.com/pinjun99>`_.
 - Unary operations such as ``~`` on :py:class:`Variable`, :py:class:`DataArray`
   and :py:class:`Dataset` now raise a ``TypeError`` when the underlying duck
   array returns ``NotImplemented``, e.g. ``~`` on dask arrays with float data,
@@ -44,8 +48,20 @@ Bug Fixes
   is not a :py:class:`DataArray` or :py:class:`Dataset`, such as an ``int``,
   instead of an ``AttributeError`` about ``xindexes`` (:issue:`7459`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- ``sum`` and ``prod`` with ``min_count`` on ``object`` arrays now return NaN when
+  reducing over all dimensions and there are fewer than ``min_count`` valid values,
+  instead of ignoring ``min_count`` (:pull:`11998`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
+- :py:meth:`DataArray.median` and :py:meth:`Dataset.median` no longer raise on
+  ``datetime64`` data and return the median date, like :py:meth:`DataArray.mean`.
+  For ``timedelta64`` data, ``median`` now skips ``NaT`` by default like ``mean``
+  and no longer overflows for large values. ``mean`` of ``datetime64`` and
+  ``timedelta64`` data is more precise and no longer overflows for large
+  ``timedelta64`` values (:issue:`11964`, :pull:`11965`).
+  By `Swayam Prajapati <https://github.com/Swayam-27>`_ and
+  `Michael Niklas <https://github.com/headtr1ck>`_.
 - Rolling ``std``, ``var`` and ``median`` of boolean arrays no longer raise,
   including with the default ``use_bottleneck=False`` and for
   multi-dimensional arrays. Rolling reductions of boolean and of ``int8``,
@@ -65,6 +81,32 @@ Bug Fixes
   they had size 1 along them, without broadcasting their data against the
   weights (:issue:`7027`, :issue:`8679`, :pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.curvefit` and :py:meth:`Dataset.curvefit` now convert
+  datetime and cftime coordinates to numbers the same way as :py:meth:`DataArray.polyfit`.
+  Before, the fitted coefficients depended on the resolution of a ``datetime64``
+  coordinate, and fitting along a cftime coordinate raised a ``TypeError``
+  (:pull:`11999`).
+  By `Swayam Prajapati <https://github.com/Swayam-27>`_.
+- :py:meth:`Dataset.sortby` and :py:meth:`DataArray.sortby` with
+  ``ascending=False`` sort by the first key again when a later key contains NaN
+  or NaT, which broke in v2026.02.0 (:pull:`11118`). Descending sorts are now
+  also stable, i.e. equal keys keep their original order instead of being
+  reversed (:pull:`12000`).
+  By `ApacheWang <https://github.com/ApacheWang>`_.
+- :py:meth:`Dataset.isel` and :py:meth:`DataArray.isel` with negative positions or
+  a boolean mask along a dimension with a :py:class:`~xarray.indexes.RangeIndex`
+  now return the right coordinate labels, instead of labels computed from the raw
+  positions (:pull:`11986`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
+- String accessor methods on fixed-width string arrays now accept
+  ``StringDType`` arguments (e.g. ``contains``, ``cat``, ``+``, ``replace``)
+  instead of raising ``TypeError: cannot cast dtype StringDType()``, and
+  ``replace`` accepts a ``StringDType`` replacement (:issue:`11785`).
+  By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- Assigning to a :py:class:`DataArray` or :py:class:`Dataset` with a ``(dims, data)``
+  tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
+  the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 
 
 Documentation
