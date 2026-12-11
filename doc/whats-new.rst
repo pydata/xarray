@@ -32,6 +32,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Fixed a second NetCDF write failing when a floating-point variable had only a
+  scalar ``missing_value``. Its default ``_FillValue`` now uses the same marker
+  (:issue:`7722`).
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
