@@ -105,6 +105,8 @@ Bug Fixes
   the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 
+- Preserve missing values as ``NaT`` when standard-calendar times are decoded
+  through ``cftime`` into NumPy datetimes (:issue:`11988`).
 
 Documentation
 ~~~~~~~~~~~~~
