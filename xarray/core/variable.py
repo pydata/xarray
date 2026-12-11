@@ -70,7 +70,7 @@ from xarray.namedarray.pycompat import (
     to_duck_array,
 )
 from xarray.namedarray.utils import module_available
-from xarray.util.deprecation_helpers import _deprecate_positional_args, deprecate_dims
+from xarray.util.deprecation_helpers import deprecate_dims
 
 NON_NUMPY_SUPPORTED_ARRAY_TYPES = (
     indexing.ExplicitlyIndexed,
@@ -2390,7 +2390,6 @@ class Variable(
             ranked /= count
         return ranked
 
-    @_deprecate_positional_args("v2024.11.0")
     def rolling_window(
         self,
         dim,

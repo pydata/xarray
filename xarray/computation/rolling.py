@@ -18,7 +18,6 @@ from xarray.core.utils import (
     is_duck_dask_array,
     module_available,
 )
-from xarray.util.deprecation_helpers import _deprecate_positional_args
 
 try:
     import bottleneck
@@ -358,7 +357,6 @@ class DataArrayRolling(Rolling["DataArray"]):
 
             yield (label, window)
 
-    @_deprecate_positional_args("v2024.11.0")
     def construct(
         self,
         window_dim: Hashable | Mapping[Any, Hashable] | None = None,
@@ -1021,7 +1019,6 @@ class DatasetRolling(Rolling["Dataset"]):
             **kwargs,
         )
 
-    @_deprecate_positional_args("v2024.11.0")
     def construct(
         self,
         window_dim: Hashable | Mapping[Any, Hashable] | None = None,

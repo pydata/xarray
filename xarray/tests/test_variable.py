@@ -1128,6 +1128,11 @@ class VariableSubclassobjects(NamedArraySubclassobjects, ABC):
                 center=center,
             )
 
+    def test_rolling_window_keyword_only_args(self) -> None:
+        x = self.cls("x", np.arange(4, dtype=float))
+        with pytest.raises(TypeError, match=r"positional argument"):
+            x.rolling_window("x", 3, "xw", True)
+
 
 class TestVariable(VariableSubclassobjects):
     def cls(self, *args, **kwargs) -> Variable:
