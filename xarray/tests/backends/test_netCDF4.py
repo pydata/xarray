@@ -523,8 +523,9 @@ def test_netcdf4_entrypoint(tmp_path: Path) -> None:
     _check_guess_can_open_and_open(entrypoint, path, engine="netcdf4", expected=ds)
     _check_guess_can_open_and_open(entrypoint, str(path), engine="netcdf4", expected=ds)
 
-    # Remote URLs without extensions return True (backward compatibility)
-    assert entrypoint.guess_can_open("http://something/remote")
+    # Remote URLs without extensions return True (deprecated fallback)
+    with pytest.warns(FutureWarning, match="engine='netcdf4'"):
+        assert entrypoint.guess_can_open("http://something/remote")
     # Remote URLs with netCDF extensions are also claimed
     assert entrypoint.guess_can_open("http://something/remote.nc")
     assert entrypoint.guess_can_open("something-local.nc")
@@ -539,6 +540,21 @@ def test_netcdf4_entrypoint(tmp_path: Path) -> None:
     with open(path, "wb") as f:
         f.write(b"not-a-netcdf-file")
     assert not entrypoint.guess_can_open(path)
+
+
+@requires_netCDF4
+def test_netcdf4_explicit_engine_remote_url_no_warning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def open_mock(
+        self: NetCDF4BackendEntrypoint, filename_or_obj: Any, **kwargs: Any
+    ) -> Dataset:
+        return Dataset()
+
+    monkeypatch.setattr(NetCDF4BackendEntrypoint, "open_dataset", open_mock)
+    # FutureWarnings raised from xarray tests are errors
+    with open_dataset("https://example.com/dataset", engine="netcdf4") as ds:
+        assert_identical(ds, Dataset())
 
 
 @requires_netCDF4
