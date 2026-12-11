@@ -7,7 +7,7 @@ from collections.abc import Callable
 from copy import copy, deepcopy
 from datetime import datetime, timedelta
 from textwrap import dedent
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -3284,7 +3284,7 @@ def test_datetime_conversion(values, unit) -> None:
 
 
 @pytest.mark.parametrize("unit", ["ns", "us"])
-def test_timezone_aware_values_and_item(unit: str) -> None:
+def test_timezone_aware_values_and_item(unit: Literal["ns", "us"]) -> None:
     time = pd.date_range("2017-01-01 12:00", periods=2, tz="Europe/Berlin", unit=unit)
     coord = DataArray([1, 2], dims="time", coords={"time": time}).time
 
