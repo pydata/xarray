@@ -212,6 +212,16 @@ class StringAccessor[T_DataArray: DataArray]:
     def __init__(self, obj: T_DataArray) -> None:
         self._obj = obj
 
+    @property
+    def _str_dtype(self) -> np.dtype | str:
+        """The dtype that string results are cast to.
+
+        Unsized for ``U`` and ``S``, so that the width fits the result.
+        ``StringDType`` is kept as is, so that its ``na_object`` is not lost.
+        """
+        dtype = self._obj.dtype
+        return dtype if dtype.kind == "T" else dtype.kind
+
     def _stringify(self, invar: Any) -> str | bytes | Any:
         """Convert a string-like to the correct string/bytes type.
 
@@ -543,7 +553,7 @@ class StringAccessor[T_DataArray: DataArray]:
         return self._apply(
             func=func,
             func_args=others,
-            dtype=self._obj.dtype.kind,
+            dtype=self._str_dtype,
         )
 
     def join(
@@ -2180,7 +2190,7 @@ class StringAccessor[T_DataArray: DataArray]:
                     output_core_dims=[[dim]],
                     output_sizes={dim: maxgroups},
                 ),
-                self._obj.dtype.kind,
+                self._str_dtype,
             )
 
     def extractall(
@@ -2356,7 +2366,7 @@ class StringAccessor[T_DataArray: DataArray]:
                 output_core_dims=[[group_dim, match_dim]],
                 output_sizes={group_dim: maxgroups, match_dim: maxcount},
             ),
-            self._obj.dtype.kind,
+            self._str_dtype,
         )
 
     def findall(
@@ -2481,7 +2491,7 @@ class StringAccessor[T_DataArray: DataArray]:
                 output_core_dims=[[dim]],
                 output_sizes={dim: 3},
             ),
-            self._obj.dtype.kind,
+            self._str_dtype,
         )
 
     def partition(
@@ -2605,7 +2615,7 @@ class StringAccessor[T_DataArray: DataArray]:
                 output_core_dims=[[dim]],
                 output_sizes={dim: maxsplit},
             ),
-            self._obj.dtype.kind,
+            self._str_dtype,
         )
 
     def split(

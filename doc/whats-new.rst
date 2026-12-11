@@ -105,6 +105,11 @@ Bug Fixes
   the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 
+- String accessor methods on ``StringDType`` arrays now keep the ``na_object``
+  of the dtype (e.g. ``cat``, ``+``, ``join``, ``split``, ``partition``,
+  ``extract`` and ``extractall``) instead of returning a default
+  ``StringDType()`` (:issue:`11785`, :pull:`11978`).
+  By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
 
 Documentation
 ~~~~~~~~~~~~~

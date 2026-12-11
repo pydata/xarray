@@ -3870,6 +3870,42 @@ def test_format_object_dtype() -> None:
 
 
 @pytest.mark.parametrize(
+    "dtype",
+    [
+        pytest.param(np.dtypes.StringDType(), id="default"),
+        pytest.param(np.dtypes.StringDType(na_object=np.nan), id="na_object=nan"),
+        pytest.param(np.dtypes.StringDType(na_object=None), id="na_object=None"),
+    ],
+)
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda da: da.str + "z", id="add"),
+        pytest.param(lambda da: da.str.cat(da, sep="-"), id="cat"),
+        pytest.param(lambda da: da.str.join("x", sep="-"), id="join"),
+        pytest.param(lambda da: da.str.split(dim="p", sep="_"), id="split"),
+        pytest.param(lambda da: da.str.rsplit(dim="p", sep="_"), id="rsplit"),
+        pytest.param(lambda da: da.str.partition(dim="p", sep="_"), id="partition"),
+        pytest.param(lambda da: da.str.rpartition(dim="p", sep="_"), id="rpartition"),
+        pytest.param(lambda da: da.str.extract(r"(.)_(.)", dim="g"), id="extract"),
+        pytest.param(
+            lambda da: da.str.extractall(r"(.)", group_dim="g", match_dim="m"),
+            id="extractall",
+        ),
+    ],
+)
+def test_stringdtype_result_keeps_na_object(dtype: np.dtype, func: Callable) -> None:
+    # GH11785: casting the result with astype("T") dropped the na_object
+    da = xr.DataArray(np.array(["a_b", "cd_e"], dtype=dtype), dims="x")
+    expected = func(xr.DataArray(["a_b", "cd_e"], dims="x"))
+
+    result = func(da)
+
+    assert result.dtype == dtype
+    assert result.values.tolist() == expected.values.tolist()
+
+
+@pytest.mark.parametrize(
     "obj_dtype",
     [
         pytest.param(np.str_, id="str"),
