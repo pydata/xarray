@@ -444,6 +444,8 @@ def curvefit(
     # Broadcast all coords with each other
     coords_ = broadcast(*coords_)
     coords_ = [coord.broadcast_like(obj, exclude=preserved_dims) for coord in coords_]
+    # Convert datetime-like coords to float (ns since 1970), as polyfit does
+    coords_ = [_ensure_numeric(coord) for coord in coords_]
     n_coords = len(coords_)
 
     params, func_args = _get_func_args(func, param_names)
