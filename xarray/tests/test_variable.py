@@ -2732,6 +2732,17 @@ class TestIndexVariable(VariableSubclassobjects):
         v = IndexVariable("t", t)
         assert v[0].data == t[0]
 
+    def test_datetime64_tz_aware_values_and_item(self):
+        # GH12030: .values and .item() must not drop the timezone
+        time = pd.date_range(
+            "2017-01-01 12:00", periods=2, freq="D", tz="Europe/Berlin"
+        )
+        v = IndexVariable("time", time)
+        assert v.values[0] == time[0]
+        assert v.values[0].tzinfo is not None
+        assert v[0].item() == time[0]
+        assert v[0].item().tzinfo is not None
+
     # These tests make use of multi-dimensional variables, which are not valid
     # IndexVariable objects:
     @pytest.mark.skip
