@@ -32,6 +32,12 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Writing a list of strings as an attribute to a netCDF-3 file now raises a
+  clear ``ValueError``, instead of a ``KeyError`` from scipy, an ``OSError``
+  from netCDF4, or (for lists of bytes with scipy) silently keeping only the
+  first value. A list with a single string is written as that string
+  (:issue:`7608`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
