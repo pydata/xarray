@@ -2046,6 +2046,9 @@ class PandasIndexingAdapter(IndexingAdapter):
         dtype = self._get_numpy_dtype(dtype)
         array = self.array
 
+        if dtype.kind == "O" and isinstance(array.dtype, pd.DatetimeTZDtype):
+            return np.asarray(array, dtype=dtype, copy=copy)
+
         if isinstance(array, pd.PeriodIndex):
             with suppress(AttributeError):
                 # this might not be public API
@@ -2069,7 +2072,9 @@ class PandasIndexingAdapter(IndexingAdapter):
     def shape(self) -> Shape:
         return (len(self.array),)
 
-    def _convert_scalar(self, item) -> np.ndarray:
+    def _convert_scalar(self, item: Any) -> np.ndarray:
+        if isinstance(self.array.dtype, pd.DatetimeTZDtype):
+            return to_0d_array(item)
         if item is pd.NaT:
             # work around the impossibility of casting NaT with asarray
             # note: it probably would be better in general to return

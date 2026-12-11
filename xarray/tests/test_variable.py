@@ -3283,6 +3283,18 @@ def test_datetime_conversion(values, unit) -> None:
         )
 
 
+@pytest.mark.parametrize("unit", ["ns", "us"])
+def test_timezone_aware_values_and_item(unit: str) -> None:
+    time = pd.date_range("2017-01-01 12:00", periods=2, tz="Europe/Berlin", unit=unit)
+    coord = DataArray([1, 2], dims="time", coords={"time": time}).time
+
+    np.testing.assert_array_equal(coord.values, np.asarray(time))
+    scalar = coord.isel(time=0).item()
+    assert isinstance(scalar, pd.Timestamp)
+    assert scalar == time[0]
+    assert scalar.tzinfo == time[0].tzinfo
+
+
 tz_ny = pytz.timezone("America/New_York")
 
 
