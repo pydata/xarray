@@ -42,10 +42,9 @@ NAMED_ARRAY_MODULE_PREAMBLE = '''\
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from typing import Any, Generic
+from typing import Any, Generic, Self
 
 from xarray.core import duck_array_ops
-from xarray.core.types import Self
 from xarray.namedarray._typing import DimsLike, DimType_co
 '''
 
@@ -316,6 +315,8 @@ class DataStructure:
     example_var_name: str
     numeric_only: bool = False
     see_also_modules: tuple[str, ...] = tuple
+    # Only DataArray and Dataset have a ``cumulative`` method to link to.
+    has_cumulative: bool = False
 
 
 class Method:
@@ -439,6 +440,7 @@ class AggregationGenerator:
         see_also_methods_from_methods = (
             " " * 8 + f"{self.datastructure.name}.{method}"
             for method in method.see_also_methods
+            if method != "cumulative" or self.datastructure.has_cumulative
         )
         see_also_methods = "\n".join(
             [*see_also_methods_from_modules, *see_also_methods_from_methods]
@@ -671,6 +673,7 @@ DATASET_OBJECT = DataStructure(
     example_var_name="ds",
     numeric_only=True,
     see_also_modules=("DataArray",),
+    has_cumulative=True,
 )
 DATAARRAY_OBJECT = DataStructure(
     name="DataArray",
@@ -686,6 +689,7 @@ DATAARRAY_OBJECT = DataStructure(
     example_var_name="da",
     numeric_only=False,
     see_also_modules=("Dataset",),
+    has_cumulative=True,
 )
 DATATREE_GENERATOR = GenericAggregationGenerator(
     cls="",

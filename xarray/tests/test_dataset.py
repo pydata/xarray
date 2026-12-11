@@ -5249,6 +5249,18 @@ class TestDataset:
         ds.loc[index] = xr.Dataset({"da": w}, coords={"b": ds.coords["b"]})
         assert (ds.loc[index]["da"] == w).all()
 
+    def test_setitem_tuple_indexer(self) -> None:
+        # regression test for GH10387: (dims, data) tuples work like Variables
+        indexer = np.array([0, 1, 0])
+        actual = Dataset({"v": (("a", "b"), np.zeros((2, 3)))})
+        actual[dict(a=("b", indexer))] += 1
+
+        expected = Dataset({"v": (("a", "b"), np.zeros((2, 3)))})
+        expected[dict(a=Variable("b", indexer))] += 1
+
+        assert_identical(actual, expected)
+        np.testing.assert_array_equal(actual.v.values, [[1, 0, 1], [0, 1, 0]])
+
     @pytest.mark.parametrize("dtype", [str, bytes])
     def test_setitem_str_dtype(self, dtype) -> None:
         ds = xr.Dataset(coords={"x": np.array(["x", "y"], dtype=dtype)})
@@ -7932,6 +7944,67 @@ class TestDataset:
         # Original y=[nan, 1, 0] -> sorted y=[1, 0, nan] means columns reordered [1, 2, 0]
         assert_array_equal(result["A"].values, [[2, 3, 1], [5, 6, 4]])
         assert_array_equal(result["B"].values, [[8, 9, 7], [11, 12, 10]])
+
+    @pytest.mark.parametrize(
+        "a, b, expected",
+        [
+            pytest.param(
+                [1.0, 2.0, 3.0], [10.0, np.nan, 30.0], [2, 1, 0], id="secondary-nan"
+            ),
+            pytest.param(
+                [2.0, 2.0, 2.0, 1.0, np.nan, np.nan],
+                [np.nan, 1.0, 5.0, 10.0, 1.0, 2.0],
+                [2, 1, 0, 3, 5, 4],
+                id="ties-and-nans",
+            ),
+            pytest.param(
+                [1, 2, 3],
+                np.array(["2024-01-01", "NaT", "2024-01-03"], dtype="datetime64[D]"),
+                [2, 1, 0],
+                id="secondary-nat",
+            ),
+        ],
+    )
+    def test_sortby_descending_multi_key_nans(
+        self, a: list | np.ndarray, b: list | np.ndarray, expected: list[int]
+    ) -> None:
+        # NaN/NaT in a secondary key must not change the order of the primary key
+        ds = Dataset({"a": ("x", a), "b": ("x", b), "pos": ("x", np.arange(len(a)))})
+        result = ds.sortby(["a", "b"], ascending=False)
+        assert_array_equal(result["pos"].values, expected)
+
+    def test_sortby_descending_multi_key_nans_dataarray(self) -> None:
+        da = DataArray(
+            [0, 1, 2],
+            dims="x",
+            coords={"a": ("x", [1.0, 2.0, 3.0]), "b": ("x", [10.0, np.nan, 30.0])},
+        )
+        result = da.sortby(["a", "b"], ascending=False)
+        assert_array_equal(result.values, [2, 1, 0])
+
+    @pytest.mark.parametrize(
+        "keys, expected",
+        [
+            pytest.param({"a": [1, 2, 1, 2, 1]}, [1, 3, 0, 2, 4], id="ties"),
+            pytest.param(
+                {"a": [1.0, np.nan, 1.0, np.nan], "b": [2.0, np.nan, 2.0, np.nan]},
+                [0, 2, 1, 3],
+                id="nan-ties",
+            ),
+            pytest.param({"a": np.array([], dtype=float)}, [], id="empty"),
+        ],
+    )
+    def test_sortby_descending_stability(
+        self, keys: dict[str, Any], expected: list[int]
+    ) -> None:
+        # equal keys keep their original order, also when sorting descending
+        size = len(next(iter(keys.values())))
+        ds = Dataset(
+            {name: ("x", values) for name, values in keys.items()}
+            | {"pos": ("x", np.arange(size))}
+        )
+        result = ds.sortby(list(keys), ascending=False)
+        assert_array_equal(result["pos"].values, expected)
 
     def test_attribute_access(self) -> None:
         ds = create_test_data(seed=1)
