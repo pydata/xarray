@@ -682,6 +682,13 @@ Bug Fixes
   ``StringDtype`` is used as the new concat dimension and another input has a
   numpy string-dtype coord (:issue:`11317`, :pull:`11322`).
   By `Sai Asish Y <https://github.com/SAY-5>`_.
+- :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
+  :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
+  :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
+  ``AttributeError: DatasetView objects are not to be initialized directly``
+  when called on a node's dataset, e.g. inside
+  :py:meth:`DataTree.map_over_datasets` (:issue:`11813`).
+  By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
 - Add type annotations to all arguments of :py:func:`open_zarr`, so that type
   checkers accept its documented arguments and reject unknown ones.
   :py:func:`open_dataset`, :py:func:`open_dataarray`, :py:func:`open_datatree`
