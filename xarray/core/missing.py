@@ -655,9 +655,15 @@ def interp(
 
     if method in ["linear", "nearest", "slinear"]:
         # decompose the interpolation into a succession of independent interpolation.
-        iter_indexes_coords = decompose_interp(indexes_coords)
+        iter_indexes_coords = tuple(decompose_interp(indexes_coords))
     else:
-        iter_indexes_coords = (_ for _ in [indexes_coords])
+        iter_indexes_coords = (indexes_coords,)
+
+    # interpn uses None to extrapolate, while interp1d requires "extrapolate".
+    # Preserve that meaning when an N-D interpolation also has 1-D stages.
+    extrapolate = kwargs.get("fill_value", np.nan) is None and any(
+        len(coords) > 1 for coords in iter_indexes_coords
+    )
 
     for indep_indexes_coords in iter_indexes_coords:
         var = result
@@ -672,7 +678,9 @@ def interp(
             var.transpose(*original_dims),
             {k: indep_indexes_coords[k] for k in dims},
             method=method,
-            kwargs=kwargs,
+            kwargs={**kwargs, "fill_value": "extrapolate"}
+            if extrapolate and len(dims) == 1
+            else kwargs,
         )
 
         # dimension of the output array
