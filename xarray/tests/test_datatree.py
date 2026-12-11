@@ -2372,6 +2372,26 @@ class TestAggregations:
         result = dt.cumsum()
         assert_equal(result, expected)
 
+    def test_keepdims(self) -> None:
+        ds = xr.Dataset({"a": ("x", [1.0, 2.0, 3.0])})
+        dt = DataTree.from_dict({"/": ds, "/results": ds})
+
+        expected = DataTree.from_dict(
+            {
+                "/": ds.mean("x", keepdims=True),
+                "/results": ds.mean("x", keepdims=True),
+            }
+        )
+        assert_identical(dt.mean("x", keepdims=True), expected)
+
+        expected = DataTree.from_dict(
+            {
+                "/": ds.reduce(np.sum, "x", keepdims=True),
+                "/results": ds.reduce(np.sum, "x", keepdims=True),
+            }
+        )
+        assert_identical(dt.reduce(np.sum, "x", keepdims=True), expected)
+
     def test_dim_argument(self) -> None:
         dt = DataTree.from_dict(
             {

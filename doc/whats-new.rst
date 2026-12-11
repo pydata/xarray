@@ -36,6 +36,10 @@ Bug Fixes
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
   By `Ooi Pin Jun <https://github.com/pinjun99>`_.
+- :py:meth:`DataTree.reduce` and the :py:class:`DataTree` aggregation methods, e.g.
+  :py:meth:`DataTree.mean`, now pass ``keepdims`` on to each node instead of ignoring
+  it (:pull:`12021`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
 - Unary operations such as ``~`` on :py:class:`Variable`, :py:class:`DataArray`
   and :py:class:`Dataset` now raise a ``TypeError`` when the underlying duck
   array returns ``NotImplemented``, e.g. ``~`` on dask arrays with float data,
