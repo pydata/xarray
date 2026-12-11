@@ -32,6 +32,13 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.integrate`, :py:meth:`Dataset.integrate`,
+  :py:meth:`DataArray.cumulative_integrate` and
+  :py:meth:`Dataset.cumulative_integrate` no longer overflow for small integer
+  dtypes such as ``int8`` and give correct results for boolean data: integer
+  and boolean data is promoted to ``float64`` before neighbouring samples are
+  added (:issue:`12031`).
+  By `1915rising <https://github.com/1915rising>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).

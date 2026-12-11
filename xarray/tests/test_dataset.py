@@ -8816,6 +8816,30 @@ def test_cumulative_integrate(use_dask) -> None:
         da.cumulative_integrate("x2d")
 
 
+def test_integrate_small_int_and_bool() -> None:
+    # GH12031: adding neighbouring samples in int8 overflows, and in bool
+    # acts as logical or, before the float scaling is applied.
+    da = xr.DataArray(
+        np.array([100, 120, 110, 90, 127], dtype=np.int8),
+        dims="x",
+        coords={"x": np.arange(5.0)},
+    )
+    np.testing.assert_allclose(da.integrate("x").values, 433.5)
+    np.testing.assert_allclose(
+        da.cumulative_integrate("x").values, [0.0, 110.0, 225.0, 325.0, 433.5]
+    )
+
+    b = xr.DataArray(
+        np.array([True, True, False, True, True]),
+        dims="x",
+        coords={"x": np.arange(5.0)},
+    )
+    np.testing.assert_allclose(b.integrate("x").values, 3.0)
+    np.testing.assert_allclose(
+        b.cumulative_integrate("x").values, [0.0, 1.0, 1.5, 2.0, 3.0]
+    )
+
+
 def test_trapezoid_datetime(use_dask, use_cftime) -> None:
     rs = np.random.default_rng(42)
     coord: ArrayLike
