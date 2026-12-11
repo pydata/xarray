@@ -34,6 +34,61 @@ with contextlib.suppress(ImportError):
 ALL_1D = get_args(Interp1dOptions) + get_args(InterpolantOptions)
 
 
+@requires_scipy
+@pytest.mark.parametrize("reverse", [False, True])
+def test_slinear_mixed_stages_nan_fill(reverse: bool, use_dask: bool) -> None:
+    z, x, y = np.meshgrid(np.arange(3.0), np.arange(3.0), np.arange(3.0), indexing="ij")
+    source = xr.DataArray(
+        2 * z + 3 * x + 4 * y,
+        dims=("z", "x", "y"),
+        coords={dim: np.arange(3.0) for dim in ("z", "x", "y")},
+    )
+    if use_dask:
+        source = source.chunk({"z": 1})
+    indexers = {
+        "z": [-1.0, 0.5, 3.0],
+        "x": xr.DataArray([0.5, 1.5], dims="points"),
+        "y": xr.DataArray([0.5, 1.5], dims="points"),
+    }
+    if reverse:
+        indexers = dict(reversed(tuple(indexers.items())))
+    result = source.interp(indexers, method="slinear")
+    expected = source.interp(indexers, method="linear")
+    assert_allclose(result, expected)
+
+
+@requires_scipy
+@pytest.mark.parametrize("fill_value", [np.nan, -99.0, None])
+@pytest.mark.parametrize("all_missing", [False, True])
+@pytest.mark.parametrize("complex_values", [False, True])
+def test_slinear_missing_batch_slices(
+    fill_value: float | None, all_missing: bool, complex_values: bool, use_dask: bool
+) -> None:
+    x, y = np.meshgrid(np.arange(3.0), np.arange(3.0), indexing="ij")
+    values = np.stack([2 * x + 3 * y, np.full_like(x, np.nan)], axis=-1)
+    if complex_values:
+        values = values * (1 + 2j)
+    if all_missing:
+        values[:] = np.nan
+    source = xr.DataArray(
+        values,
+        dims=("x", "y", "batch"),
+        coords={"x": np.arange(3.0), "y": np.arange(3.0)},
+    )
+    if use_dask:
+        source = source.chunk({"batch": 1})
+    target = xr.DataArray([-1.0, 0.5, 3.0], dims="points")
+    result = source.interp(
+        x=target, y=target, method="slinear", kwargs={"fill_value": fill_value}
+    ).transpose("points", "batch")
+    expected = np.full((3, 2), np.nan, dtype=values.dtype)
+    if not all_missing:
+        expected[:, 0] = 5 * target.values * ((1 + 2j) if complex_values else 1)
+    if fill_value is not None:
+        expected[[0, 2], :] = fill_value
+    np.testing.assert_allclose(result, expected, equal_nan=True)
+
+
 def get_example_data(case: int) -> xr.DataArray:
     if case == 0:
         # 2D
