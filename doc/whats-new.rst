@@ -346,6 +346,8 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.chunk` and :py:meth:`Dataset.chunk` now convert scalar data
+  variables to chunked arrays, preserving eager scalar coordinates (:issue:`8251`).
 - Reductions on :py:meth:`DataArray.coarsen` and :py:meth:`Dataset.coarsen`
   no longer pass their keyword arguments, e.g. ``min_count`` or ``skipna``, on to
   ``coord_func``.
