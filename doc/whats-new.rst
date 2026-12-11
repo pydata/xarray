@@ -24,6 +24,11 @@ New Features
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
+- The ``output_grid`` argument of the ``pydap`` backend
+  (:py:class:`~xarray.backends.PydapBackendEntrypoint` and
+  :py:meth:`~xarray.backends.PydapDataStore.open`), deprecated since v2025.04.0
+  and already ignored, has been removed (:issue:`11721`).
+  By `Pavan <https://github.com/pavanyn2002>`_.
 
 
 Deprecations
