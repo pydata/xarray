@@ -217,7 +217,17 @@ def notnull(data):
     return ~isnull(data)
 
 
+def _as_float_if_int_or_bool(y):
+    # Adding neighbouring samples in a small integer or bool dtype can
+    # overflow (or act as logical or for bool) before the float scaling
+    # is applied, so promote those dtypes first (#12031).
+    if getattr(y, "dtype", None) is not None and y.dtype.kind in "biu":
+        return astype(y, np.float64)
+    return y
+
+
 def trapz(y, x, axis):
+    y = _as_float_if_int_or_bool(y)
     if axis < 0:
         axis = y.ndim + axis
     x_sl1 = (slice(1, None),) + (None,) * (y.ndim - axis - 1)
@@ -230,6 +240,7 @@ def trapz(y, x, axis):
 
 
 def cumulative_trapezoid(y, x, axis):
+    y = _as_float_if_int_or_bool(y)
     if axis < 0:
         axis = y.ndim + axis
     x_sl1 = (slice(1, None),) + (None,) * (y.ndim - axis - 1)
