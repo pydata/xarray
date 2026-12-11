@@ -5574,6 +5574,44 @@ class TestDataset:
         ):
             data["level_1"] = range(4)
 
+    @pytest.mark.parametrize(
+        ("positions", "values"),
+        [
+            ([0, 1, 2, 3], [1, 2, 3, 4]),
+            ([3, 2, 1, 0], [1, 2, 3, 4]),
+            ([3, 1], [np.nan, 2, np.nan, 4]),
+        ],
+    )
+    def test_setitem_aligns_multiindex(
+        self, positions: list[int], values: list[float]
+    ) -> None:
+        ds = create_test_multiindex()
+        ds["one"] = ("x", [1, 2, 3, 4])
+        other = ds["one"].isel(x=positions)
+
+        expected = ds.copy()
+        expected["two"] = ("x", values)
+        ds["two"] = other
+
+        assert_identical(ds, expected)
+
+    @pytest.mark.parametrize("names", [("a", "c"), ("b", "a")])
+    def test_setitem_conflicting_multiindex(self, names: tuple[str, str]) -> None:
+        labels = [(1, 1), (2, 2)]
+        target = pd.MultiIndex.from_tuples(labels, names=["a", "b"])
+        source = pd.MultiIndex.from_tuples(labels, names=names)
+        ds = Dataset(
+            {"one": ("x", [1, 2])}, Coordinates.from_pandas_multiindex(target, "x")
+        )
+        other = DataArray(
+            [10, 20], dims="x", coords=Coordinates.from_pandas_multiindex(source, "x")
+        )
+
+        with pytest.raises(AlignmentError, match="conflicting indexes"):
+            ds["two"] = other
+
+        assert "two" not in ds
+
     def test_delitem(self) -> None:
         data = create_test_data()
         all_items = set(data.variables)
