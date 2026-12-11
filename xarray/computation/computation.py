@@ -930,6 +930,14 @@ def polyval(
     return res
 
 
+@overload
+def _ensure_numeric(data: DataArray) -> DataArray: ...
+
+
+@overload
+def _ensure_numeric(data: Dataset) -> Dataset: ...
+
+
 def _ensure_numeric(data: Dataset | DataArray) -> Dataset | DataArray:
     """Convert all datetime64 variables to float64.
 

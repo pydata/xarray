@@ -4,7 +4,7 @@ import functools
 import itertools
 import math
 from collections.abc import Callable, Hashable, Iterator, Mapping
-from typing import TYPE_CHECKING, Any, TypeVar, override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 
@@ -31,7 +31,6 @@ if TYPE_CHECKING:
     from xarray.core.dataset import Dataset
 
     RollingKey = Any
-    _T = TypeVar("_T")
 
 _ROLLING_REDUCE_DOCSTRING_TEMPLATE = """\
 Reduce this object's data windows by applying `{name}` along its dimension.
@@ -271,13 +270,13 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
 
     count.__doc__ = _ROLLING_REDUCE_DOCSTRING_TEMPLATE.format(name="count")
 
-    def _mapping_to_list(
+    def _mapping_to_list[T](
         self,
-        arg: _T | Mapping[Any, _T],
-        default: _T | None = None,
+        arg: T | Mapping[Any, T],
+        default: T | None = None,
         allow_default: bool = True,
         allow_allsame: bool = True,
-    ) -> list[_T]:
+    ) -> list[T]:
         if utils.is_dict_like(arg):
             if allow_default:
                 return [arg.get(d, default) for d in self.dim]
