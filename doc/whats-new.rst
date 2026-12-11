@@ -32,6 +32,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Fix rolling reductions raising ``ValueError: window not in valid range`` when
+  numbagg is installed and the window is larger than the array; they now return
+  NaN where the window is not filled, like the other backends
+  (:pull:`11977`).
+  By `sohailshk <https://github.com/sohailshk>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
