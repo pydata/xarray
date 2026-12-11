@@ -38,6 +38,7 @@ from xarray.core.indexing import (
     CoordinateTransformIndexingAdapter,
     OuterIndexer,
     PandasIndexingAdapter,
+    PandasMultiIndexingAdapter,
     VectorizedIndexer,
     as_indexable,
 )
@@ -3335,6 +3336,20 @@ class IndexVariable(Variable[ShapeType_co, DType_co, DimType_co]):
             return self.dims == other.dims and self._data_equals(other)
         except (TypeError, AttributeError):
             return False
+
+    @override
+    def identical(self, other, equiv=duck_array_ops.array_equiv):
+        other_var = getattr(other, "variable", other)
+        if (
+            equiv is duck_array_ops.array_equiv
+            and isinstance(self._data, PandasMultiIndexingAdapter)
+            and self._data.level is None
+            and isinstance(other_var, Variable)
+            and isinstance(other_var._data, PandasMultiIndexingAdapter)
+            and other_var._data.level is None
+        ):
+            return super().identical(other, equiv=None)
+        return super().identical(other, equiv=equiv)
 
     def _data_equals(self, other):
         return self._to_index().equals(other._to_index())

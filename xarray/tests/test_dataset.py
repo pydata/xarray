@@ -37,7 +37,7 @@ from xarray.core import dtypes, indexing, utils
 from xarray.core.common import duck_array_ops, full_like
 from xarray.core.coordinates import Coordinates, DatasetCoordinates
 from xarray.core.indexes import Index, PandasIndex
-from xarray.core.indexing import IndexSelResult
+from xarray.core.indexing import IndexSelResult, PandasIndexingAdapter
 from xarray.core.types import ArrayLike, QueryEngineOptions, QueryParserOptions
 from xarray.core.utils import is_scalar
 from xarray.groupers import SeasonResampler, TimeResampler
@@ -3452,6 +3452,36 @@ class TestDataset:
         assert_identical(ds_cp.coords["a"], expected_cp)
 
         assert_identical(ds.coords["a"], expected_orig)
+
+    @pytest.mark.parametrize("coords", [[0.0, 1.0], [0, 1]])
+    def test_copy_deep_coordinate_indexes(
+        self, coords: list[float] | list[int]
+    ) -> None:
+        ds = xr.DataArray(np.zeros(2), coords={"x": coords}, dims=("x",)).to_dataset(
+            name="var"
+        )
+        ds_cp = ds.copy(deep=True)
+
+        orig_pd_idx = ds.xindexes["x"].to_pandas_index()
+        cp_pd_idx = ds_cp.xindexes["x"].to_pandas_index()
+        cp_data = ds_cp.coords["x"].variable._data
+        assert isinstance(cp_data, PandasIndexingAdapter)
+        assert cp_data.array is cp_pd_idx
+        assert cp_data.array is not orig_pd_idx
+        assert not np.shares_memory(orig_pd_idx.values, cp_pd_idx.values)
+
+        if ds_cp.x.data.flags.writeable:
+            orig_first = ds.x.data[0]
+            ds_cp.x.data[0] = 45
+            assert ds.x.data[0] == orig_first
+            assert ds.indexes["x"].tolist() == coords
+            assert ds.sel(x=orig_first)["var"].item() == 0.0
+            assert_array_equal(ds_cp.x.data, ds_cp.indexes["x"].values)
+
+        ds_shallow = ds.copy(deep=False)
+        shallow_data = ds_shallow.coords["x"].variable._data
+        assert isinstance(shallow_data, PandasIndexingAdapter)
+        assert shallow_data.array is ds_shallow.xindexes["x"].to_pandas_index()
 
     def test_copy_with_data_errors(self) -> None:
         orig = create_test_data()

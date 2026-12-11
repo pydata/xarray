@@ -34,6 +34,7 @@ from xarray.core.indexing import (
     NumpyIndexingAdapter,
     OuterIndexer,
     PandasIndexingAdapter,
+    PandasMultiIndexingAdapter,
     VectorizedIndexer,
 )
 from xarray.core.types import T_DuckArray
@@ -2731,6 +2732,15 @@ class TestIndexVariable(VariableSubclassobjects):
         t = np.array([1518418799999986560, 1518418799999996560], dtype="datetime64[ns]")
         v = IndexVariable("t", t)
         assert v[0].data == t[0]
+
+    def test_identical_multiindex_with_nan(self) -> None:
+        idx1 = pd.MultiIndex.from_tuples([("a", 0.0, np.nan), ("b", np.nan, 10.0)])
+        idx2 = idx1.copy(deep=True)
+        v1 = IndexVariable("x", PandasMultiIndexingAdapter(idx1), attrs={"units": "m"})
+        v2 = IndexVariable("x", PandasMultiIndexingAdapter(idx2), attrs={"units": "m"})
+        v3 = IndexVariable("x", PandasMultiIndexingAdapter(idx2), attrs={"units": "s"})
+        assert v1.identical(v2)
+        assert not v1.identical(v3)
 
     # These tests make use of multi-dimensional variables, which are not valid
     # IndexVariable objects:
