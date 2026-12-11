@@ -295,13 +295,13 @@ individual DataArrays in a similar fashion.
 dt["simulation/coarse/foo"]
 ```
 
-We can also view the data in a particular group as a read-only {py:class}`~xarray.Datatree.DatasetView` using {py:attr}`xarray.Datatree.dataset`:
+We can also view the data in a particular group as a read-only `DatasetView` using {py:attr}`xarray.DataTree.dataset`:
 
 ```{code-cell}
 dt["simulation/coarse"].dataset
 ```
 
-We can get a copy of the {py:class}`~xarray.Dataset` including the inherited coordinates by calling the {py:class}`~xarray.datatree.to_dataset` method:
+We can get a copy of the {py:class}`~xarray.Dataset` including the inherited coordinates by calling the {py:meth}`~xarray.DataTree.to_dataset` method:
 
 ```{code-cell}
 ds_inherited = dt["simulation/coarse"].to_dataset()

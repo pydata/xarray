@@ -255,7 +255,7 @@ but there are also more convenient ways to access nodes.
 
 Children are stored on each node as a key-value mapping from name to child node.
 They can be accessed and altered via the {py:class}`~xarray.DataTree.__getitem__` and {py:class}`~xarray.DataTree.__setitem__` syntax.
-In general {py:class}`~xarray.DataTree.DataTree` objects support almost the entire set of dict-like methods,
+In general {py:class}`~xarray.DataTree` objects support almost the entire set of dict-like methods,
 including {py:meth}`~xarray.DataTree.keys`, {py:class}`~xarray.DataTree.values`, {py:class}`~xarray.DataTree.items`,
 {py:meth}`~xarray.DataTree.__delitem__` and {py:meth}`~xarray.DataTree.update`.
 
@@ -263,7 +263,7 @@ including {py:meth}`~xarray.DataTree.keys`, {py:class}`~xarray.DataTree.values`,
 print(vertebrates["Bony Skeleton"]["Ray-finned Fish"])
 ```
 
-Note that the dict-like interface combines access to child {py:class}`~xarray.DataTree` nodes and stored {py:class}`~xarray.DataArrays`,
+Note that the dict-like interface combines access to child {py:class}`~xarray.DataTree` nodes and stored {py:class}`DataArrays <xarray.DataArray>`,
 so if we have a node that contains both children and data, calling {py:meth}`~xarray.DataTree.keys` will list both names of child nodes and
 names of data variables:
 
@@ -296,8 +296,8 @@ Each node is like a directory, and each directory can contain both more sub-dire
 
 ```{note}
 Future development will allow you to make the filesystem analogy concrete by
-using {py:func}`~xarray.DataTree.open_mfdatatree` or
-{py:func}`~xarray.DataTree.save_mfdatatree`.
+using `open_mfdatatree` or
+`save_mfdatatree`.
 ([See related issue in GitHub](https://github.com/xarray-contrib/datatree/issues/55))
 ```
 
