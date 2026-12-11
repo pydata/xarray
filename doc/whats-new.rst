@@ -32,6 +32,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Preserve indexed coordinates whose name differs from their dimension as
+  columns in :py:meth:`Dataset.to_dataframe` (:issue:`10851`).
+  By `Yuvraj Lamba <https://github.com/uvcode01-max>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
