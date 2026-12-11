@@ -878,7 +878,7 @@ class DataWithCoords(AttrAccessMixin):
 
         See Also
         --------
-        core.rolling_exp.RollingExp
+        xarray.computation.rolling_exp.RollingExp
         """
         if "keep_attrs" in window_kwargs:
             emit_user_level_warning(
