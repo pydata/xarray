@@ -24,6 +24,13 @@ New Features
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
+- Assigning new values to only the dimension coordinate of a ``pandas.MultiIndex``,
+  e.g. ``ds.assign_coords(x=...)`` where ``x`` is a multi-index dimension, now raises
+  a ``ValueError`` instead of a ``FutureWarning`` and dropping the level coordinates,
+  like any other update that would corrupt an index. Drop all the multi-index
+  coordinates first with :py:meth:`Dataset.drop_vars` (deprecated since v2023.09.0,
+  :pull:`8094`, :issue:`11721`).
+  By `Pavan <https://github.com/pavanyn2002>`_.
 
 
 Deprecations
