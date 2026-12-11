@@ -5,7 +5,6 @@ import inspect
 from collections.abc import Callable, Hashable, Iterable
 from typing import TYPE_CHECKING, Any, Literal, overload
 
-from xarray.core.utils import emit_user_level_warning
 from xarray.plot import dataarray_plot
 from xarray.plot.facetgrid import _easy_facetgrid
 from xarray.plot.utils import (
@@ -163,7 +162,7 @@ levels : int or array-like, optional
     )
     def newplotfunc(
         ds: Dataset,
-        *args: Any,
+        *,
         x: Hashable | None = None,
         y: Hashable | None = None,
         u: Hashable | None = None,
@@ -195,30 +194,6 @@ levels : int or array-like, optional
         levels: ArrayLike | None = None,
         **kwargs: Any,
     ) -> Any:
-        if args:
-            # TODO: Deprecated since 2022.10:
-            msg = "Using positional arguments is deprecated for plot methods, use keyword arguments instead."
-            assert x is None
-            x = args[0]
-            if len(args) > 1:
-                assert y is None
-                y = args[1]
-            if len(args) > 2:
-                assert u is None
-                u = args[2]
-            if len(args) > 3:
-                assert v is None
-                v = args[3]
-            if len(args) > 4:
-                assert hue is None
-                hue = args[4]
-            if len(args) > 5:
-                raise ValueError(msg)
-            else:
-                emit_user_level_warning(msg, FutureWarning)
-            del msg
-        del args
-
         _is_facetgrid = kwargs.pop("_is_facetgrid", False)
         if _is_facetgrid:  # facetgrid call
             meta_data = kwargs.pop("meta_data")
@@ -329,7 +304,7 @@ levels : int or array-like, optional
 @overload
 def quiver(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     u: Hashable | None = None,
@@ -366,7 +341,7 @@ def quiver(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def quiver(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     u: Hashable | None = None,
@@ -403,7 +378,7 @@ def quiver(
 @overload
 def quiver(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     u: Hashable | None = None,
@@ -480,7 +455,7 @@ def quiver(
 @overload
 def streamplot(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     u: Hashable | None = None,
@@ -517,7 +492,7 @@ def streamplot(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def streamplot(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     u: Hashable | None = None,
@@ -554,7 +529,7 @@ def streamplot(
 @overload
 def streamplot(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     u: Hashable | None = None,
@@ -916,13 +891,13 @@ def scatter(
     locals_.update(locals_.pop("kwargs", {}))
     da = _temp_dataarray(ds, y, locals_)
 
-    return da.plot.scatter(*locals_.pop("args", ()), **locals_)
+    return da.plot.scatter(**locals_)
 
 
 @overload
 def lines(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
@@ -962,7 +937,7 @@ def lines(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def lines(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
@@ -1002,7 +977,7 @@ def lines(
 @overload
 def lines(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
@@ -1042,7 +1017,7 @@ def lines(
 @_update_doc_to_dataset(dataarray_plot.lines)
 def lines(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
@@ -1088,4 +1063,4 @@ def lines(
     locals_.update(locals_.pop("kwargs", {}))
     da = _temp_dataarray(ds, y, locals_)
 
-    return da.plot.lines(*locals_.pop("args", ()), **locals_)
+    return da.plot.lines(**locals_)
