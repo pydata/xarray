@@ -7600,7 +7600,19 @@ def test_name_in_masking() -> None:
     assert da.where((da > 5).rename("YokoOno"), drop=True).name == name
 
 
+@pytest.mark.filterwarnings(
+    "ignore:DataArray.(to|from)_iris is deprecated:FutureWarning"
+)
 class TestIrisConversion:
+    @requires_iris
+    def test_deprecation_warnings(self) -> None:
+        da = xr.DataArray([1, 2, 3], dims="x", name="foo")
+
+        with pytest.warns(FutureWarning, match="DataArray.to_iris is deprecated"):
+            cube = da.to_iris()
+        with pytest.warns(FutureWarning, match="DataArray.from_iris is deprecated"):
+            xr.DataArray.from_iris(cube)
+
     @requires_iris
     def test_to_and_from_iris(self) -> None:
         import cf_units  # iris requirement

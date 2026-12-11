@@ -4956,14 +4956,30 @@ class DataArray(
         return result
 
     def to_iris(self) -> iris_Cube:
-        """Convert this array into an iris.cube.Cube."""
+        """Convert this array into an iris.cube.Cube.
+
+        .. warning::
+            This method is deprecated and will be removed in a future version.
+
+            Use ``ncdata.iris_xarray.cubes_from_xarray`` instead. It is not a
+            drop-in replacement: it takes a Dataset (see
+            :py:meth:`DataArray.to_dataset`) and returns a list of cubes.
+        """
         from xarray.convert import to_iris
 
         return to_iris(self)
 
     @classmethod
     def from_iris(cls, cube: iris_Cube) -> Self:
-        """Convert an iris.cube.Cube into an xarray.DataArray."""
+        """Convert an iris.cube.Cube into an xarray.DataArray.
+
+        .. warning::
+            This method is deprecated and will be removed in a future version.
+
+            Use ``ncdata.iris_xarray.cubes_to_xarray`` instead. It is not a
+            drop-in replacement: it takes one or more cubes and returns a
+            Dataset.
+        """
         from xarray.convert import from_iris
 
         return from_iris(cube)
