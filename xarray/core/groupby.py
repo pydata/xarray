@@ -322,7 +322,6 @@ class ResolvedGrouper[T_DataWithCoords: DataWithCoords]:
     grouper: Grouper
     group: T_Group
     obj: T_DataWithCoords
-    eagerly_compute_group: Literal[False] | None = field(repr=False, default=None)
 
     # returned by factorize:
     encoded: EncodedGroups = field(init=False, repr=False)
@@ -350,22 +349,6 @@ class ResolvedGrouper[T_DataWithCoords: DataWithCoords]:
         self.grouper = copy.deepcopy(self.grouper)
 
         self.group = _resolve_group(self.obj, self.group)
-
-        if self.eagerly_compute_group:
-            raise ValueError(
-                f""""Eagerly computing the DataArray you're grouping by ({self.group.name!r}) "
-                has been removed.
-                Please load this array's data manually using `.compute` or `.load`.
-                To intentionally avoid eager loading, either (1) specify
-                `.groupby({self.group.name}=UniqueGrouper(labels=...))`
-                or (2) pass explicit bin edges using ``bins`` or
-                `.groupby({self.group.name}=BinGrouper(bins=...))`; as appropriate."""
-            )
-        if self.eagerly_compute_group is not None:
-            emit_user_level_warning(
-                "Passing `eagerly_compute_group` is now deprecated. It has no effect.",
-                FutureWarning,
-            )
 
         if not isinstance(self.group, _DummyGroup) and is_chunked_array(
             self.group.variable._data
@@ -407,11 +390,17 @@ def _parse_group_and_groupers(
     obj: T_Xarray,
     group: GroupInput,
     groupers: dict[str, Grouper],
-    *,
-    eagerly_compute_group: Literal[False] | None,
 ) -> tuple[ResolvedGrouper, ...]:
     from xarray.core.dataarray import DataArray
     from xarray.groupers import Grouper, UniqueGrouper
+
+    if "eagerly_compute_group" in groupers:
+        # ``groupby`` takes **groupers, so the removed keyword would otherwise be
+        # read as the name of a variable to group by.
+        raise TypeError(
+            "The `eagerly_compute_group` argument has been removed. It had no effect "
+            "since v2025.04.0; delete it from your call to `groupby`."
+        )
 
     if group is not None and groupers:
         raise ValueError(
@@ -439,11 +428,7 @@ def _parse_group_and_groupers(
 
     rgroupers: tuple[ResolvedGrouper, ...]
     if isinstance(group, DataArray | Variable):
-        rgroupers = (
-            ResolvedGrouper(
-                UniqueGrouper(), group, obj, eagerly_compute_group=eagerly_compute_group
-            ),
-        )
+        rgroupers = (ResolvedGrouper(UniqueGrouper(), group, obj),)
     else:
         if group is not None:
             if TYPE_CHECKING:
@@ -456,9 +441,7 @@ def _parse_group_and_groupers(
             grouper_mapping = cast("Mapping[Hashable, Grouper]", groupers)
 
         rgroupers = tuple(
-            ResolvedGrouper(
-                grouper, group, obj, eagerly_compute_group=eagerly_compute_group
-            )
+            ResolvedGrouper(grouper, group, obj)
             for group, grouper in grouper_mapping.items()
         )
     return rgroupers

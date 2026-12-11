@@ -3618,33 +3618,32 @@ def test_shuffle_by(chunks, expected_chunks):
 
 
 @requires_dask
-def test_groupby_dask_eager_load_warnings() -> None:
+def test_groupby_dask_eager_load_errors() -> None:
     ds = xr.Dataset(
         {"foo": (("z"), np.arange(12))},
         coords={"x": ("z", np.arange(12)), "y": ("z", np.arange(12))},
     ).chunk(z=6)
 
     with pytest.raises(ValueError, match="Please pass"):
-        with pytest.warns(FutureWarning):
-            ds.groupby("x", eagerly_compute_group=False)
-    with pytest.raises(ValueError, match="Eagerly computing"):
-        ds.groupby("x", eagerly_compute_group=True)  # type: ignore[arg-type]
+        ds.groupby("x")
 
     # This is technically fine but anyone iterating over the groupby object
     # will see an error, so let's warn and have them opt-in.
     ds.groupby(x=UniqueGrouper(labels=[1, 2, 3]))
 
-    with pytest.warns(FutureWarning):
-        ds.groupby(x=UniqueGrouper(labels=[1, 2, 3]), eagerly_compute_group=False)
-
     with pytest.raises(ValueError, match="Please pass"):
-        with pytest.warns(FutureWarning):
-            ds.groupby_bins("x", bins=3, eagerly_compute_group=False)
-    with pytest.raises(ValueError, match="Eagerly computing"):
-        ds.groupby_bins("x", bins=3, eagerly_compute_group=True)  # type: ignore[arg-type]
+        ds.groupby_bins("x", bins=3)
     ds.groupby_bins("x", bins=[1, 2, 3])
-    with pytest.warns(FutureWarning):
-        ds.groupby_bins("x", bins=[1, 2, 3], eagerly_compute_group=False)
+
+
+@pytest.mark.parametrize("value", [False, True])
+def test_groupby_eagerly_compute_group_removed(value: bool) -> None:
+    ds = xr.Dataset({"foo": ("x", np.arange(4))}, coords={"x": np.arange(4)})
+
+    with pytest.raises(TypeError, match="eagerly_compute_group"):
+        ds.groupby("x", eagerly_compute_group=value)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="eagerly_compute_group"):
+        ds["foo"].groupby_bins("x", bins=2, eagerly_compute_group=value)  # type: ignore[call-arg]
 
 
 class TestSeasonGrouperAndResampler:

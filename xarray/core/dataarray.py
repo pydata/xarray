@@ -7331,7 +7331,6 @@ class DataArray(
         *,
         squeeze: Literal[False] = False,
         restore_coord_dims: bool = False,
-        eagerly_compute_group: Literal[False] | None = None,
         **groupers: Grouper,
     ) -> DataArrayGroupBy:
         """Return a DataArrayGroupBy object for performing grouped operations.
@@ -7347,8 +7346,6 @@ class DataArray(
         restore_coord_dims : bool, default: False
             If True, also restore the dimension order of multi-dimensional
             coordinates.
-        eagerly_compute_group: bool, optional
-            This argument is deprecated.
         **groupers : Mapping of str to Grouper or Resampler
             Mapping of variable name to group by to :py:class:`Grouper` or :py:class:`Resampler` object.
             One of ``group`` or ``groupers`` must be provided.
@@ -7464,9 +7461,7 @@ class DataArray(
         )
 
         _validate_groupby_squeeze(squeeze)
-        rgroupers = _parse_group_and_groupers(
-            self, group, groupers, eagerly_compute_group=eagerly_compute_group
-        )
+        rgroupers = _parse_group_and_groupers(self, group, groupers)
         return DataArrayGroupBy(self, rgroupers, restore_coord_dims=restore_coord_dims)
 
     @_deprecate_positional_args("v2026.12.0")
@@ -7482,7 +7477,6 @@ class DataArray(
         squeeze: Literal[False] = False,
         restore_coord_dims: bool = False,
         duplicates: Literal["raise", "drop"] = "raise",
-        eagerly_compute_group: Literal[False] | None = None,
     ) -> DataArrayGroupBy:
         """Return a DataArrayGroupBy object for performing grouped operations.
 
@@ -7519,8 +7513,6 @@ class DataArray(
             coordinates.
         duplicates : {"raise", "drop"}, default: "raise"
             If bin edges are not unique, raise ValueError or drop non-uniques.
-        eagerly_compute_group: bool, optional
-            This argument is deprecated.
 
         Returns
         -------
@@ -7558,9 +7550,7 @@ class DataArray(
             precision=precision,
             include_lowest=include_lowest,
         )
-        rgrouper = ResolvedGrouper(
-            grouper, group, self, eagerly_compute_group=eagerly_compute_group
-        )
+        rgrouper = ResolvedGrouper(grouper, group, self)
 
         return DataArrayGroupBy(
             self,
