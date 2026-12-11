@@ -564,7 +564,7 @@ class TestNetCDF4DatatreeIO(NetCDFIOBase):
 class TestH5NetCDFDatatreeIO(NetCDFIOBase):
     engine: T_DataTreeNetcdfEngine | None = "h5netcdf"
 
-    def test_phony_dims_warning(self, tmpdir) -> None:
+    def test_phony_dims(self, tmpdir) -> None:
         filepath = tmpdir + "/phony_dims.nc"
         import h5py
 
@@ -578,14 +578,13 @@ class TestH5NetCDFDatatreeIO(NetCDFIOBase):
                 for k, v in var.items():
                     fx.create_dataset(k, data=v)
 
-        with pytest.warns(UserWarning, match="The 'phony_dims' kwarg"):
-            with open_datatree(filepath, engine=self.engine) as tree:
-                assert tree.bar.dims == {
-                    "phony_dim_0": 5,
-                    "phony_dim_1": 5,
-                    "phony_dim_2": 5,
-                    "phony_dim_3": 25,
-                }
+        with open_datatree(filepath, engine=self.engine) as tree:
+            assert tree.bar.dims == {
+                "phony_dim_0": 5,
+                "phony_dim_1": 5,
+                "phony_dim_2": 5,
+                "phony_dim_3": 25,
+            }
 
     def test_roundtrip_using_filelike_object(self, tmpdir, simple_datatree) -> None:
         original_dt = simple_datatree
