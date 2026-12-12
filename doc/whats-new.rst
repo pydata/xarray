@@ -113,6 +113,12 @@ Bug Fixes
   results are now variable-width ``StringDType`` strings (objects for bytes),
   and the computed dtype matches the dtype of the dask array (:pull:`12003`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.weighted` and :py:meth:`Dataset.weighted` now warn when
+  ``weights`` share no dimension with the weighted object, which usually means
+  that a dimension name is misspelled. The weights are then broadcast against
+  the data, so e.g. a weighted ``mean`` is the unweighted mean (:issue:`6952`,
+  :pull:`11890`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 
 
 Documentation
