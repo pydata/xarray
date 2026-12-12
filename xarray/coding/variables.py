@@ -587,13 +587,27 @@ class DefaultFillvalueCoder(VariableCoder):
     @override
     def encode(self, variable: Variable, name: T_Name = None) -> Variable:
         dims, data, attrs, encoding = unpack_for_encoding(variable)
-        # make NaN the fill value for float types
         if (
             "_FillValue" not in attrs
             and "_FillValue" not in encoding
             and np.issubdtype(variable.dtype, np.floating)
         ):
-            attrs["_FillValue"] = variable.dtype.type(np.nan)
+            fill_value = np.nan
+            if "missing_value" in attrs:
+                # A fill value must be a single value in the stored dtype.
+                missing = np.asarray(attrs["missing_value"])
+                if missing.ndim == 0 and missing.dtype.kind in "iuf":
+                    value = missing.item()
+                    if (
+                        np.isinf(value)
+                        or abs(value) <= np.finfo(variable.dtype).max.item()
+                    ):
+                        candidate = variable.dtype.type(value)
+                        # Decoding rounds in-range floats, but compares integers exactly.
+                        if missing.dtype.kind == "f" or candidate.item() == value:
+                            attrs["missing_value"] = candidate
+                            fill_value = candidate
+            attrs["_FillValue"] = variable.dtype.type(fill_value)
             return Variable(dims, data, attrs, encoding, fastpath=True)
         else:
             return variable
