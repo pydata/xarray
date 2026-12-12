@@ -230,6 +230,76 @@ def _sparse_coo_to_index(
     return mindex.get_level_values(0) if len(dims) == 1 else mindex
 
 
+def _restore_tuple_data_variables(
+    variables: dict[Hashable, tuple[Any, ...]],
+) -> dict[Hashable, tuple[Any, ...]]:
+    """Restore tuple-valued variables serialized by ``to_dict``.
+
+    ``Variable.to_dict`` converts the data of a variable to a list, so a
+    one-dimensional variable whose values are tuples (most importantly a
+    ``pandas.MultiIndex`` coordinate) comes back as a list of tuples, which
+    NumPy would otherwise read as two-dimensional data.
+
+    If other variables in the dict match the columns of the tuples exactly,
+    they are the levels of a MultiIndex: rebuild it from them and drop the
+    now redundant level variables (they are recreated from the index).
+    Otherwise, keep the tuples as the values of an object array.
+    """
+    variables = dict(variables)
+    consumed: set[Hashable] = set()
+    for name, spec in list(variables.items()):
+        if name in consumed:
+            continue
+        dims, data = spec[0], spec[1]
+        dims_tuple = (dims,) if isinstance(dims, str) else tuple(dims)
+        if (
+            len(dims_tuple) != 1
+            or not isinstance(data, list)
+            or not data
+            or not all(isinstance(v, tuple) for v in data)
+            or len({len(v) for v in data}) != 1
+            or len(data[0]) < 2
+        ):
+            continue
+        n_levels = len(data[0])
+        levels: list[Hashable] = []
+        used: set[Hashable] = set()
+        for col in range(n_levels):
+            column = [v[col] for v in data]
+            match = None
+            for other_name, other_spec in variables.items():
+                if other_name == name or other_name in used or other_name in consumed:
+                    continue
+                other_dims = other_spec[0]
+                other_dims_tuple = (
+                    (other_dims,) if isinstance(other_dims, str) else tuple(other_dims)
+                )
+                if (
+                    other_dims_tuple == dims_tuple
+                    and isinstance(other_spec[1], list)
+                    and other_spec[1] == column
+                ):
+                    match = other_name
+                    break
+            if match is None:
+                break
+            levels.append(match)
+            used.add(match)
+        if len(levels) == n_levels:
+            mindex = pd.MultiIndex.from_arrays(
+                [variables[level][1] for level in levels], names=list(levels)
+            )
+            variables[name] = (spec[0], mindex, *spec[2:])
+            for level in levels:
+                del variables[level]
+                consumed.add(level)
+        else:
+            object_data = np.empty(len(data), dtype=object)
+            object_data[:] = data
+            variables[name] = (spec[0], object_data, *spec[2:])
+    return variables
+
+
 class Dataset(
     DataWithCoords,
     DatasetAggregations,
@@ -8179,6 +8249,7 @@ class Dataset(
             raise ValueError(
                 f"cannot convert dict without the key '{e.args[0]}'"
             ) from e
+        variable_dict = _restore_tuple_data_variables(variable_dict)
         obj = cls(variable_dict)
 
         # what if coords aren't dims?

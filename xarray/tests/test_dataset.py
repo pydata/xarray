@@ -6147,6 +6147,16 @@ class TestDataset:
         roundtripped = Dataset.from_dict(ds.to_dict())
         assert_identical(ds, roundtripped)
 
+    def test_to_and_from_dict_with_multiindex(self) -> None:
+        # GH4073
+        idx = pd.MultiIndex.from_arrays([[1, 2], [3, 4]], names=("one", "two"))
+        ds = Dataset(
+            {"v": ("idx", [0, 1])},
+            coords=Coordinates.from_pandas_multiindex(idx, "idx"),
+        )
+        roundtripped = Dataset.from_dict(ds.to_dict())
+        assert_identical(ds, roundtripped)
+
     @pytest.mark.parametrize("data", [True, "list", "array"])
     def test_to_and_from_dict_with_nan_nat(
         self, data: bool | Literal["list", "array"]

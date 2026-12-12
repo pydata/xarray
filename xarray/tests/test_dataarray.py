@@ -4254,6 +4254,27 @@ class TestDataArray:
         roundtripped = DataArray.from_dict(da.to_dict())
         assert_identical(da, roundtripped)
 
+    def test_to_and_from_dict_with_multiindex(self) -> None:
+        # GH4073: the MultiIndex coordinate is serialized as a list of
+        # tuples, which used to fail on the way back in.
+        idx = pd.MultiIndex.from_arrays([[1, 2], [3, 4]], names=("one", "two"))
+        da = DataArray(
+            [0, 1],
+            dims="idx",
+            coords=Coordinates.from_pandas_multiindex(idx, "idx"),
+        )
+        roundtripped = DataArray.from_dict(da.to_dict())
+        assert_identical(da, roundtripped)
+        assert roundtripped.sel(one=1, two=3) == 0
+        assert roundtripped.sel(one=2, two=4) == 1
+
+    def test_to_and_from_dict_with_tuple_coord(self) -> None:
+        tuples = np.empty(2, dtype=object)
+        tuples[:] = [("a", 1), ("b", 2)]
+        da = DataArray([10, 20], dims="x", coords={"x": ("x", tuples)})
+        roundtripped = DataArray.from_dict(da.to_dict())
+        assert_identical(da, roundtripped)
+
     def test_to_and_from_dict_with_nan_nat(self) -> None:
         y = np.random.randn(10, 3)
         y[2] = np.nan

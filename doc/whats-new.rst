@@ -32,6 +32,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`Dataset.from_dict` and :py:meth:`DataArray.from_dict` now round-trip
+  coordinates whose values are tuples, including ``pandas.MultiIndex``
+  coordinates, which :py:meth:`Dataset.to_dict` and
+  :py:meth:`DataArray.to_dict` serialize as a list of tuples (:issue:`4073`).
+  By `1915rising <https://github.com/1915rising>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).

@@ -30,7 +30,11 @@ from xarray.core.coordinates import (
     create_coords_with_default_indexes,
     validate_dataarray_coords,
 )
-from xarray.core.dataset import Dataset, _sparse_coo_to_index
+from xarray.core.dataset import (
+    Dataset,
+    _restore_tuple_data_variables,
+    _sparse_coo_to_index,
+)
 from xarray.core.extension_array import PandasExtensionArray
 from xarray.core.formatting import format_item
 from xarray.core.indexes import (
@@ -4911,6 +4915,7 @@ class DataArray(
                 raise ValueError(
                     f"cannot convert dict when coords are missing the key '{e.args[0]}'"
                 ) from e
+            coords = _restore_tuple_data_variables(coords)
         try:
             data = d["data"]
         except KeyError as err:
