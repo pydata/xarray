@@ -135,7 +135,7 @@ Bug Fixes
 - :py:func:`open_dataset` with ``chunks`` and the dask tokens of file managers now
   also use the device and inode of a file, so a file replaced by another one that
   kept its modification time (e.g. copied with ``cp -p`` or ``rsync -t``) no longer
-  shares dask names with the old file (:issue:`12049`).
+  shares dask names with the old file (:issue:`12049`, :pull:`12053`).
   By `Huy Nguyen <https://github.com/hxyng>`_.
 
 
