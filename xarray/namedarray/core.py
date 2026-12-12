@@ -939,6 +939,7 @@ class NamedArray(
         ...     _ = warnings.simplefilter("always")
         ...     result = x[mask]
         ...     print(caught[0].category.__name__)
+        ...
         UserWarning
         >>> result.shape, result.data.tolist()
         ((3,), [0, 2, 4])

@@ -523,6 +523,7 @@ def _check_indexing_dims(
     ...     _ = warnings.simplefilter("always")
     ...     _check_indexing_dims(("x", "y"), ("y", "x"))
     ...     print(caught[0].category.__name__)
+    ...
     UserWarning
 
     Strict mode raises instead:
@@ -530,6 +531,7 @@ def _check_indexing_dims(
     >>> import xarray as xr
     >>> with xr.set_options(namedarray_dim_mismatch="error"):
     ...     _check_indexing_dims(("x", "y"), ("y", "x"))
+    ...
     Traceback (most recent call last):
     ...
     ValueError: Dimension name of indexing array does not match.
@@ -597,27 +599,39 @@ def _dims_from_tuple_indexing(dims: Dims, key: IndexKeysDims) -> Dims:
     the indexed dims, which raises a warning that is ignored here):
 
     >>> import warnings
-    >>> key = (NamedArray(("i",), np.array([0])).dims, slice(None),
-    ...        NamedArray(("i",), np.array([0, 1])).dims)
+    >>> key = (
+    ...     NamedArray(("i",), np.array([0])).dims,
+    ...     slice(None),
+    ...     NamedArray(("i",), np.array([0, 1])).dims,
+    ... )
     >>> with warnings.catch_warnings():
     ...     _ = warnings.simplefilter("ignore")
     ...     _dims_from_tuple_indexing(("x", "y", "z"), key)
+    ...
     ('i', 'y')
-    >>> key = (NamedArray(("i",), np.array([0])).dims,
-    ...        NamedArray(("i",), np.array([0, 1])).dims, slice(None))
+    >>> key = (
+    ...     NamedArray(("i",), np.array([0])).dims,
+    ...     NamedArray(("i",), np.array([0, 1])).dims,
+    ...     slice(None),
+    ... )
     >>> with warnings.catch_warnings():
     ...     _ = warnings.simplefilter("ignore")
     ...     _dims_from_tuple_indexing(("x", "y", "z"), key)
+    ...
     ('i', 'z')
 
     Two indexing arrays with different dim names at the same position cannot
     describe a single broadcasted indexing subspace:
 
-    >>> key = (NamedArray(("i",), np.array([0])).dims, slice(None),
-    ...        NamedArray(("j",), np.array([0, 1])).dims)
+    >>> key = (
+    ...     NamedArray(("i",), np.array([0])).dims,
+    ...     slice(None),
+    ...     NamedArray(("j",), np.array([0, 1])).dims,
+    ... )
     >>> with warnings.catch_warnings():
     ...     _ = warnings.simplefilter("ignore")
     ...     _dims_from_tuple_indexing(("x", "y", "z"), key)
+    ...
     Traceback (most recent call last):
     ...
     NotImplementedError: cannot index with arrays having different dim names at the same position: (('i',), ('j',))
@@ -937,7 +951,9 @@ def _broadcast_dims_and_shapes(
 
     Examples
     --------
-    >>> _broadcast_dims_and_shapes((("x", "y", "z"), (5, 3, 4)),)
+    >>> _broadcast_dims_and_shapes(
+    ...     (("x", "y", "z"), (5, 3, 4)),
+    ... )
     (('x', 'y', 'z'), (5, 3, 4))
     >>> _broadcast_dims_and_shapes((("x",), (5,)), (("y",), (3,)))
     (('x', 'y'), (5, 3))
