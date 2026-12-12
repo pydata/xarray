@@ -108,15 +108,15 @@ Bug Fixes
   tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
   the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
-- Scatter plots no longer raise a ``TypeError`` when a timezone-aware
-  datetime coordinate is used on an axis or as ``hue``
-  (:issue:`7593`, :pull:`12025`).
-  By `MSedgeMC <https://github.com/MSedgeMC>`_.
 - String accessor methods on dask arrays no longer truncate their results to a
   single character or to the width of the first chunk. With dask, their string
   results are now variable-width ``StringDType`` strings (objects for bytes),
   and the computed dtype matches the dtype of the dask array (:pull:`12003`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Scatter plots no longer raise a ``TypeError`` when a timezone-aware
+  datetime coordinate is used on an axis or as ``hue``
+  (:issue:`7593`, :pull:`12025`).
+  By `MSedgeMC <https://github.com/MSedgeMC>`_.
 
 
 Documentation
