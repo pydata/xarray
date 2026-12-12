@@ -832,12 +832,12 @@ def _broadcast_dims(*arrays: NamedArray[Any, Any]) -> tuple[Dims, Shape]:
 
     Broadcasting 0- and 1-sized dims
 
-    >>> a = NamedArray(("x", "y", "z"), np.zeros((5, 3, 4)))
-    >>> b = NamedArray(("x", "y", "z"), np.zeros((0, 3, 4)))
+    >>> a = NamedArray(("x", "y", "z"), np.zeros((0, 3, 4)))
+    >>> b = NamedArray(("x", "y", "z"), np.zeros((1, 3, 4)))
     >>> _broadcast_dims(a, b)
-    (('x', 'y', 'z'), (5, 3, 4))
+    (('x', 'y', 'z'), (0, 3, 4))
     >>> _broadcast_dims(b, a)
-    (('x', 'y', 'z'), (5, 3, 4))
+    (('x', 'y', 'z'), (0, 3, 4))
 
     >>> a = NamedArray(("x", "y", "z"), np.zeros((5, 3, 4)))
     >>> b = NamedArray(("x", "y", "z"), np.zeros((1, 3, 4)))
