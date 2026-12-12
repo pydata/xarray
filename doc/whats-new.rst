@@ -36,10 +36,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- :py:meth:`Dataset.quantile` no longer adds a ``quantile`` dimension to scalar
-  variables when ``dim`` names specific dimensions, in line with other variables that
-  do not have those dimensions (:issue:`8752`).
-  By `Huy Nguyen <https://github.com/hxyng>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
@@ -117,6 +113,10 @@ Bug Fixes
   results are now variable-width ``StringDType`` strings (objects for bytes),
   and the computed dtype matches the dtype of the dask array (:pull:`12003`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`Dataset.quantile` no longer adds a ``quantile`` dimension to scalar
+  variables when ``dim`` names specific dimensions, in line with other variables that
+  do not have those dimensions (:issue:`8752`, :pull:`12046`).
+  By `Huy Nguyen <https://github.com/hxyng>`_.
 
 
 Documentation
