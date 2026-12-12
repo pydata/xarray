@@ -89,20 +89,95 @@ def test_dask() -> None:
         pytest.param(lambda s: s.pad(12, fillchar="*"), id="pad"),
         pytest.param(lambda s: s.partition(dim="p", sep="l"), id="partition"),
         pytest.param(lambda s: s.extract(r"(\w)(\w+)", dim="g"), id="extract"),
+        pytest.param(lambda s: s.split(dim="p", maxsplit=1), id="split"),
+        pytest.param(lambda s: s.rsplit(dim="p"), id="rsplit"),
+        pytest.param(
+            lambda s: s.extractall(r"(\w)", group_dim="g", match_dim="m"),
+            id="extractall",
+        ),
     ],
 )
 @pytest.mark.parametrize("chunks", [1, 2])
-def test_dask_string_results(dtype, func: Callable, chunks: int) -> None:
+def test_dask_string_results(
+    dtype: type[np.str_ | np.bytes_], func: Callable, chunks: int
+) -> None:
     # results used to be truncated to the width of the first chunk, or even a
     # single character with dask
     values = xr.DataArray(["ab", "  abc ", "Hello World", ""], dims="x").astype(dtype)
 
     expected = func(values.str)
-    lazy = func(values.chunk(x=chunks).str)
+    chunked = values.chunk(x=chunks)
+    lazy = func(chunked.str)
+    assert lazy.dims == expected.dims
+    assert lazy.shape == expected.shape
+    assert lazy.chunks == (chunked.chunksizes["x"],) + tuple(
+        (size,) for size in expected.shape[1:]
+    )
     result = lazy.compute()
 
     assert_equal(result, expected)
     assert result.dtype == lazy.dtype
+
+
+@requires_dask
+@pytest.mark.parametrize("pattern_type", ["numpy", "labeled", "dask", "chunked"])
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda s, pat: s.extract(pat, dim=None), id="extract-single"),
+        pytest.param(lambda s, pat: s.extract(pat, dim="g"), id="extract"),
+        pytest.param(
+            lambda s, pat: s.extractall(pat, group_dim="g", match_dim="m"),
+            id="extractall",
+        ),
+    ],
+)
+def test_dask_extract_pattern_array(
+    dtype: type[np.str_ | np.bytes_], pattern_type: str, func: Callable
+) -> None:
+    values = xr.DataArray(["", "ab_abc_abcd", "xyz"], dims="x").astype(dtype)
+    patterns = np.array([r"([a-z]+)", r"(\w+?)_", r"(\w)"], dtype=dtype)
+    labeled = xr.DataArray(patterns, dims="p")
+    pat = labeled if pattern_type in {"labeled", "chunked"} else patterns
+    expected = func(values.str, pat)
+
+    chunked = values.chunk(x=2)
+    if pattern_type == "dask":
+        pat = labeled.chunk(p=2).data
+    elif pattern_type == "chunked":
+        pat = labeled.chunk(p=1)
+    actual = func(chunked.str, pat)
+
+    assert actual.dims == expected.dims
+    assert actual.shape == expected.shape
+    expected_chunks: tuple[tuple[int, ...], ...] = (chunked.chunksizes["x"],)
+    if pattern_type == "chunked":
+        expected_chunks += ((1, 1, 1),)
+    elif pattern_type == "labeled":
+        expected_chunks += ((3,),)
+    expected_chunks += tuple((size,) for size in expected.shape[len(expected_chunks) :])
+    assert actual.chunks == expected_chunks
+    assert_identical(actual.compute(), expected)
+
+
+@requires_dask
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda s, pat: s.extract(pat, dim="g"), id="extract"),
+        pytest.param(
+            lambda s, pat: s.extractall(pat, group_dim="g", match_dim="m"),
+            id="extractall",
+        ),
+    ],
+)
+def test_dask_extract_mixed_group_counts(func: Callable) -> None:
+    values = xr.DataArray(["abc abc", "abc"], dims="x")
+    patterns = xr.DataArray([r"(a)(bc)", r"(abc)"], dims="p")
+    expected = func(values.str, patterns)
+    actual = func(values.chunk(x=1).str, patterns.chunk(p=1))
+    indexer = {expected.dims[-1]: 1}
+    assert_identical(actual.isel(indexer).compute(), expected.isel(indexer))
 
 
 def test_count(dtype) -> None:

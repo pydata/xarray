@@ -947,7 +947,16 @@ def apply_variable_ufunc(
                     output_core_sizes={**dim_sizes, **output_sizes},
                 )
 
-            def func(*arrays):
+            def func(*arrays: Any) -> Any:
+                # Dask cannot choose automatic chunks for object arrays.
+                arrays = tuple(
+                    chunkmanager.from_array(
+                        array, chunks=tuple((size,) for size in array.shape)
+                    )
+                    if isinstance(array, np.ndarray) and array.dtype.hasobject
+                    else array
+                    for array in arrays
+                )
                 res = chunkmanager.apply_gufunc(
                     numpy_func,
                     signature.to_gufunc_string(exclude_dims),

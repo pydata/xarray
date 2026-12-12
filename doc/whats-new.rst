@@ -61,6 +61,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Fix ``DataArray.str.split``, ``DataArray.str.rsplit``, and
+  ``DataArray.str.extractall`` on Dask arrays, including array-valued patterns
+  in ``DataArray.str.extract`` and ``DataArray.str.extractall`` (:issue:`12050`).
+  By `mayoka0 <https://github.com/mayoka0>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends

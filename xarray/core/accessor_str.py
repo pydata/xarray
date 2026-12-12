@@ -54,6 +54,7 @@ import numpy as np
 
 from xarray.core import duck_array_ops
 from xarray.core.types import T_DataArray
+from xarray.core.variable import Variable
 from xarray.namedarray.pycompat import is_chunked_array
 
 if TYPE_CHECKING:
@@ -172,6 +173,14 @@ def _apply_str_ufunc(
         dask_gufunc_kwargs=dask_gufunc_kwargs,
         **func_kwargs,
     )
+
+
+def _apply_pattern_ufunc(pat: Any, func: Callable, dtype: DTypeLike) -> Any:
+    if isinstance(pat, np.ndarray) or is_chunked_array(pat):
+        # apply_ufunc needs named dimensions to vectorize or parallelize.
+        variable = Variable(tuple(range(pat.ndim)), pat)
+        return _apply_str_ufunc(obj=variable, func=func, dtype=dtype).data
+    return _apply_str_ufunc(obj=pat, func=func, dtype=dtype)
 
 
 class StringAccessor[T_DataArray: DataArray]:
@@ -360,15 +369,10 @@ class StringAccessor[T_DataArray: DataArray]:
         if getattr(pat, "dtype", None) != np.object_:
             pat = self._stringify(pat)
 
-        def func(x):
+        def func(x: str | bytes | Pattern) -> Pattern:
             return re.compile(x, flags=flags)
 
-        if isinstance(pat, np.ndarray):
-            # apply_ufunc doesn't work for numpy arrays with output object dtypes
-            func_ = np.vectorize(func)
-            return func_(pat)
-        else:
-            return _apply_str_ufunc(func=func, obj=pat, dtype=np.object_)
+        return _apply_pattern_ufunc(pat, func, np.object_)
 
     def len(self) -> T_DataArray:
         """Compute the length of each string in the array.
@@ -2186,10 +2190,8 @@ class StringAccessor[T_DataArray: DataArray]:
         if isinstance(pat, re.Pattern):
             maxgroups = pat.groups
         else:
-            maxgroups = (
-                _apply_str_ufunc(obj=pat, func=lambda x: x.groups, dtype=np.int_)
-                .max()
-                .data.tolist()
+            maxgroups = int(
+                _apply_pattern_ufunc(pat, lambda x: x.groups, np.int_).max()
             )
 
         if maxgroups == 0:
@@ -2219,8 +2221,13 @@ class StringAccessor[T_DataArray: DataArray]:
             match = pat.search(val)
             if match is None:
                 return np.array([empty] * maxgroups, dtype=np.object_)
-            groups = [grp if grp is not None else empty for grp in match.groups()]
-            return np.array(groups, dtype=np.object_)
+            groups = np.array(
+                [grp if grp is not None else empty for grp in match.groups()],
+                dtype=np.object_,
+            )
+            if pat.groups != maxgroups:
+                return np.broadcast_to(groups, (maxgroups,))
+            return groups
 
         if dim is None:
             return self._apply(func=_get_res_single, func_args=(pat,))
@@ -2369,22 +2376,20 @@ class StringAccessor[T_DataArray: DataArray]:
             )
 
         _get_count = lambda x, ipat: len(ipat.findall(x))
-        maxcount = (
-            self._apply(func=_get_count, func_args=(pat,), dtype=np.int_)
-            .max()
-            .data.tolist()
+        maxcount = int(
+            self._apply(func=_get_count, func_args=(pat,), dtype=np.int_).max()
         )
 
         if isinstance(pat, re.Pattern):
             maxgroups = pat.groups
         else:
-            maxgroups = (
-                _apply_str_ufunc(obj=pat, func=lambda x: x.groups, dtype=np.int_)
-                .max()
-                .data.tolist()
+            maxgroups = int(
+                _apply_pattern_ufunc(pat, lambda x: x.groups, np.int_).max()
             )
 
-        def _get_res(val, ipat, imaxcount=maxcount, dtype=self._obj.dtype):
+        dtype = self._obj.dtype
+
+        def _get_res(val: str | bytes, ipat: Pattern) -> np.ndarray:
             if ipat.groups == 0:
                 raise ValueError("No capture groups found in pattern.")
             matches = ipat.findall(val)
@@ -2398,6 +2403,8 @@ class StringAccessor[T_DataArray: DataArray]:
                     for jmatch, submatch in enumerate(match):
                         res[imatch, jmatch] = submatch
 
+            if ipat.groups != maxgroups:
+                return np.broadcast_to(res, (maxcount, maxgroups))
             return res
 
         return self._as_str(
@@ -2408,7 +2415,8 @@ class StringAccessor[T_DataArray: DataArray]:
                 func_args=(pat,),
                 dtype=np.object_,
                 output_core_dims=[[group_dim, match_dim]],
-                output_sizes={group_dim: maxgroups, match_dim: maxcount},
+                # The eager result has matches on the first new axis.
+                output_sizes={group_dim: maxcount, match_dim: maxgroups},
             )
         )
 
@@ -2632,15 +2640,13 @@ class StringAccessor[T_DataArray: DataArray]:
             return self._obj.copy().expand_dims({dim: 0}, axis=-1)
 
         f_count = lambda x, isep: max(len(func(x, isep, maxsplit)), 1)
-        maxsplit = (
-            self._apply(func=f_count, func_args=(sep,), dtype=np.int_).max().data.item()
-            - 1
-        )
+        nparts = int(self._apply(func=f_count, func_args=(sep,), dtype=np.int_).max())
+        dtype = self._obj.dtype
 
-        def _dosplit(mystr, sep, maxsplit=maxsplit, dtype=self._obj.dtype):
-            res = func(mystr, sep, maxsplit)
-            if len(res) < maxsplit + 1:
-                pad = [""] * (maxsplit + 1 - len(res))
+        def _dosplit(mystr: str | bytes, sep: str | bytes | None) -> np.ndarray:
+            res = func(mystr, sep, nparts - 1)
+            if len(res) < nparts:
+                pad = [""] * (nparts - len(res))
                 if pre:
                     res += pad
                 else:
@@ -2655,7 +2661,7 @@ class StringAccessor[T_DataArray: DataArray]:
                 func_args=(sep,),
                 dtype=np.object_,
                 output_core_dims=[[dim]],
-                output_sizes={dim: maxsplit},
+                output_sizes={dim: nparts},
             )
         )
 
