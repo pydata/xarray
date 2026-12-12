@@ -10371,6 +10371,15 @@ class Dataset(
         xarray.Dataset.xlm.modelfit
             External method from `xarray-lmfit <https://xarray-lmfit.readthedocs.io/>`_
             with more curve fitting functionality.
+
+        Notes
+        -----
+        Datetime and cftime coordinates are passed to `func` as float nanoseconds
+        since 1970-01-01, as in :py:meth:`Dataset.polyfit`, and the coefficients
+        refer to that scale. To fit in other units or relative to another origin,
+        convert the coordinate first, e.g. to fit along days since the first time:
+        ``ds.curvefit((t - t[0]) / np.timedelta64(1, "D"), func, reduce_dims="time")``
+        with ``t = ds.time``.
         """
         from xarray.computation.fit import curvefit as curvefit_impl
 
