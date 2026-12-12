@@ -8801,7 +8801,7 @@ class Dataset(
         variables = {}
         for name, var in self.variables.items():
             reduce_dims = [d for d in var.dims if d in dims]
-            if reduce_dims or not var.dims:
+            if reduce_dims or (not var.dims and (dim is None or dim is ...)):
                 if name not in self.coords and (
                     not numeric_only
                     or np.issubdtype(var.dtype, np.number)
