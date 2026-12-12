@@ -486,7 +486,7 @@ def meshgrid(
     >>> x212[0].shape, x212[0].dims
     ((3, 2, 3), ('dim_0', 'x', 'y'))
     """
-    if len(arrays) == 0:
+    if not arrays:
         return ()
 
     arr = arrays[0]
