@@ -1,13 +1,14 @@
 import datetime
 import inspect
 import pydoc
+import re
 import os
 import pathlib
 import subprocess
 import sys
 from contextlib import suppress
 from textwrap import dedent, indent
-from typing import Any, get_origin
+from typing import Any, ForwardRef, TypeVar, get_args, get_origin
 import packaging.version
 import sphinx_autosummary_accessors
 import yaml
@@ -20,6 +21,8 @@ from sphinx.environment import BuildEnvironment
 from sphinx.ext import intersphinx
 from sphinx.ext.autodoc import (
     AttributeDocumenter,
+    ClassDocumenter,
+    FunctionDocumenter,
     MethodDocumenter,
     PropertyDocumenter,
 )
@@ -113,11 +116,13 @@ nitpick_ignore_regex = [
     # the command line tool
     (r"py:.*", r"ncdump"),
 ]
-autodoc_typehints = "none"
+autodoc_typehints = "description"
+autodoc_typehints_description_target = "documented"
 
 # Napoleon configuration
 napoleon_google_docstring = False
 napoleon_numpy_docstring = True
+# switched on for the typehint_modules by prepare_typehint_docstring
 napoleon_use_param = False
 napoleon_use_rtype = False
 napoleon_preprocess_types = True
@@ -182,7 +187,24 @@ napoleon_type_aliases = {
     "pd.Index": "~pandas.Index",
     "pd.NaT": "~pandas.NaT",
 }
-autodoc_type_aliases = napoleon_type_aliases  # Keep both in sync
+autodoc_type_aliases = {
+    **napoleon_type_aliases,
+    # Show type aliases of annotations by their name instead of their value, and
+    # link them. Only works for annotations that are strings, i.e. in modules with
+    # ``from __future__ import annotations``.
+    "ArrayLike": "~numpy.typing.ArrayLike",
+    "Axes": "~matplotlib.axes.Axes",
+    "Colormap": "~matplotlib.colors.Colormap",
+    "Normalize": "~matplotlib.colors.Normalize",
+    "Dims": "~xarray.typing.Dims",
+}
+
+# Modules whose docstrings don't repeat the types of the parameters and return
+# values, which are taken from the type hints instead.
+typehint_modules = (
+    "xarray.computation.rolling",
+    "xarray.computation.weighted",
+)
 
 # jupyterlite try_examples config
 global_enable_try_examples = True
@@ -576,17 +598,70 @@ class _CanonicalMemberMixin:
             self.add_line(f"   :canonical: {canonical}", self.get_sourcename())
 
 
-class CanonicalMethodDocumenter(_CanonicalMemberMixin, MethodDocumenter):
+class _NoOverloadsMixin:
+    """Show only the signature of the implementation of overloaded functions.
+
+    Sphinx shows the signatures of all overloads with their type hints, unless
+    ``autodoc_typehints = "none"``. The type hints are in the description instead.
+    """
+
+    def format_signature(self, **kwargs: Any) -> str:
+        if self.analyzer is not None:
+            self.analyzer.overloads.pop(".".join(self.objpath), None)
+        return super().format_signature(**kwargs)
+
+
+class NoOverloadsFunctionDocumenter(_NoOverloadsMixin, FunctionDocumenter):
+    pass
+
+
+class NoOverloadsClassDocumenter(ClassDocumenter):
+    """Show only the signature of the implementation of overloaded constructors."""
+
+    def get_overloaded_signatures(self) -> list[Any]:
+        return []
+
+
+class CanonicalMethodDocumenter(
+    _NoOverloadsMixin, _CanonicalMemberMixin, MethodDocumenter
+):
     def get_member_canonical(self) -> str | None:
         return _qualified_name(self.object)
 
 
-class CanonicalPropertyDocumenter(_CanonicalMemberMixin, PropertyDocumenter):
+class _HeaderTypeMixin:
+    """Type in the header of attributes and properties.
+
+    It is only shown in ``typehint_modules``, as before for the others, with the
+    type variables replaced, e.g. ``DataArray`` instead of ``T_Xarray``.
+    """
+
+    def add_directive_header(self, sig: str) -> None:
+        start = len(self.directive.result)
+        super().add_directive_header(sig)
+        show = _in_typehint_module(self.fullname)
+        result = self.directive.result
+        for i in reversed(range(start, len(result))):
+            prefix, sep, annotation = result[i].partition(":type: ")
+            if not sep or prefix.strip():
+                continue
+            if show:
+                annotation = _resolve_type_variables(annotation, self.parent)
+                result[i] = f"{prefix}:type: {annotation}"
+            else:
+                result.pop(i)
+
+
+class CanonicalPropertyDocumenter(
+    _HeaderTypeMixin, _CanonicalMemberMixin, PropertyDocumenter
+):
     def get_member_canonical(self) -> str | None:
         return _qualified_name(self._get_property_getter())
 
 
-class CanonicalAttributeDocumenter(_CanonicalMemberMixin, AttributeDocumenter):
+class CanonicalAttributeDocumenter(
+    _HeaderTypeMixin, _CanonicalMemberMixin, AttributeDocumenter
+):
     def get_member_canonical(self) -> str | None:
         # attributes have no __qualname__: use the class that defines them
         name = self.objpath[-1]
@@ -684,12 +759,18 @@ def warn_missing_reference(app: Sphinx, domain: Domain, node: pending_xref) -> b
     Returns True to silence the warning and None to emit it.
     """
     source, _ = get_source_line(node)
+    documented = None
     if source and "docstring of " in source:
         documented = source.split("docstring of ", 1)[1].split(":", 1)[0]
+    elif source and "/generated/" in source:
+        # the types in the description of autosummary pages
+        documented = pathlib.Path(source.split(":", 1)[0]).stem
+    if documented:
         if _is_defined_outside_xarray(documented):
             return True
-        # types in the parameter and return sections, which are not checked yet
-        if node.get("reftype") == "class":
+        # types in docstrings, which are only checked in the modules that take
+        # them from the type hints
+        if node.get("reftype") == "class" and not _in_typehint_module(documented):
             return True
     target = node.get("reftarget", "")
     if _is_external_accessor(target):
@@ -721,11 +802,180 @@ def use_docstring_of_generic_class(
         lines[:] = prepare_docstring(origin.__doc__ or "")
 
 
+def _public_name(arg: Any) -> str:
+    """Name to link a type argument of a generic base class with."""
+    if isinstance(arg, ForwardRef):
+        arg = arg.__forward_arg__
+    name = arg if isinstance(arg, str) else getattr(arg, "__qualname__", repr(arg))
+    return f"~xarray.{name}" if hasattr(xarray, name) else name
+
+
+def _type_var_replacement(match: re.Match) -> str:
+    """Show a type variable by its bound or constraints."""
+    obj = pydoc.locate(match.group(1))
+    if not isinstance(obj, TypeVar):
+        return match.group(0)
+    if obj.__bound__ is not None:
+        return _public_name(obj.__bound__)
+    if obj.__constraints__:
+        return " | ".join(_public_name(c) for c in obj.__constraints__)
+    return match.group(0)
+
+
+def _resolve_type_variables(annotation: str, cls: Any) -> str:
+    """Replace the type variables in the stringified ``annotation``.
+
+    Type parameters of the generic base classes of ``cls`` become the types that
+    ``cls`` fills in, e.g. ``T_Xarray`` becomes ``DataArray`` for
+    ``DataArrayWeighted(Weighted["DataArray"])``. Other type variables are shown
+    by their bound or constraints.
+    """
+    if isinstance(cls, type):
+        for klass in cls.__mro__:
+            for base in getattr(klass, "__orig_bases__", ()):
+                params = getattr(get_origin(base), "__type_params__", ())
+                for param, arg in zip(params, get_args(base), strict=False):
+                    annotation = re.sub(
+                        rf"~?[\w.]*\b{param.__name__}\b", _public_name(arg), annotation
+                    )
+    return re.sub(r"~?((?:\w+\.)+\w+)", _type_var_replacement, annotation)
+
+
+def resolve_type_parameters(
+    app: Sphinx,
+    what: str,
+    name: str,
+    obj: Any,
+    options: dict[str, Any],
+    signature: str | None,
+    return_annotation: str | None,
+) -> None:
+    """Prepare the type hints that sphinx adds to the description.
+
+    Only the modules in ``typehint_modules`` use them, the others still have the
+    types in their docstrings. Type variables are replaced by the types they stand
+    for.
+    """
+    annotations = app.env.current_document.autodoc_annotations.get(name)
+    if not annotations:
+        return
+    if not _in_typehint_module(name):
+        annotations.clear()
+        return
+    cls = obj if isinstance(obj, type) else pydoc.locate(name.rpartition(".")[0])
+    for key, value in annotations.items():
+        annotations[key] = _resolve_type_variables(value, cls)
+
+
+def _in_typehint_module(name: str) -> bool:
+    """Whether the documented object ``name`` takes its types from the type hints."""
+    obj = pydoc.locate(name)
+    obj = getattr(obj, "fget", obj)
+    module = getattr(obj, "__module__", None)
+    if not isinstance(module, str) or isinstance(obj, (str, int, float)):
+        module = name
+    return any(
+        module == mod or module.startswith(f"{mod}.") for mod in typehint_modules
+    )
+
+
+def prepare_typehint_docstring(
+    app: Sphinx,
+    what: str,
+    name: str,
+    obj: Any,
+    options: dict[str, Any],
+    lines: list[str],
+) -> None:
+    """Prepare the docstrings of the modules that take their types from type hints.
+
+    Napoleon has to produce ``:param:`` and ``:returns:`` fields for them, which
+    sphinx adds the type hints to. The other modules keep their formatting.
+
+    Their return values are documented by name only. numpydoc reads a single word
+    in the Returns section as the type, so replace it by ``:``, which napoleon reads
+    as a value without type.
+    """
+    typehints = _in_typehint_module(name)
+    app.config.napoleon_use_param = typehints
+    app.config.napoleon_use_rtype = typehints
+    if not typehints:
+        return
+    in_returns = False
+    for i, line in enumerate(lines):
+        is_header = i + 1 < len(lines) and set(lines[i + 1].strip()) == {"-"}
+        if is_header:
+            in_returns = line.strip() in ("Returns", "Yields")
+        elif in_returns and re.fullmatch(r"\w+", line):
+            lines[i] = ":"
+
+
+def check_typehint_docstring(
+    app: Sphinx,
+    what: str,
+    name: str,
+    obj: Any,
+    options: dict[str, Any],
+    lines: list[str],
+) -> None:
+    """Check the docstrings of the modules that take their types from type hints.
+
+    Parameters of the signature need a type hint and no type in the docstring.
+    Only keyword arguments that are passed on via ``**kwargs`` have their type in
+    the docstring, as there is no type hint for them.
+    """
+    if not _in_typehint_module(name) or not callable(obj):
+        return
+    try:
+        parameters = inspect.signature(obj).parameters
+    except (TypeError, ValueError):
+        return
+    for line in lines:
+        if line.startswith(":rtype:"):
+            LOGGER.warning("%s: return type in the docstring, use a type hint", name)
+        elif match := re.match(r":type ([^:]+):", line):
+            if match.group(1).lstrip("*") in parameters:
+                LOGGER.warning(
+                    "%s: type of %s in the docstring, use a type hint",
+                    name,
+                    match.group(1),
+                )
+        elif match := re.match(r":param ([^:]+):", line):
+            for param_name in match.group(1).split(","):
+                param = parameters.get(param_name.strip().lstrip("*"))
+                if param is not None and param.annotation is param.empty:
+                    LOGGER.warning(
+                        "%s: parameter %s has no type hint", name, param_name.strip()
+                    )
+
+
+def exact_type_references(app: Sphinx, doctree: nodes.document) -> None:
+    """Resolve unqualified types in the descriptions of parameters exactly.
+
+    Sphinx searches them fuzzily, so ``tuple`` would also match attributes like
+    ``OuterIndexer.tuple`` instead of the builtin.
+    """
+    for node in doctree.findall(pending_xref):
+        if (
+            node.get("refdomain") == "py"
+            and node.get("reftype") == "class"
+            and node.get("refspecific")
+            and "." not in node.get("reftarget", "")
+        ):
+            node["refspecific"] = False
+
+
 def setup(app: Sphinx) -> None:
     # before napoleon converts the docstring (priority 500)
     app.connect(
         "autodoc-process-docstring", use_docstring_of_generic_class, priority=100
     )
+    app.connect("autodoc-process-docstring", prepare_typehint_docstring, priority=110)
+    # after napoleon converted the docstring
+    app.connect("autodoc-process-docstring", check_typehint_docstring, priority=600)
+    app.connect("doctree-read", exact_type_references)
+    # after autodoc records the annotations (priority 500)
+    app.connect("autodoc-process-signature", resolve_type_parameters, priority=600)
     app.connect("missing-reference", resolve_relative_reference)
     app.connect("warn-missing-reference", warn_missing_reference)
     app.connect("html-page-context", html_page_context)
@@ -734,6 +984,8 @@ def setup(app: Sphinx) -> None:
     app.connect("builder-inited", update_gallery)
     app.connect("builder-inited", update_videos)
     for documenter in (
+        NoOverloadsClassDocumenter,
+        NoOverloadsFunctionDocumenter,
         CanonicalMethodDocumenter,
         CanonicalPropertyDocumenter,
         CanonicalAttributeDocumenter,
