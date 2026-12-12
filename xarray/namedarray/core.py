@@ -911,6 +911,36 @@ class NamedArray(
         >>> xm = x[key]
         >>> xm.dims, xm.shape
         (('dim_0',), (0,))
+
+        Tuple keys with boolean or raw arrays are not supported yet:
+
+        >>> x = NamedArray(("x", "y"), np.zeros((2, 3)))
+        >>> mask = NamedArray(("x",), np.array([True, False]))
+        >>> x[mask, :]
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: boolean array indexing inside a tuple key is not implemented yet
+        >>> raw = np.array([0, 1])
+        >>> x[raw, :]
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: indexing with a raw ndarray is not supported; wrap it in a NamedArray
+
+        A boolean mask with mismatched dim names warns, and is applied
+        positionally, as numpy does:
+
+        >>> import warnings
+        >>> x = NamedArray(("x", "y"), np.arange(6).reshape(2, 3))
+        >>> mask = NamedArray(
+        ...     ("y", "x"), np.array([[True, False, True], [False, True, False]])
+        ... )
+        >>> with warnings.catch_warnings(record=True) as caught:
+        ...     _ = warnings.simplefilter("always")
+        ...     result = x[mask]
+        ...     print(caught[0].category.__name__)
+        UserWarning
+        >>> result.shape, result.data.tolist()
+        ((3,), [0, 2, 4])
         """
         from xarray.namedarray._array_api._data_type_functions import (
             isdtype,
