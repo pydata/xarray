@@ -485,6 +485,7 @@ def test_remote_url_backend_auto_detection() -> None:
         ("http://test.opendap.org/opendap/dap4/StaggeredGrid.nc4", "netcdf4"),
         ("https://example.com/DAP4/data.nc", "netcdf4"),
         ("http://example.com/data/Dap4/file.nc", "netcdf4"),
+        ("http://test.opendap.org/opendap/data/nc/file.nc", "netcdf4"),
     ]
 
     for url, expected_backend in test_cases:
@@ -505,14 +506,14 @@ def test_remote_url_backend_auto_detection() -> None:
         "DAP4://example.com/dataset",  # uppercase scheme
         # DAP path indicators
         "https://example.com/services/DAP2/dataset",  # uppercase in path
-        "http://test.opendap.org/opendap/data/nc/file.nc",  # /opendap/ path
         "https://coastwatch.pfeg.noaa.gov/erddap/griddap/erdMH1chla8day",  # ERDDAP
         "http://thredds.ucar.edu/thredds/dodsC/grib/NCEP/GFS/",  # THREDDS dodsC
         "https://disc2.gesdisc.eosdis.nasa.gov/dods/TRMM_3B42",  # GrADS /dods/
     ]
 
     for url in dap_urls:
-        engine = guess_engine(url)
+        with pytest.warns(FutureWarning, match="Specify engine='netcdf4'"):
+            engine = guess_engine(url)
         assert engine == expected_dap_backend, (
             f"URL {url!r} should select {expected_dap_backend!r} but got {engine!r}"
         )
@@ -525,5 +526,6 @@ def test_remote_url_backend_auto_detection() -> None:
     ]
 
     for url, expected_backend in fallback_urls:
-        engine = guess_engine(url)
+        with pytest.warns(FutureWarning, match="Specify engine='netcdf4'"):
+            engine = guess_engine(url)
         assert engine == expected_backend
