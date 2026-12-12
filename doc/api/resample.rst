@@ -39,6 +39,8 @@ Dataset
    DatasetResample.std
    DatasetResample.sum
    DatasetResample.var
+   DatasetResample.cumsum
+   DatasetResample.cumprod
    DatasetResample.where
    DatasetResample.dims
    DatasetResample.groups
@@ -77,6 +79,8 @@ DataArray
    DataArrayResample.std
    DataArrayResample.sum
    DataArrayResample.var
+   DataArrayResample.cumsum
+   DataArrayResample.cumprod
    DataArrayResample.where
    DataArrayResample.dims
    DataArrayResample.groups
