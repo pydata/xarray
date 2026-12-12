@@ -500,20 +500,51 @@ class _SubspaceSlot:
 _subspace_slot = _SubspaceSlot()
 
 
-def _check_indexing_dims(original_dims: Dims, indexing_dims: Dims) -> None:
+def _check_indexing_dims(
+    original_dims: Dims, indexing_dims: Dims, /, *, stacklevel: int = 2
+) -> None:
     """Check if dims do not match. If it does not, something is likely wrong.
 
     Normally NamedArray should raise an error when it doesn't match but since indexing
-    arrays is also a Array API feature we can only warn the user.
+    arrays is also a Array API feature we only warn by default. With
+    ``xr.set_options(namedarray_dim_mismatch="error")`` a ``ValueError`` is
+    raised instead.
+
+    Examples
+    --------
+    Matching dims stay quiet:
+
+    >>> _check_indexing_dims(("x", "y"), ("x", "y"))
+
+    Mismatched dims warn:
+
+    >>> import warnings
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     _ = warnings.simplefilter("always")
+    ...     _check_indexing_dims(("x", "y"), ("y", "x"))
+    ...     print(caught[0].category.__name__)
+    UserWarning
+
+    Strict mode raises instead:
+
+    >>> import xarray as xr
+    >>> with xr.set_options(namedarray_dim_mismatch="error"):
+    ...     _check_indexing_dims(("x", "y"), ("y", "x"))
+    Traceback (most recent call last):
+    ...
+    ValueError: Dimension name of indexing array does not match.
+    original_dims=('x', 'y') != indexing_dims=('y', 'x')
     """
     if original_dims != indexing_dims:
-        warnings.warn(
-            (
-                "Dimension name of indexing array does not match.\n"
-                f"{original_dims=} != {indexing_dims=}"
-            ),
-            stacklevel=2,
+        from xarray.core.options import OPTIONS
+
+        message = (
+            "Dimension name of indexing array does not match.\n"
+            f"{original_dims=} != {indexing_dims=}"
         )
+        if OPTIONS["namedarray_dim_mismatch"] == "error":
+            raise ValueError(message)
+        warnings.warn(message, stacklevel=stacklevel)
 
 
 def _dims_from_tuple_indexing(dims: Dims, key: IndexKeysDims) -> Dims:
