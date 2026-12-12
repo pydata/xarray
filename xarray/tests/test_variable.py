@@ -7,7 +7,7 @@ from collections.abc import Callable
 from copy import copy, deepcopy
 from datetime import datetime, timedelta
 from textwrap import dedent
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -2732,17 +2732,6 @@ class TestIndexVariable(VariableSubclassobjects):
         v = IndexVariable("t", t)
         assert v[0].data == t[0]
 
-    def test_datetime64_tz_aware_values_and_item(self):
-        # GH12030: .values and .item() must not drop the timezone
-        time = pd.date_range(
-            "2017-01-01 12:00", periods=2, freq="D", tz="Europe/Berlin"
-        )
-        v = IndexVariable("time", time)
-        assert v.values[0] == time[0]
-        assert v.values[0].tzinfo is not None
-        assert v[0].item() == time[0]  # type: ignore[attr-defined]
-        assert v[0].item().tzinfo is not None  # type: ignore[attr-defined]
-
     # These tests make use of multi-dimensional variables, which are not valid
     # IndexVariable objects:
     @pytest.mark.skip
@@ -3292,6 +3281,29 @@ def test_datetime_conversion(values, unit) -> None:
         assert var._data.array.dtype == pd.DatetimeTZDtype(
             "ns", pytz.timezone("America/New_York")
         )
+
+
+@pytest.mark.parametrize("unit", ["ns", "us"])
+@pytest.mark.parametrize("index", [True, False], ids=["index", "non-index"])
+def test_timezone_aware_values_and_item(unit: Literal["ns", "us"], index: bool) -> None:
+    # GH12030: .values and .item() must not drop the timezone
+    times = pd.date_range(
+        "2017-01-01 12:00", periods=2, freq="D", tz="Europe/Berlin", unit=unit
+    )
+    if index:
+        da = DataArray([1, 2], dims="time", coords={"time": times}).time
+    else:
+        da = DataArray(times, dims="x")
+
+    values = da.values
+    assert values.dtype == object
+    assert list(values) == list(times)
+    assert all(str(value.tz) == "Europe/Berlin" for value in values)
+
+    item = da[0].item()
+    assert isinstance(item, pd.Timestamp)
+    assert item == times[0]
+    assert str(item.tz) == "Europe/Berlin"
 
 
 tz_ny = pytz.timezone("America/New_York")
