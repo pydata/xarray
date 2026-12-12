@@ -119,6 +119,10 @@ Bug Fixes
   the data, so e.g. a weighted ``mean`` is the unweighted mean (:issue:`6952`,
   :pull:`11890`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- Scatter plots no longer raise a ``TypeError`` when a timezone-aware
+  datetime coordinate is used on an axis or as ``hue``
+  (:issue:`7593`, :pull:`12025`).
+  By `MSedgeMC <https://github.com/MSedgeMC>`_.
 
 
 Documentation
