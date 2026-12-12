@@ -104,16 +104,16 @@ Bug Fixes
   instead of raising ``TypeError: cannot cast dtype StringDType()``, and
   ``replace`` accepts a ``StringDType`` replacement (:issue:`11785`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- Assigning to a :py:class:`DataArray` or :py:class:`Dataset` with a ``(dims, data)``
+  tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
+  the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 - :py:class:`~xarray.indexes.RangeIndex` now clamps out-of-bounds labels to the
   nearest coordinate edge when selecting with ``method="nearest"``, like
   :py:class:`~xarray.indexes.PandasIndex` does, instead of raising ``IndexError``
   or wrapping negative labels around to the other end of the coordinate
   (:pull:`12027`).
   By `MSedgeMC <https://github.com/MSedgeMC>`_.
-- Assigning to a :py:class:`DataArray` or :py:class:`Dataset` with a ``(dims, data)``
-  tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
-  the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
-  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 
 
 Documentation
