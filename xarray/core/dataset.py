@@ -2952,6 +2952,18 @@ class Dataset(
             math_scores     int64 8B 78
             english_scores  int64 8B 75
 
+        # Lists with one position keep the dimensions
+
+        >>> dataset.isel(student=[1], test=[0])
+        <xarray.Dataset> Size: 68B
+        Dimensions:         (student: 1, test: 1)
+        Coordinates:
+          * student         (student) <U7 28B 'Bob'
+          * test            (test) <U6 24B 'Test 1'
+        Data variables:
+            math_scores     (student, test) int64 8B 78
+            english_scores  (student, test) int64 8B 75
+
         # Indexing with a slice using isel
 
         >>> slice_of_data = dataset.isel(student=slice(0, 2), test=slice(0, 2))
@@ -3140,6 +3152,62 @@ class Dataset(
 
         :doc:`xarray-tutorial:fundamentals/02.1_indexing_Basic`
             Tutorial material on basics of indexing
+
+        Examples
+        --------
+        >>> dataset = xr.Dataset(
+        ...     {
+        ...         "math_scores": (
+        ...             ["student", "test"],
+        ...             [[90, 85, 92], [78, 80, 85], [95, 92, 98]],
+        ...         ),
+        ...         "english_scores": (
+        ...             ["student", "test"],
+        ...             [[88, 90, 92], [75, 82, 79], [93, 96, 91]],
+        ...         ),
+        ...     },
+        ...     coords={
+        ...         "student": ["Alice", "Bob", "Charlie"],
+        ...         "test": ["Test 1", "Test 2", "Test 3"],
+        ...     },
+        ... )
+
+        Selecting a single label drops the dimension and keeps the label as a
+        scalar coordinate:
+
+        >>> dataset.sel(student="Bob")
+        <xarray.Dataset> Size: 148B
+        Dimensions:         (test: 3)
+        Coordinates:
+          * test            (test) <U6 72B 'Test 1' 'Test 2' 'Test 3'
+            student         <U7 28B 'Bob'
+        Data variables:
+            math_scores     (test) int64 24B 78 80 85
+            english_scores  (test) int64 24B 75 82 79
+
+        To keep the dimension, pass a list with one label:
+
+        >>> dataset.sel(student=["Bob"])
+        <xarray.Dataset> Size: 148B
+        Dimensions:         (student: 1, test: 3)
+        Coordinates:
+          * student         (student) <U7 28B 'Bob'
+          * test            (test) <U6 72B 'Test 1' 'Test 2' 'Test 3'
+        Data variables:
+            math_scores     (student, test) int64 24B 78 80 85
+            english_scores  (student, test) int64 24B 75 82 79
+
+        Slices of labels include both ends:
+
+        >>> dataset.sel(student=slice("Alice", "Bob"), test="Test 2")
+        <xarray.Dataset> Size: 112B
+        Dimensions:         (student: 2)
+        Coordinates:
+          * student         (student) <U7 56B 'Alice' 'Bob'
+            test            <U6 24B 'Test 2'
+        Data variables:
+            math_scores     (student) int64 16B 85 80
+            english_scores  (student) int64 16B 90 82
         """
         indexers = either_dict_or_kwargs(indexers, indexers_kwargs, "sel")
         query_results = map_index_queries(
