@@ -882,6 +882,50 @@ def _broadcast_dims(*arrays: NamedArray[Any, Any]) -> tuple[Dims, Shape]:
     return _broadcast_dims_and_shapes(*((a.dims, a.shape) for a in arrays))
 
 
+def _broadcast_dims_and_shapes(
+    *dims_and_shapes: tuple[Dims, Shape],
+) -> tuple[Dims, Shape]:
+    """Broadcast ``(dims, shape)`` pairs against one another.
+
+    Same as :py:func:`_broadcast_dims`, but takes dims and shapes instead of
+    :py:class:`NamedArray <xarray.NamedArray>` objects.
+
+    Examples
+    --------
+    >>> _broadcast_dims_and_shapes((("x", "y", "z"), (5, 3, 4)),)
+    (('x', 'y', 'z'), (5, 3, 4))
+    >>> _broadcast_dims_and_shapes((("x",), (5,)), (("y",), (3,)))
+    (('x', 'y'), (5, 3))
+    >>> _broadcast_dims_and_shapes((("x", "y", "z"), (5, 3, 4)), (("y", "z"), (3, 4)))
+    (('x', 'y', 'z'), (5, 3, 4))
+    >>> _broadcast_dims_and_shapes((("y", "z"), (3, 4)), (("x", "y", "z"), (5, 3, 4)))
+    (('x', 'y', 'z'), (5, 3, 4))
+    >>> _broadcast_dims_and_shapes((("x",), (0,)), (("x",), (1,)))
+    (('x',), (0,))
+
+    Unknown sizes (``None`` for the Array API, ``nan`` for lazy dask) never
+    clash with known sizes. The known size then wins, since it pins the
+    broadcast size, with one exception: a size of 1 does not pin it (the
+    unknown size may be larger), so the result stays unknown -- as dask does:
+
+    >>> _broadcast_dims_and_shapes((("x",), (None,)), (("x",), (5,)))
+    (('x',), (5,))
+    >>> _broadcast_dims_and_shapes((("x",), (None,)), (("x",), (1,)))
+    (('x',), (None,))
+    >>> _broadcast_dims_and_shapes((("x",), (1,)), (("x",), (None,)))
+    (('x',), (None,))
+
+    Errors
+
+    >>> _broadcast_dims_and_shapes((("x",), (3,)), (("x",), (2,)))
+    Traceback (most recent call last):
+     ...
+    ValueError: operands could not be broadcast together with dims = (('x',), ('x',)) and shapes = ((3,), (2,)): conflicting dim 'x' has sizes 2 and 3
+
+    >>> _broadcast_dims_and_shapes((("x",), (0,)), (("x",), (5,)))
+    Traceback (most recent call last):
+     ...
+    ValueError: operands could not be broadcast together with dims = (('x',), ('x',)) and shapes = ((0,), (5,)): conflicting dim 'x' has sizes 5 and 0
     """
     DEFAULT_SIZE = -1
 
@@ -898,20 +942,34 @@ def _broadcast_dims(*arrays: NamedArray[Any, Any]) -> tuple[Dims, Shape]:
             if isinstance(d, Default):
                 continue
 
-            if s is None:
-                raise NotImplementedError("TODO: Handle None in shape, {shapes = }")
-
             s_prev = sizes.get(d, DEFAULT_SIZE)
-            if not (
-                s == s_prev
-                or any(v in BROADCASTABLE_SIZES_OR_DEFAULT for v in (s, s_prev))
-            ):
+
+            if s_prev == DEFAULT_SIZE:
+                sizes[d] = s
+            elif _isunknown_size(s):
+                # Unknown (lazy dask / Array API) sizes never override known
+                # sizes, nor an earlier unknown placeholder -- except a 1,
+                # which can never pin the broadcast size: the unknown size may
+                # be larger, so the result stays unknown (as dask propagates
+                # its nan through size-1 operands):
+                if s_prev == 1:
+                    sizes[d] = s
+            elif _isunknown_size(s_prev):
+                # Known sizes replace unknown placeholders, unless the known
+                # size is 1 (which does not pin the size, see above):
+                if s != 1:
+                    sizes[d] = s
+            elif s_prev == 1:
+                # A recorded 1 gives way to any known size:
+                sizes[d] = s
+            elif not (s in (s_prev, 1)):
+                # Like numpy and the array API, size 0 is a real size, not a
+                # broadcastable stand-in (0 vs 1 broadcasts to 0):
                 raise ValueError(
                     "operands could not be broadcast together with "
-                    f"dims = {arrays_dims} and shapes = {arrays_shapes}"
+                    f"dims = {all_dims} and shapes = {all_shapes}: "
+                    f"conflicting dim {d!r} has sizes {s_prev} and {s}"
                 )
-
-            sizes[d] = max(s, s_prev)
 
     out_dims: Dims = tuple(reversed(sizes.keys()))
     out_shape: Shape = tuple(reversed(sizes.values()))
