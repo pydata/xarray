@@ -111,6 +111,11 @@ Documentation
 - Note in the docstrings of the weighted reductions and in the user guide that
   the weights are not normalized (:pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Show in the indexing user guide and in the examples of :py:meth:`Dataset.sel`,
+  :py:meth:`Dataset.isel`, :py:meth:`DataArray.sel` and :py:meth:`DataArray.isel`
+  how to select a single label without dropping its dimension
+  (:issue:`3458`, :pull:`12043`).
+  By `KAKRI21 <https://github.com/KAKRI21>`_.
 
 
 Internal Changes

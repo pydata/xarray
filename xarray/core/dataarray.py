@@ -1776,6 +1776,20 @@ class DataArray(
                [20, 21, 22, 23, 24]])
         Dimensions without coordinates: x, y
 
+        Selecting a single position drops the dimension:
+
+        >>> da.isel(x=2)
+        <xarray.DataArray (y: 5)> Size: 40B
+        array([10, 11, 12, 13, 14])
+        Dimensions without coordinates: y
+
+        To keep the dimension, pass a list with one position:
+
+        >>> da.isel(x=[2])
+        <xarray.DataArray (x: 1, y: 5)> Size: 40B
+        array([[10, 11, 12, 13, 14]])
+        Dimensions without coordinates: x, y
+
         >>> tgt_x = xr.DataArray(np.arange(0, 5), dims="points")
         >>> tgt_y = xr.DataArray(np.arange(0, 5), dims="points")
         >>> da = da.isel(x=tgt_x, y=tgt_y)
@@ -1920,6 +1934,25 @@ class DataArray(
                [20, 21, 22, 23, 24]])
         Coordinates:
           * x        (x) int64 40B 0 1 2 3 4
+          * y        (y) int64 40B 0 1 2 3 4
+
+        Selecting a single label drops the dimension and keeps the label as a
+        scalar coordinate:
+
+        >>> da.sel(x=2)
+        <xarray.DataArray (y: 5)> Size: 40B
+        array([10, 11, 12, 13, 14])
+        Coordinates:
+          * y        (y) int64 40B 0 1 2 3 4
+            x        int64 8B 2
+
+        To keep the dimension, pass a list with one label:
+
+        >>> da.sel(x=[2])
+        <xarray.DataArray (x: 1, y: 5)> Size: 40B
+        array([[10, 11, 12, 13, 14]])
+        Coordinates:
+          * x        (x) int64 8B 2
           * y        (y) int64 40B 0 1 2 3 4
 
         >>> tgt_x = xr.DataArray(np.linspace(0, 4, num=5), dims="points")
