@@ -95,9 +95,9 @@ class RangeCoordinateTransform(CoordinateTransform):
         exclude : frozenset of hashable, optional
             Dimensions excluded from checking (unused for 1D RangeIndex).
         exact : bool, default False
-            If False (default), use np.isclose() for floating point comparisons
-            to handle accumulated floating point errors from slicing operations.
-            If True, require exact equality of start and stop values.
+            If False (default), allow floating point rounding errors from
+            slicing, with a tolerance relative to the step.
+            If True, require exact equality of start, stop, step and size.
 
         Returns
         -------
@@ -111,15 +111,18 @@ class RangeCoordinateTransform(CoordinateTransform):
             return (
                 self.start == other.start
                 and self.stop == other.stop
+                and self.step == other.step
                 and self.size == other.size
             )
 
-        # Use np.isclose for floating point comparisons to handle accumulated
-        # floating point errors (e.g., from slicing operations)
+        step = self.step
+        other_step = other.step
+        tolerance = 8 * math.ulp(1.0) * min(abs(step), abs(other_step))
         return bool(
-            np.isclose(self.start, other.start)
-            and np.isclose(self.stop, other.stop)
-            and self.size == other.size
+            self.size == other.size
+            and abs(step - other_step) <= tolerance
+            and abs(self.start - other.start) <= tolerance
+            and abs(self.stop - other.stop) <= tolerance
         )
 
     def slice(self, sl: slice) -> "RangeCoordinateTransform":
@@ -186,9 +189,9 @@ class RangeIndex(CoordinateTransformIndex):
         exclude : frozenset of hashable, optional
             Dimensions excluded from checking (unused for 1D RangeIndex).
         exact : bool, default False
-            If False (default), use np.isclose() for floating point comparisons
-            to handle accumulated floating point errors from slicing operations.
-            If True, require exact equality of start and stop values.
+            If False (default), allow floating point rounding errors from
+            slicing, with a tolerance relative to the step.
+            If True, require exact equality of start, stop, step and size.
 
         Returns
         -------

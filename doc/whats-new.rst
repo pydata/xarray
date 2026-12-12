@@ -132,6 +132,9 @@ Bug Fixes
   datetime coordinate is used on an axis or as ``hue``
   (:issue:`7593`, :pull:`12025`).
   By `MSedgeMC <https://github.com/MSedgeMC>`_.
+- :py:class:`~xarray.indexes.RangeIndex` equality now compares steps and uses
+  a tighter, step-relative tolerance for floating point rounding. This prevents
+  :py:func:`align` from treating differently spaced ranges as equal (:issue:`12047`).
 
 
 Documentation

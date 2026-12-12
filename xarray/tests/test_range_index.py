@@ -380,30 +380,16 @@ def test_range_index_repr_inline() -> None:
 
 
 def test_range_index_equals_floating_point_tolerance() -> None:
-    """Test that equals() handles floating point precision errors correctly.
+    ds1 = create_dataset_arange(0.3, 1.0, 0.1)
+    ds2 = create_dataset_arange(0.0, 1.0, 0.1).isel(x=slice(3, None))
+    index1 = ds1.xindexes["x"]
+    index2 = ds2.xindexes["x"]
 
-    When slicing a RangeIndex, floating point errors can accumulate in the
-    internal state (e.g., stop=0.30000000000000004 vs stop=0.3), but the
-    indexes should still be considered equal if they represent the same values.
-    """
-    # Create an index directly
-    index1 = RangeIndex.arange(0.0, 0.3, 0.1, dim="x")
-
-    # Create the same index by slicing a larger one
-    # This will accumulate floating point error: stop = 0.0 + 3 * 0.1 = 0.30000000000000004
-    index_large = RangeIndex.arange(0.0, 1.0, 0.1, dim="x")
-    ds_large = xr.Dataset(coords=xr.Coordinates.from_xindex(index_large))
-    ds_sliced = ds_large.isel(x=slice(3))
-    index2 = ds_sliced.xindexes["x"]
-
-    # They should be equal despite tiny floating point differences
     assert index1.equals(index2)
     assert index2.equals(index1)
-
-    # Verify they represent the same values
-    ds1 = xr.Dataset(coords=xr.Coordinates.from_xindex(index1))
-    ds2 = xr.Dataset(coords=xr.Coordinates.from_xindex(index2))
+    assert ds1["x"].values[0] != ds2["x"].values[0]
     assert np.allclose(ds1["x"].values, ds2["x"].values)
+    xr.align(ds1, ds2, join="exact")
 
 
 def test_range_index_equals_different_sizes() -> None:
@@ -443,20 +429,41 @@ def test_range_index_equals_different_type() -> None:
     # has its own logic
 
 
-def test_range_index_equals_exact() -> None:
-    """Test that equals(exact=True) requires exact floating point match."""
-    # Create an index directly
-    index1 = RangeIndex.arange(0.0, 0.3, 0.1, dim="x")
-
-    # Create an index whose start differs by a tiny floating point amount
-    index2 = RangeIndex.arange(1e-12, 0.3 + 1e-12, 0.1, dim="x")
-
-    # Default (exact=False) should be equal due to np.isclose tolerance
-    assert index1.equals(index2)
-
-    # With exact=True, tiny floating point differences cause inequality
+@pytest.mark.parametrize(
+    ("step", "equal"), [(np.nextafter(1e-6, 1.0), True), (1.000000000001e-6, False)]
+)
+def test_range_index_equals_exact(step: float, equal: bool) -> None:
+    index1 = RangeIndex.arange(1.0, 1.0000095, 1e-6, dim="x")
+    index2 = RangeIndex.arange(1.0, 1.0000095, step, dim="x")
+    assert index1.stop == index2.stop
+    assert index1.equals(index2) == equal
     assert not index1.equals(index2, exact=True)
 
-    # But identical indexes should still be equal with exact=True
-    index3 = RangeIndex.arange(0.0, 0.3, 0.1, dim="x")
+    index3 = RangeIndex.arange(1.0, 1.0000095, 1e-6, dim="x")
     assert index1.equals(index3, exact=True)
+
+
+@pytest.mark.parametrize(
+    ("stop1", "step1", "stop2", "step2"),
+    [(1.0, 0.1, 1.0, 0.1 * (1 + 9e-6)), (1e-8, 1e-9, 2e-8, 2e-9)],
+)
+def test_range_index_equals_different_steps(
+    stop1: float, step1: float, stop2: float, step2: float
+) -> None:
+    index1 = RangeIndex.arange(0.0, stop1, step1, dim="x")
+    index2 = RangeIndex.arange(0.0, stop2, step2, dim="x")
+
+    assert not index1.equals(index2)
+    assert not index2.equals(index1)
+
+
+def test_range_index_align_different_steps() -> None:
+    ds1 = create_dataset_arange(0.0, 1.0, 0.1)
+    ds2 = create_dataset_arange(0.0, 1.0, 0.100001)
+
+    with pytest.raises(
+        xr.AlignmentError, match="cannot align objects with join='exact'"
+    ):
+        xr.align(ds1, ds2, join="exact")
+    with pytest.raises(NotImplementedError, match="doesn't support alignment"):
+        xr.align(ds1, ds2, join="inner")
