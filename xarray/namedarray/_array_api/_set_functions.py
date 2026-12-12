@@ -145,17 +145,21 @@ def unique_inverse(x: NamedArray[Any, Any], /) -> UniqueInverseResult:
 def unique_values(x: NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
     """Return the unique elements of an input array x.
 
+    The order of unique elements is unspecified and thus implementation
+    defined per the array API, so the examples sort the data to be
+    backend independent.
+
     Examples
     --------
     >>> import numpy as np
     >>> x = NamedArray(("x",), np.array([0, 1, 2, 2], dtype=int))
-    >>> unique_values(x)
-    <xarray.NamedArray (x: 3)> Size: 24B
-    array([0, 1, 2])
+    >>> out = unique_values(x)
+    >>> out.dims, np.sort(out.data)
+    (('x',), array([0, 1, 2]))
     >>> x = NamedArray(("x", "y"), np.array([0, 1, 2, 2], dtype=int).reshape((2, 2)))
-    >>> unique_values(x)
-    <xarray.NamedArray (('x', 'y'): 3)> Size: 24B
-    array([0, 1, 2])
+    >>> out = unique_values(x)
+    >>> out.dims, np.sort(out.data)
+    ((('x', 'y'),), array([0, 1, 2]))
 
     # Scalars becomes 1-dimensional
 
