@@ -683,11 +683,13 @@ class NamedArray(
 
         return array_api
 
+    # Note: the conversions below are not part of the duck array protocols,
+    # so the data array has to be cast before calling them:
     def __bool__(self, /) -> bool:
-        return self._data.__bool__()
+        return bool(cast(Any, self._data).__bool__())
 
     def __complex__(self, /) -> complex:
-        return self._data.__complex__()
+        return complex(cast(Any, self._data).__complex__())
 
     def __dlpack__(
         self,
