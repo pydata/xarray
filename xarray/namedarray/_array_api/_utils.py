@@ -871,7 +871,6 @@ def _broadcast_dims(*arrays: NamedArray[Any, Any]) -> tuple[Dims, Shape]:
     >>> _broadcast_dims(a, b)
     Traceback (most recent call last):
      ...
-    ValueError: operands could not be broadcast together with dims = (('x', 'y', 'z'), ('x', 'y', 'z')) and shapes = ((5, 3, 4), (2, 3, 4))
     ValueError: operands could not be broadcast together with dims = (('x', 'y', 'z'), ('x', 'y', 'z')) and shapes = ((5, 3, 4), (2, 3, 4)): conflicting dim 'x' has sizes 2 and 5
 
     >>> b = NamedArray(("x", "y", "z"), np.zeros((0, 3, 4)))
