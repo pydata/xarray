@@ -106,7 +106,8 @@ Bug Fixes
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 - :py:meth:`DataTree.find_common_ancestor` now returns the right node when the
   argument is an ancestor of the node it is called on, instead of a higher node or
-  raising ``NotFoundInTreeError`` (:pull:`12042`).
+  raising ``NotFoundInTreeError``, and raises ``NotFoundInTreeError`` for nodes of
+  different trees instead of returning the root (:pull:`12042`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
 
 

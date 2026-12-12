@@ -758,9 +758,10 @@ class NamedNode(TreeNode):
         if self is other:
             return self
 
-        other_paths = [op.path for op in (other, *other.parents)]
+        # compare nodes, not paths: nodes of different trees can share a path
+        other_ancestors = (other, *other.parents)
         for parent in (self, *self.parents):
-            if parent.path in other_paths:
+            if any(parent is node for node in other_ancestors):
                 return parent
 
         raise NotFoundInTreeError(

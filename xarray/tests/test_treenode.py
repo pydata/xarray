@@ -8,6 +8,7 @@ from xarray.core.treenode import (
     InvalidTreeError,
     NamedNode,
     NodePath,
+    NotFoundInTreeError,
     TreeNode,
     group_subtrees,
     zip_subtrees,
@@ -495,6 +496,13 @@ class TestAncestry:
         assert f.find_common_ancestor(b) is b
         assert a.find_common_ancestor(f) is a
         assert f.find_common_ancestor(a) is a
+
+        # nodes of different trees, even if their paths match
+        other_a, other_f = create_test_tree()
+        with pytest.raises(NotFoundInTreeError):
+            f.find_common_ancestor(other_f)
+        with pytest.raises(NotFoundInTreeError):
+            a.find_common_ancestor(other_a)
 
 
 class TestRenderTree:
