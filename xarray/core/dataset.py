@@ -8,7 +8,6 @@ import datetime
 import io
 import math
 import sys
-import warnings
 from collections import defaultdict
 from collections.abc import (
     Callable,
@@ -31,6 +30,7 @@ from typing import IO, TYPE_CHECKING, Any, Literal, cast, overload, override
 import numpy as np
 import pandas as pd
 
+from xarray.accessors import DatasetExternalAccessorMixin
 from xarray.coding.calendar_ops import convert_calendar, interp_calendar
 from xarray.coding.cftimeindex import CFTimeIndex, _parse_array_of_cftime_strings
 from xarray.compat.array_api_compat import to_like_array
@@ -65,6 +65,7 @@ from xarray.core.indexes import (
     PandasMultiIndex,
     assert_no_index_corrupted,
     create_default_index_implicit,
+    drop_scalar_index_coords,
     filter_indexes_from_coords,
     is_full_ordered_product,
     isel_indexes,
@@ -233,6 +234,7 @@ class Dataset(
     DataWithCoords,
     DatasetAggregations,
     DatasetArithmetic,
+    DatasetExternalAccessorMixin,
     Mapping[Hashable, "DataArray"],
 ):
     """A multi-dimensional, in memory, array database.
@@ -2175,14 +2177,18 @@ class Dataset(
             Write ('w') or append ('a') mode. If mode='w', any existing file at
             this location will be overwritten. If mode='a', existing variables
             will be overwritten.
-        format : {"NETCDF4", "NETCDF4_CLASSIC", "NETCDF3_64BIT", \
-                  "NETCDF3_CLASSIC"}, optional
+        format : {"NETCDF4", "NETCDF4_CLASSIC", "NETCDF3_64BIT_DATA", \
+                  "NETCDF3_64BIT", "NETCDF3_CLASSIC"}, optional
             File format for the resulting netCDF file:
 
             * NETCDF4: Data is stored in an HDF5 file, using netCDF4 API
               features.
             * NETCDF4_CLASSIC: Data is stored in an HDF5 file, using only
               netCDF 3 compatible API features.
+            * NETCDF3_64BIT_DATA: 64-bit data version of the netCDF 3 file
+              format, also called CDF5. It allows 64-bit dimension sizes and
+              needs netCDF version 4.4.0 or later. xarray writes it with the
+              same data types as the other netCDF 3 formats.
             * NETCDF3_64BIT: 64-bit offset version of the netCDF 3 file format,
               which fully supports 2+ GB files, but is only compatible with
               clients linked against netCDF version 3.6.0 or later.
@@ -2984,6 +2990,10 @@ class Dataset(
         coord_names = self._coord_names.copy()
 
         indexes, index_variables = isel_indexes(self.xindexes, indexers)
+        if drop:
+            drop_scalar_index_coords(
+                indexes, index_variables, self._variables, indexers
+            )
 
         for name, var in self._variables.items():
             # preserve variable order
@@ -3020,6 +3030,10 @@ class Dataset(
 
         variables: dict[Hashable, Variable] = {}
         indexes, index_variables = isel_indexes(self.xindexes, valid_indexers)
+        if drop:
+            drop_scalar_index_coords(
+                indexes, index_variables, self._variables, valid_indexers
+            )
 
         for name, var in self.variables.items():
             if name in index_variables:
@@ -3452,16 +3466,55 @@ class Dataset(
         other: T_DataArrayOrSet,
         exclude: Iterable[Hashable] | None = None,
     ) -> Self:
-        """Broadcast this DataArray against another Dataset or DataArray.
+        """Broadcast this Dataset against another Dataset or DataArray.
 
         This is equivalent to xr.broadcast(other, self)[1].
 
         Parameters
         ----------
         other : Dataset or DataArray
-            Object against which to broadcast this array.
+            Object against which to broadcast this dataset.
         exclude : iterable of hashable, optional
             Dimensions that must not be broadcasted
+
+        Examples
+        --------
+        The result gains the other object's ``hour`` dimension and aligns on
+        the shared ``station`` coordinate. Stations not present in the
+        original dataset have missing values.
+
+        >>> ds = xr.Dataset(
+        ...     {"temperature": ("station", [10, 15])},
+        ...     coords={"station": ["a", "b"]},
+        ... )
+        >>> other = xr.DataArray(
+        ...     [[0, 0], [0, 0]],
+        ...     dims=("station", "hour"),
+        ...     coords={"station": ["b", "c"], "hour": [0, 1]},
+        ... )
+        >>> result = ds.broadcast_like(other)
+        >>> ds
+        <xarray.Dataset> Size: 24B
+        Dimensions:      (station: 2)
+        Coordinates:
+          * station      (station) <U1 8B 'a' 'b'
+        Data variables:
+            temperature  (station) int64 16B 10 15
+        >>> other
+        <xarray.DataArray (station: 2, hour: 2)> Size: 32B
+        array([[0, 0],
+               [0, 0]])
+        Coordinates:
+          * station  (station) <U1 8B 'b' 'c'
+          * hour     (hour) int64 16B 0 1
+        >>> result
+        <xarray.Dataset> Size: 76B
+        Dimensions:      (station: 3, hour: 2)
+        Coordinates:
+          * station      (station) <U1 12B 'a' 'b' 'c'
+          * hour         (hour) int64 16B 0 1
+        Data variables:
+            temperature  (station, hour) float64 48B 10.0 10.0 15.0 15.0 nan nan
 
         """
         if exclude is None:
@@ -4319,6 +4372,49 @@ class Dataset(
             4. **Interpolation along multiple dimensions of multi-dimensional data**
                 - Uses :py:func:`scipy.interpolate.interpn` for methods {"linear", "nearest", "slinear",
                     "cubic", "quintic", "pchip"}.
+
+        Examples
+        --------
+        >>> ds = xr.Dataset(
+        ...     {
+        ...         "temperature": ("x", [10.0, 20.0, 30.0]),
+        ...         "pressure": ("x", [1.0, 2.0, 4.0]),
+        ...     },
+        ...     coords={"x": [0.0, 1.0, 2.0]},
+        ... )
+        >>> other = xr.Dataset(coords={"x": [0.5, 1.5, 2.5]})
+
+        Interpolate all variables to the coordinates of ``other``. Values
+        outside of the original coordinates are ``NaN``:
+
+        >>> ds.interp_like(other)
+        <xarray.Dataset> Size: 72B
+        Dimensions:      (x: 3)
+        Coordinates:
+          * x            (x) float64 24B 0.5 1.5 2.5
+        Data variables:
+            temperature  (x) float64 24B 15.0 25.0 nan
+            pressure     (x) float64 24B 1.5 3.0 nan
+
+        Use another method, or pass options to the interpolator, e.g. to
+        extrapolate:
+
+        >>> ds.interp_like(other, method="nearest")
+        <xarray.Dataset> Size: 72B
+        Dimensions:      (x: 3)
+        Coordinates:
+          * x            (x) float64 24B 0.5 1.5 2.5
+        Data variables:
+            temperature  (x) float64 24B 10.0 20.0 nan
+            pressure     (x) float64 24B 1.0 2.0 nan
+        >>> ds.interp_like(other, kwargs={"fill_value": "extrapolate"})
+        <xarray.Dataset> Size: 72B
+        Dimensions:      (x: 3)
+        Coordinates:
+          * x            (x) float64 24B 0.5 1.5 2.5
+        Data variables:
+            temperature  (x) float64 24B 15.0 25.0 35.0
+            pressure     (x) float64 24B 1.5 3.0 5.0
         """
         if kwargs is None:
             kwargs = {}
@@ -4445,12 +4541,11 @@ class Dataset(
                     create_dim_coord = True
 
             if create_dim_coord:
-                warnings.warn(
+                emit_user_level_warning(
                     f"rename {k!r} to {name_dict[k]!r} does not create an index "
                     "anymore. Try using swap_dims instead or use set_index "
                     "after rename to create an indexed coordinate.",
                     UserWarning,
-                    stacklevel=3,
                 )
 
         variables, coord_names, dims, indexes = self._rename_all(
@@ -4911,11 +5006,10 @@ class Dataset(
                     variables.update(index_vars)
                 else:
                     if create_index_for_new_dim:
-                        warnings.warn(
+                        emit_user_level_warning(
                             f"No index created for dimension {k} because variable {k} is not a coordinate. "
                             f"To create an index for {k}, please first call `.set_coords('{k}')` on this object.",
                             UserWarning,
-                            stacklevel=2,
                         )
 
                     # create 1D variable without creating a new index
@@ -6255,11 +6349,10 @@ class Dataset(
                 labels = [labels]
             return self.drop_vars(labels, errors=errors)
         if dim is not None:
-            warnings.warn(
+            emit_user_level_warning(
                 "dropping labels using list-like labels is deprecated; using "
                 "dict-like arguments with `drop_sel`, e.g. `ds.drop_sel(dim=[labels]).",
                 FutureWarning,
-                stacklevel=2,
             )
             return self.drop_sel({dim: labels}, errors=errors, **labels_kwargs)
 
@@ -7060,6 +7153,42 @@ class Dataset(
         Returns
         -------
         Dataset
+
+        See Also
+        --------
+        Dataset.fillna
+        Dataset.merge
+        DataArray.combine_first
+
+        Notes
+        -----
+        See :ref:`combine` for more on combining objects with missing values.
+
+        Examples
+        --------
+        Fill missing temperatures from a second dataset while keeping existing
+        values in the calling dataset. The result includes the union of station
+        labels and data variables from both datasets.
+
+        >>> observations = xr.Dataset(
+        ...     {"temperature": ("station", [12.0, np.nan])},
+        ...     coords={"station": ["A", "B"]},
+        ... )
+        >>> fallback = xr.Dataset(
+        ...     {
+        ...         "temperature": ("station", [99.0, 15.0, 18.0]),
+        ...         "rainfall": ("station", [0.0, 2.0, 1.0]),
+        ...     },
+        ...     coords={"station": ["A", "B", "C"]},
+        ... )
+        >>> observations.combine_first(fallback)
+        <xarray.Dataset> Size: 60B
+        Dimensions:      (station: 3)
+        Coordinates:
+          * station      (station) <U1 12B 'A' 'B' 'C'
+        Data variables:
+            temperature  (station) float64 24B 12.0 15.0 18.0
+            rainfall     (station) float64 24B 0.0 2.0 1.0
         """
         out = ops.fillna(self, other, join="outer", dataset_join="outer")
         return out
@@ -8470,8 +8599,8 @@ class Dataset(
         --------
         DataArray.sortby
         numpy.sort
-        pandas.sort_values
-        pandas.sort_index
+        pandas.DataFrame.sort_values
+        pandas.DataFrame.sort_index
 
         Examples
         --------
@@ -8523,18 +8652,18 @@ class Dataset(
             if ascending:
                 indices[key] = np.lexsort(tuple(reversed(arrays)))
             else:
-                # For descending order, we need to keep NaNs at the end.
-                # By adding notnull(arr) as additional sort keys, null values
-                # sort to the beginning (False=0 < True=1), then reversing
-                # puts them at the end. See https://github.com/pydata/xarray/issues/7358
-                indices[key] = np.lexsort(
-                    tuple(
-                        [
-                            *reversed(arrays),
-                            *[duck_array_ops.notnull(arr) for arr in reversed(arrays)],
-                        ]
-                    )
-                )[::-1]
+                # For descending order, keep NaNs at the end while preserving key
+                # precedence and sort stability. Interleaving each key with its
+                # notnull mask puts nulls first (False=0 < True=1) per key without
+                # elevating secondary nullness above primary values, and a reversed
+                # positional tie-breaker ensures reversing keeps original tie order.
+                # See https://github.com/pydata/xarray/issues/7358
+                n = aligned_self.sizes[key]
+                lex_keys: list[Any] = [np.arange(n - 1, -1, -1)]
+                for arr in reversed(arrays):
+                    lex_keys.append(arr)
+                    lex_keys.append(duck_array_ops.notnull(arr))
+                indices[key] = np.lexsort(tuple(lex_keys))[::-1]
         return aligned_self.isel(indices)
 
     def quantile(
@@ -9817,13 +9946,12 @@ class Dataset(
             student  (test) <U7 84B 'Charlie' 'Bob' 'Charlie'
         """
         if dim is None:
-            warnings.warn(
+            emit_user_level_warning(
                 "Once the behaviour of DataArray.argmin() and Variable.argmin() without "
                 "dim changes to return a dict of indices of each dimension, for "
                 "consistency it will be an error to call Dataset.argmin() with no argument,"
                 "since we don't return a dict of Datasets.",
                 FutureWarning,
-                stacklevel=2,
             )
         if (
             dim is None
@@ -9909,13 +10037,12 @@ class Dataset(
 
         """
         if dim is None:
-            warnings.warn(
+            emit_user_level_warning(
                 "Once the behaviour of DataArray.argmax() and Variable.argmax() without "
                 "dim changes to return a dict of indices of each dimension, for "
                 "consistency it will be an error to call Dataset.argmax() with no argument,"
                 "since we don't return a dict of Datasets.",
                 FutureWarning,
-                stacklevel=2,
             )
         if (
             dim is None
@@ -10244,6 +10371,15 @@ class Dataset(
         xarray.Dataset.xlm.modelfit
             External method from `xarray-lmfit <https://xarray-lmfit.readthedocs.io/>`_
             with more curve fitting functionality.
+
+        Notes
+        -----
+        Datetime and cftime coordinates are passed to `func` as float nanoseconds
+        since 1970-01-01, as in :py:meth:`Dataset.polyfit`, and the coefficients
+        refer to that scale. To fit in other units or relative to another origin,
+        convert the coordinate first, e.g. to fit along days since the first time:
+        ``ds.curvefit((t - t[0]) / np.timedelta64(1, "D"), func, reduce_dims="time")``
+        with ``t = ds.time``.
         """
         from xarray.computation.fit import curvefit as curvefit_impl
 
@@ -10462,6 +10598,24 @@ class Dataset(
             will be dropped as there are no equivalent dates in a standard calendar.
 
             This option is best used with data on a frequency coarser than daily.
+
+        Examples
+        --------
+        >>> ds = xr.Dataset(
+        ...     {"temperature": ("time", [10.0, 11.0, 12.0])},
+        ...     coords={"time": pd.date_range("2000-01-29", periods=3)},
+        ... )
+
+        The ``"360_day"`` calendar has no 31st, so with ``align_on="date"`` the
+        31st of January is dropped:
+
+        >>> ds.convert_calendar("360_day", align_on="date")
+        <xarray.Dataset> Size: 32B
+        Dimensions:      (time: 2)
+        Coordinates:
+          * time         (time) object 16B 2000-01-29 00:00:00 2000-01-30 00:00:00
+        Data variables:
+            temperature  (time) float64 16B 10.0 11.0
         """
         return convert_calendar(
             self,
@@ -10617,7 +10771,7 @@ class Dataset(
 
         return DatasetGroupBy(self, rgroupers, restore_coord_dims=restore_coord_dims)
 
-    @_deprecate_positional_args("v2026.10.0")
+    @_deprecate_positional_args("v2026.12.0")
     def groupby_bins(
         self,
         group: Hashable | DataArray | IndexVariable,

@@ -7,7 +7,7 @@ from collections import ChainMap
 from collections.abc import Callable, Generator, Hashable, Sequence
 from functools import partial
 from numbers import Number
-from typing import TYPE_CHECKING, Any, TypeVar, get_args, override
+from typing import TYPE_CHECKING, Any, get_args, override
 
 import numpy as np
 import pandas as pd
@@ -18,12 +18,12 @@ from xarray.core.common import _contains_datetime_like_objects, ones_like
 from xarray.core.duck_array_ops import (
     astype,
     datetime_to_numeric,
+    permute_dims,
     push,
     ravel,
     reshape,
     stack,
     timedelta_to_numeric,
-    transpose,
 )
 from xarray.core.options import _get_keep_attrs
 from xarray.core.types import Interp1dOptions, InterpnOptions, InterpOptions
@@ -42,8 +42,6 @@ if TYPE_CHECKING:
     Interpolator = Callable[..., Callable[..., np.ndarray]]  # *Interpolator
     # interpolator objects return callables that can be evaluated
     SourceDest = dict[Hashable, tuple[Variable, Variable]]
-
-    T = TypeVar("T")
 
 
 def _get_nan_block_lengths(
@@ -607,8 +605,15 @@ def _floatize_x(
             # offset (min(x)) and the variation (x - min(x)) can be
             # represented by float.
             xmin = x[i].values.min()
-            x[i] = x[i]._to_numeric(offset=xmin, dtype=np.float64)
-            new_x[i] = new_x[i]._to_numeric(offset=xmin, dtype=np.float64)
+            datetime_unit = (
+                np.datetime_data(x[i].dtype)[0] if x[i].dtype.kind in "mM" else None
+            )
+            x[i] = x[i]._to_numeric(
+                offset=xmin, datetime_unit=datetime_unit, dtype=np.float64
+            )
+            new_x[i] = new_x[i]._to_numeric(
+                offset=xmin, datetime_unit=datetime_unit, dtype=np.float64
+            )
     return x, new_x
 
 
@@ -864,13 +869,13 @@ def _interpnd(
         )
 
     # move the interpolation axes to the start position
-    data = transpose(var._data, range(-len(x), var.ndim - len(x)))
+    data = permute_dims(var._data, range(-len(x), var.ndim - len(x)))
 
     # stack new_x to 1 vector, with reshape
     xi = stack([ravel(x1.data) for x1 in new_x], axis=-1)
     rslt: np.ndarray = interp_func(x, data, xi, **interp_kwargs)  # type: ignore[assignment]
     # move back the interpolation axes to the last position
-    rslt = transpose(rslt, range(-rslt.ndim + 1, 1))
+    rslt = permute_dims(rslt, range(-rslt.ndim + 1, 1))
     rslt = reshape(rslt, rslt.shape[:-1] + new_x[0].shape)
     return astype(rslt, dtype, copy=False)
 

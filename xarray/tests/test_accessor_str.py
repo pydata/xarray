@@ -852,6 +852,29 @@ def test_extract_single_nocase(dtype) -> None:
     assert_equal(res_re_dim, targ_dim)
 
 
+@pytest.mark.parametrize("string_dtype", ["T", "U", "S"])
+@pytest.mark.parametrize("compiled", [False, True])
+def test_extract_multi_string_dtypes(string_dtype, compiled) -> None:
+    value = xr.DataArray(
+        np.array(["!", "alpha_1234", "beta"], dtype=string_dtype), dims="X"
+    )
+    pattern_str = r"([a-z]+)(?:_(\d+))?"
+    pattern = (
+        re.compile(pattern_str.encode() if string_dtype == "S" else pattern_str)
+        if compiled
+        else pattern_str
+    )
+    expected = xr.DataArray(
+        np.array([["", ""], ["alpha", "1234"], ["beta", ""]], dtype=string_dtype),
+        dims=["X", "group"],
+    )
+
+    result = value.str.extract(pattern, dim="group")
+
+    assert result.dtype == expected.dtype
+    assert_equal(result, expected)
+
+
 def test_extract_multi_case(dtype) -> None:
     pat_str = r"(\w+)_Xy_(\d*)"
     pat_re: str | bytes = (
@@ -2244,6 +2267,21 @@ def test_zfill_broadcast(dtype) -> None:
     expected = xr.DataArray(["0001", "00022", "aaa", "333", "00045678"]).astype(dtype)
     assert result.dtype == expected.dtype
     assert_equal(result, expected)
+
+
+def test_zfill_sign(dtype) -> None:
+    # like str.zfill, the zeros go after a leading sign
+    values = xr.DataArray(["-12", "+7", "-", "5-"]).astype(dtype)
+    expected = xr.DataArray(["-012", "+007", "-000", "005-"]).astype(dtype)
+
+    result = values.str.zfill(4)
+    assert result.dtype == expected.dtype
+    assert_equal(result, expected)
+
+    # object arrays use the elementwise path
+    result = values.astype(np.object_).str.zfill(4)
+    assert result.dtype == np.object_
+    assert_equal(result, expected.astype(np.object_))
 
 
 def test_slice(dtype) -> None:
@@ -3829,3 +3867,40 @@ def test_format_object_dtype() -> None:
 
     assert result.dtype == np.object_
     assert_equal(result, expected)
+
+
+@pytest.mark.parametrize(
+    "obj_dtype",
+    [
+        pytest.param(np.str_, id="str"),
+        pytest.param(np.dtypes.StringDType(), id="StringDType"),
+    ],
+)
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda da, other: da.str.contains(other), id="contains"),
+        pytest.param(lambda da, other: da.str.cat(other, sep="-"), id="cat"),
+        pytest.param(lambda da, other: da.str + other, id="add"),
+        pytest.param(lambda da, other: da.str.replace("a", other), id="replace"),
+        pytest.param(lambda da, other: da.str.startswith(other), id="startswith"),
+    ],
+)
+def test_stringdtype_argument(obj_dtype: np.dtype | type, func: Callable) -> None:
+    # GH11785: StringDType arguments can't be cast to "U" with astype("U")
+    values = xr.DataArray(["abc", "a_b"], dims="x")
+    other = xr.DataArray(["a", "_"], dims="x")
+
+    result = func(values.astype(obj_dtype), other.astype(np.dtypes.StringDType()))
+    expected = func(values, other)
+    assert result.values.tolist() == expected.values.tolist()
+
+
+def test_stringdtype_argument_missing_value_not_stringified() -> None:
+    # GH11785: missing values must not silently become "nan"
+    values = xr.DataArray(["abc", "a_b"], dims="x")
+    other = xr.DataArray(
+        np.array(["a", None], dtype=np.dtypes.StringDType(na_object=None)), dims="x"
+    )
+    with pytest.raises((TypeError, ValueError)):
+        values.str + other

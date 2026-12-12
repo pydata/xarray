@@ -707,7 +707,6 @@ class TestPlot(PlotTestCase):
         assert ax.has_data()
 
     @pytest.mark.slow
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid(self) -> None:
         a = easy_array((10, 15, 4))
         d = DataArray(a, dims=["y", "x", "z"])
@@ -768,7 +767,6 @@ class TestPlot(PlotTestCase):
             self.darray.plot(aspect=1)  # type: ignore[call-arg]
 
     @pytest.mark.slow
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid_4d(self) -> None:
         a = easy_array((10, 15, 2, 3))
         d = DataArray(a, dims=["y", "x", "columns", "rows"])
@@ -814,6 +812,19 @@ class TestPlot(PlotTestCase):
 
         expected = "dim_0_bins_center [m]"
         assert actual == expected
+
+    def test_coord_with_unplottable_interval_raises(self) -> None:
+        # GH4378: intervals are plotted at their midpoints, so intervals whose
+        # midpoints can't be plotted should get an error that says so
+        intervals = [
+            pd.Interval(pd.Timedelta(hours=i), pd.Timedelta(hours=i + 1))
+            for i in range(3)
+        ]
+        da = DataArray(np.arange(3), dims="x", coords={"x": intervals})
+        with pytest.raises(
+            TypeError, match=r"pandas.Interval values are plotted at their midpoints"
+        ):
+            da.plot()  # type: ignore[call-arg]
 
     def test_multiplot_over_length_one_dim(self) -> None:
         a = easy_array((3, 1, 1, 1))
@@ -1694,7 +1705,6 @@ class Common2dMixin:
         for argname, param in method_sig.parameters.items():
             assert func_sig.parameters[argname] == param
 
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid(self) -> None:
         a = easy_array((10, 15, 4))
         d = DataArray(a, dims=["y", "x", "z"])
@@ -1726,7 +1736,6 @@ class Common2dMixin:
             else:
                 assert "" == ax.get_xlabel()
 
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid_4d(self) -> None:
         a = easy_array((10, 15, 2, 3))
         d = DataArray(a, dims=["y", "x", "columns", "rows"])
@@ -1951,7 +1960,7 @@ class TestContour(Common2dMixin, PlotTestCase):
         with pytest.raises(ValueError):
             self.plotmethod(colors="k", cmap="RdBu")
 
-    def list_of_colors_in_cmap_raises_error(self) -> None:
+    def test_list_of_colors_in_cmap_raises_error(self) -> None:
         with pytest.raises(ValueError, match=r"list of colors"):
             self.plotmethod(cmap=["k", "b"])
 
@@ -2297,25 +2306,28 @@ class TestSurface(Common2dMixin, PlotTestCase):
 
     # Need to modify this test for surface(), because all subplots should have labels,
     # not just left and bottom
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid(self) -> None:
         a = easy_array((10, 15, 4))
-        d = DataArray(a, dims=["y", "x", "z"])
+        d = DataArray(a, dims=["y", "x", "z"], name="height")
         g = self.plotfunc(d, x="x", y="y", col="z", col_wrap=2)  # type: ignore[arg-type] # https://github.com/python/mypy/issues/15015
 
         assert_array_equal(g.axs.shape, [2, 2])
-        for (_y, _x), ax in np.ndenumerate(g.axs):
-            assert ax.has_data()
-            assert "y" == ax.get_ylabel()
-            assert "x" == ax.get_xlabel()
+        self._assert_outer_labels(g)
 
         # Inferring labels
         g = self.plotfunc(d, col="z", col_wrap=2)  # type: ignore[arg-type] # https://github.com/python/mypy/issues/15015
         assert_array_equal(g.axs.shape, [2, 2])
-        for (_y, _x), ax in np.ndenumerate(g.axs):
+        self._assert_outer_labels(g)
+
+    @staticmethod
+    def _assert_outer_labels(g: xplt.FacetGrid) -> None:
+        # the horizontal axes are labelled on the bottom row, and the vertical axis
+        # on the right column, where matplotlib draws it for the default view
+        for (row, col), ax in np.ndenumerate(g.axs):
             assert ax.has_data()
-            assert "y" == ax.get_ylabel()
-            assert "x" == ax.get_xlabel()
+            assert ax.get_xlabel() == ("x" if row == 1 else "")
+            assert ax.get_ylabel() == ("y" if row == 1 else "")
+            assert ax.get_zlabel() == ("height" if col == 1 else "")
 
     def test_viridis_cmap(self) -> None:
         return super().test_viridis_cmap()
@@ -2462,6 +2474,8 @@ class TestFacetGrid(PlotTestCase):
         darray[3, 0, 0] = 1000
         g = xplt.FacetGrid(darray, col="z")
         g.map_dataarray(xplt.imshow, "x", "y", robust=True)
+        # tick labels are only populated when the figure is drawn
+        g.fig.canvas.draw()
 
         # Color limits should be 0, 1
         # The largest number displayed in the figure should be less than 21
@@ -2613,7 +2627,6 @@ class TestFacetGrid(PlotTestCase):
             assert unit_name in "".join(alltxt)
 
 
-@pytest.mark.filterwarnings("ignore:tight_layout cannot")
 class TestFacetGrid4d(PlotTestCase):
     @pytest.fixture(autouse=True)
     def setUp(self) -> None:
@@ -2680,7 +2693,6 @@ class TestFacetGrid4d(PlotTestCase):
             assert substring_not_in_axes("col=", ax)
 
 
-@pytest.mark.filterwarnings("ignore:tight_layout cannot")
 class TestFacetedLinePlotsLegend(PlotTestCase):
     @pytest.fixture(autouse=True)
     def setUp(self) -> None:
@@ -2693,7 +2705,6 @@ class TestFacetedLinePlotsLegend(PlotTestCase):
         assert sorted(all_legend_labels) == ["0", "1", "2", "3"]
 
 
-@pytest.mark.filterwarnings("ignore:tight_layout cannot")
 class TestFacetedLinePlots(PlotTestCase):
     @pytest.fixture(autouse=True)
     def setUp(self) -> None:
@@ -2809,6 +2820,25 @@ class TestDatasetQuiverPlots(PlotTestCase):
             self.ds.isel(row=0, col=0).plot.quiver(
                 x="x", y="y", u="u", v="v", hue="mag", hue_style="discrete"
             )
+
+    def test_quiver_aligns_hue_with_vectors(self) -> None:
+        ds = Dataset(
+            {
+                "u": (("y", "x"), np.ones((2, 3))),
+                "v": (("y", "x"), np.zeros((2, 3))),
+                "temperature": (("y", "x"), [[10, np.nan, 30], [40, 50, 60]]),
+            },
+            coords={"x": [0, 1, 2], "y": [0, 1]},
+        )
+
+        with figure_context():
+            hdl = ds.plot.quiver(
+                x="x", y="y", u="u", v="v", hue="temperature", add_guide=False
+            )
+
+        hue = hdl.get_array()
+        assert hue is not None
+        assert_array_equal(np.ma.filled(hue, np.nan), [10, 40, np.nan, 50, 30, 60])
 
     def test_facetgrid(self) -> None:
         with figure_context():
@@ -3870,3 +3900,47 @@ def test_facetgrid_figsize_rcparams() -> None:
             g = xplt.FacetGrid(da, col="z", figsize=explicit_size)
             actual_figsize = g.fig.get_size_inches()
             np.testing.assert_allclose(actual_figsize, explicit_size)
+
+
+@requires_matplotlib
+@pytest.mark.parametrize("col_wrap", ["z", 2.5, True])
+def test_col_wrap_invalid_type_raises(col_wrap: Any) -> None:
+    da = DataArray(np.ones((2, 3, 4)), dims=("x", "y", "z"))
+    with figure_context():
+        with pytest.raises(TypeError, match=r"col_wrap must be an integer or 'auto'"):
+            da.plot(col="z", col_wrap=col_wrap)  # type: ignore[call-arg]
+        with pytest.raises(TypeError, match=r"col_wrap must be an integer or 'auto'"):
+            xplt.FacetGrid(da, col="z", col_wrap=col_wrap)
+
+
+@requires_matplotlib
+def test_col_wrap_not_positive_raises() -> None:
+    da = DataArray(np.ones((2, 3, 4)), dims=("x", "y", "z"))
+    with figure_context():
+        with pytest.raises(ValueError, match=r"col_wrap must be a positive integer"):
+            da.plot(col="z", col_wrap=0)  # type: ignore[call-arg]
+
+
+@requires_matplotlib
+def test_col_wrap_without_facets_raises() -> None:
+    da = DataArray(np.ones((2, 3, 4)), dims=("x", "y", "z"))
+    ds = Dataset({"a": da, "b": da})
+    match = r"col_wrap can only be used with faceted plots"
+    with figure_context():
+        with pytest.raises(ValueError, match=match):
+            da.plot(col_wrap=2)  # type: ignore[call-arg]
+        with pytest.raises(ValueError, match=match):
+            da.isel(z=0).plot.pcolormesh(col_wrap=2)
+        with pytest.raises(ValueError, match=match):
+            da.plot.scatter(col_wrap=2)
+        with pytest.raises(ValueError, match=match):
+            ds.plot.scatter(x="a", y="b", col_wrap=2)
+
+
+@requires_matplotlib
+@pytest.mark.parametrize("col_wrap", [2, np.int64(2), "auto"])
+def test_col_wrap_valid(col_wrap: int | np.integer | str) -> None:
+    da = DataArray(np.ones((2, 3, 4)), dims=("x", "y", "z"))
+    with figure_context():
+        g = da.plot(col="z", col_wrap=col_wrap)  # type: ignore[call-arg]
+        assert isinstance(g, xplt.FacetGrid)
