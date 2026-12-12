@@ -108,17 +108,17 @@ Bug Fixes
   tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
   the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- String accessor methods on dask arrays no longer truncate their results to a
+  single character or to the width of the first chunk. With dask, their string
+  results are now variable-width ``StringDType`` strings (objects for bytes),
+  and the computed dtype matches the dtype of the dask array (:pull:`12003`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 - :py:meth:`DataArray.weighted` and :py:meth:`Dataset.weighted` now warn when
   ``weights`` share no dimension with the weighted object, which usually means
   that a dimension name is misspelled. The weights are then broadcast against
   the data, so e.g. a weighted ``mean`` is the unweighted mean (:issue:`6952`,
   :pull:`11890`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
-- String accessor methods on dask arrays no longer truncate their results to a
-  single character or to the width of the first chunk. With dask, their string
-  results are now variable-width ``StringDType`` strings (objects for bytes),
-  and the computed dtype matches the dtype of the dask array (:pull:`12003`).
-  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Documentation
