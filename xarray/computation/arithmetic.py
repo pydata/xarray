@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import numbers
+import operator
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Generic, Literal, NoReturn, Self, overload
 
 import numpy as np
@@ -36,6 +38,54 @@ type _UfuncOperand = complex | str | bytes | np.generic | np.ndarray[Any, Any]
 type _UnsupportedUfuncMethod = Literal[
     "reduce", "reduceat", "accumulate", "outer", "at"
 ]
+
+
+def _wrap_unary_op(op: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    def wrapper(x: Any) -> Any:
+        result = op(x)
+        if result is NotImplemented:
+            raise TypeError(
+                f"unsupported operand type for {op.__name__}: {type(x).__name__}"
+            )
+        return result
+
+    return wrapper
+
+
+# Mapping from NumPy ufuncs to their corresponding Python operators, matching
+# numpy.lib.mixins.NDArrayOperatorsMixin (excluding generalized ufuncs such as
+# np.matmul, which are rejected via ufunc.signature). Used in
+# SupportsArithmetic.__array_ufunc__ so expressions like `np.array(1.0) * da`
+# dispatch through Python's operator protocol and preserve precedence for duck
+# arrays (e.g., JAX) that do not implement __array_ufunc__.
+_UFUNC_TO_OPERATOR: dict[np.ufunc, Callable[..., Any]] = {
+    # comparisons
+    np.less: operator.lt,
+    np.less_equal: operator.le,
+    np.equal: operator.eq,
+    np.not_equal: operator.ne,
+    np.greater: operator.gt,
+    np.greater_equal: operator.ge,
+    # binary numeric and bitwise operators
+    np.add: operator.add,
+    np.subtract: operator.sub,
+    np.multiply: operator.mul,
+    np.true_divide: operator.truediv,
+    np.floor_divide: operator.floordiv,
+    np.remainder: operator.mod,
+    np.divmod: divmod,
+    np.power: operator.pow,
+    np.left_shift: operator.lshift,
+    np.right_shift: operator.rshift,
+    np.bitwise_and: operator.and_,
+    np.bitwise_xor: operator.xor,
+    np.bitwise_or: operator.or_,
+    # unary operators
+    np.negative: _wrap_unary_op(operator.neg),
+    np.positive: _wrap_unary_op(operator.pos),
+    np.absolute: _wrap_unary_op(operator.abs),
+    np.invert: _wrap_unary_op(operator.invert),
+}
 
 
 class SupportsArithmetic:
@@ -112,8 +162,12 @@ class SupportsArithmetic:
 
         join = dataset_join = OPTIONS["arithmetic_join"]
 
+        func: Callable[..., Any] = (
+            _UFUNC_TO_OPERATOR.get(ufunc, ufunc) if not kwargs else ufunc
+        )
+
         return apply_ufunc(
-            ufunc,
+            func,
             *inputs,
             input_core_dims=((),) * ufunc.nin,
             output_core_dims=((),) * ufunc.nout,
