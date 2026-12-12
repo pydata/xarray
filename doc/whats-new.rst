@@ -36,10 +36,6 @@ Bug Fixes
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
   By `Ooi Pin Jun <https://github.com/pinjun99>`_.
-- :py:meth:`DataTree.find_common_ancestor` now returns the right node when the
-  argument is an ancestor of the node it is called on, instead of a higher node or
-  raising ``NotFoundInTreeError`` (:pull:`12042`).
-  By `Manh Nguyen <https://github.com/parabol123654>`_.
 - Unary operations such as ``~`` on :py:class:`Variable`, :py:class:`DataArray`
   and :py:class:`Dataset` now raise a ``TypeError`` when the underlying duck
   array returns ``NotImplemented``, e.g. ``~`` on dask arrays with float data,
@@ -108,6 +104,10 @@ Bug Fixes
   tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
   the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- :py:meth:`DataTree.find_common_ancestor` now returns the right node when the
+  argument is an ancestor of the node it is called on, instead of a higher node or
+  raising ``NotFoundInTreeError`` (:pull:`12042`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
 
 
 Documentation
