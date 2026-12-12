@@ -193,9 +193,31 @@ def clip(
     min: int | float | NamedArray[Any, Any] | None = None,
     max: int | float | NamedArray[Any, Any] | None = None,
 ) -> NamedArray[Any, Any]:
+    """Clip the values of ``x``.
+
+    Array bounds broadcast against ``x`` like in arithmetic ops, so the
+    result can gain dims from ``min``/``max``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> x = NamedArray((), np.asarray(3))
+    >>> hi = NamedArray(("x",), np.asarray([1, 2, 4]))
+    >>> clip(x, max=hi).dims, clip(x, max=hi).data.tolist()
+    (('x',), [1, 2, 3])
+    """
     xp = _get_data_namespace(x)
-    _dims = x.dims
-    _data = xp.clip(x._data, min=min, max=max)
+    x_new = x
+    min_data: Any = min
+    max_data: Any = max
+    if isinstance(min, NamedArray):
+        x_new, min_new = _arithmetic_broadcast(x_new, min)
+        min_data = min_new._data
+    if isinstance(max, NamedArray):
+        x_new, max_new = _arithmetic_broadcast(x_new, max)
+        max_data = max_new._data
+    _dims = x_new.dims
+    _data = xp.clip(x_new._data, min=min_data, max=max_data)
     return x._new(_dims, _data)
 
 
