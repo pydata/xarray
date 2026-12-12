@@ -466,7 +466,7 @@ class DatasetResample(
 
         See Also
         --------
-        DataSetResample.map
+        DatasetResample.map
         """
         emit_user_level_warning(
             "Resample.apply is deprecated, use Resample.map instead.",
