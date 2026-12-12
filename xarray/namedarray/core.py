@@ -1113,14 +1113,12 @@ class NamedArray(
         keys: list[object] = []
         for i, k in enumerate(key if isinstance(key, tuple) else (key,)):
             if isinstance(k, NamedArray):
-                if k.dims != self.dims[i : i + 1]:
-                    warnings.warn(
-                        (
-                            "Dimension name of indexing array does not match.\n"
-                            f"{self.dims[i:i+1]=} != {k.dims=}"
-                        ),
-                        stacklevel=2,
-                    )
+                from xarray.namedarray._array_api._utils import (
+                    _check_indexing_dims,
+                )
+
+                # stacklevel 3 to point at the user code, as the inline warn did:
+                _check_indexing_dims(self.dims[i : i + 1], k.dims, stacklevel=3)
                 keys.append(k._data)
             else:
                 keys.append(k)
