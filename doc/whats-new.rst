@@ -32,6 +32,13 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- NumPy ufunc dispatch via ``__array_ufunc__`` now maps standard Python
+  arithmetic, bitwise, comparison, and unary ufuncs (when called without
+  ufunc-specific keyword arguments) to their corresponding Python operators
+  before calling :py:func:`apply_ufunc`. This preserves duck-array precedence
+  for array libraries that do not implement ``__array_ufunc__`` (such as JAX)
+  in expressions like ``np.array(1.0) * da`` (:issue:`9952`).
+  By `Far <https://github.com/wycjyfsy888-stack>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
