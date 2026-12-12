@@ -621,6 +621,20 @@ def _dims_from_tuple_indexing(dims: Dims, key: IndexKeysDims) -> Dims:
     Traceback (most recent call last):
     ...
     NotImplementedError: cannot index with arrays having different dim names at the same position: (('i',), ('j',))
+
+    Too many indices, as numpy words it:
+
+    >>> _dims_from_tuple_indexing(("x", "y", "z"), (0, 0, 0, 0))
+    Traceback (most recent call last):
+    ...
+    IndexError: too many indices for array: array is 3-dimensional, but 4 were indexed
+
+    Raw arrays are rejected, only NamedArray dims are accepted:
+
+    >>> _dims_from_tuple_indexing(("x", "y"), (np.array([0]),))
+    Traceback (most recent call last):
+    ...
+    NotImplementedError: indexing with a raw ndarray is not supported; wrap it in a NamedArray
     """
     key_no_ellipsis = _replace_ellipsis(key, len(dims))
 
