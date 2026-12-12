@@ -686,6 +686,23 @@ def test_file_manager_dask_tokenize(tmp_path: Path) -> None:
 
 
 @requires_dask
+def test_file_manager_dask_tokenize_replaced_file(tmp_path: Path) -> None:
+    # GH12049: a file replaced by another one with the same mtime has another token
+    from dask.base import tokenize
+
+    path = tmp_path / "test.txt"
+    replacement = tmp_path / "replacement.txt"
+    path.write_text("foo")
+    replacement.write_text("bar")
+    token = tokenize(CachingFileManager(open, str(path), mode="r"))
+
+    mtime_ns = path.stat().st_mtime_ns
+    os.utime(replacement, ns=(mtime_ns, mtime_ns))
+    os.replace(replacement, path)
+    assert tokenize(CachingFileManager(open, str(path), mode="r")) != token
+
+
+@requires_dask
 @pytest.mark.parametrize(
     "mode",
     [
