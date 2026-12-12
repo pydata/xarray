@@ -485,9 +485,19 @@ def _replace_ellipsis(key: IndexKeysDims, ndim: int) -> IndexKeysDims:
     return out
 
 
-def _check_indexing_dims(original_dims: Dims, indexing_dims: Dims) -> None:
+class _SubspaceSlot:
+    """Slot marking the position of the dims contributed by indexing arrays.
+
+    It is inserted into the dims of the result where the subspace dims of the
+    indexing arrays go, and replaced by them once all indices are accounted
     """
-    Check if dims do not match. If it does not, something is likely wrong.
+
+    def __repr__(self) -> str:
+        return "<subspace dims>"
+
+
+_subspace_slot = _SubspaceSlot()
+
 def _check_indexing_dims(original_dims: Dims, indexing_dims: Dims) -> None:
     """Check if dims do not match. If it does not, something is likely wrong.
 
@@ -566,64 +576,102 @@ def _dims_from_tuple_indexing(dims: Dims, key: IndexKeysDims) -> Dims:
     ...     _ = warnings.simplefilter("ignore")
     ...     _dims_from_tuple_indexing(("x", "y", "z"), key)
     ('i', 'z')
+
+    Two indexing arrays with different dim names at the same position cannot
+    describe a single broadcasted indexing subspace:
+
+    >>> key = (NamedArray(("i",), np.array([0])).dims, slice(None),
+    ...        NamedArray(("j",), np.array([0, 1])).dims)
+    >>> with warnings.catch_warnings():
+    ...     _ = warnings.simplefilter("ignore")
+    ...     _dims_from_tuple_indexing(("x", "y", "z"), key)
+    Traceback (most recent call last):
+    ...
+    NotImplementedError: cannot index with arrays having different dim names at the same position: (('i',), ('j',))
     """
     key_no_ellipsis = _replace_ellipsis(key, len(dims))
 
-    new_dims = list(dims)
-    j = 0  # keeps track of where the original dims are.
-    for i, k in enumerate(key_no_ellipsis):
+    n_indexed = sum(1 for k in key_no_ellipsis if k is not None)
+    if n_indexed > len(dims):
+        raise IndexError(
+            f"too many indices for array: array is {len(dims)}-dimensional, "
+            f"but {n_indexed} were indexed"
+        )
+
+    # Dims of the result, in order. The dims of the indexing arrays are added
+    # later, and are slotted in by _subspace_slot:
+    new_dims: list[Dim] = []
+    # Dims that have not been indexed yet:
+    remaining_dims: list[Dim] = list(dims)
+    # Dims of each indexing array (integer array), which are broadcast against
+    # one another and replace the indexed dims in the result:
+    index_dims_list: list[Dims] = []
+
+    for k in key_no_ellipsis:
         if k is None:
             # None adds 1 dimension:
-            new_dims.insert(j, _new_unique_dim_name(tuple(new_dims)))
-            j += 1
+            _dims = (*new_dims, *remaining_dims)
+            new_dims.append(_new_unique_dim_name(_dims))
         elif isinstance(k, int):
             # Integer removes 1 dimension:
-            new_dims.pop(j)
+            remaining_dims.pop(0)
         elif isinstance(k, slice):
-            # Slice retains the dimension.
-            j += 1
+            # Slice retains the dimension:
+            new_dims.append(remaining_dims.pop(0))
         elif isinstance(k, tuple):
-            key_dims = k
-            if len(key_dims) == 0:
-                # if 0 dim, removes 1 dimension
-                new_dims.pop(j)
-            elif len(key_dims) == 1:
-                # same size retains the dimension:
-                _check_indexing_dims(dims[i : i + 1], key_dims)
-                j += 1
-                # new_dims.pop(j)
-            elif len(dims) == 1 and (key_dims > 1):
-                # Broadcast to same dims:
-                # TODO: Proper _broadcast_dims?
-                # TODO: Test case: set(dims) & set(key_dims) = {}
-                new_dims = key_dims
+            index_dims = k
+            if not index_dims:
+                # A 0-dimensional indexing array removes 1 dimension:
+                remaining_dims.pop(0)
             else:
+                # An indexing array removes the indexed dimension, but adds its
+                # own dims (broadcast with the other indexing arrays) instead:
+                indexed_dim = remaining_dims.pop(0)
+                # Warn only when the indexed dim is missing entirely: an
+                # indexing array may carry the indexed dim among its own dims,
+                # which _check_indexing_dims' strict equality would flag.
+                if indexed_dim not in index_dims:
+                    _check_indexing_dims((indexed_dim,), index_dims)
+                index_dims_list.append(index_dims)
+                new_dims.append(_subspace_slot)
+        else:
+            # TODO: the remaining index keys of the Array API indexing spec (for
+            # example boolean and non-integer arrays) are not handled yet:
+            raise NotImplementedError(
+                f"indexing with a raw {type(k).__name__} is not supported;"
+                " wrap it in a NamedArray"
+            )
+
+    # Dims that were not indexed are retained:
+    new_dims.extend(remaining_dims)
+
+    if index_dims_list:
+        # Broadcast the indexing arrays against one another. Their dims are
+        # aligned by their trailing dims, exactly like their shapes are:
+        ndim = max(len(index_dims) for index_dims in index_dims_list)
+        subspace_dims: list[Dim] = []
+        for n in range(ndim):
+            names: set[Dim] = set()
+            for index_dims in index_dims_list:
+                offset = len(index_dims) - ndim + n
+                if offset >= 0:
+                    names.add(index_dims[offset])
+            if len(names) > 1:
                 raise NotImplementedError(
-                    f"What happens here? {key_no_ellipsis=}, {dims=}, {i=}, {k=}"
+                    "cannot index with arrays having different dim names at the same "
+                    f"position: {tuple(index_dims_list)}"
                 )
-                # If T contains at least one non-zero-dimensional integer array,
-                # all elements of T must be broadcast against each other to determine
-                # a common shape S2 = (s1, s2, ..., sN) according to standard
-                # broadcasting rules (see Broadcasting). If one or more elements in T
-                # are not broadcast-compatible with the others, an exception must be
-                # raised.
+            subspace_dims.append(names.pop())
 
-                # After broadcasting elements of T to a common shape S2, the resulting
-                # tuple U = (u1, u2, ..., uN) must only contain integer arrays having
-                # shape S2 (i.e.,
-                # u1 = broadcast_to(t1, S2),
-                # u2 = broadcast_to(t2, S2), et cetera).
-
-                # Each element in U must specify a multi-dimensional index
-                # v_i = (u1[i], u2[i], ..., uN[i]), where i ranges over S2. The result
-                # of A[U] must be constructed by gathering elements from A at each
-                # coordinate tuple v_i. For example, let A have shape (4,4) and U
-                # contain integer arrays equivalent to ([0,1], [2,3]), with u1 = [0,1]
-                # and u2 = [2,3]. The resulting coordinate tuples must be (0,2) and
-                # (1,3), respectively, and the resulting array must have shape (2,)
-                # and contain elements A[(0,2)] and A[(1,3)].
-
-                # The result of A[U] must be an array having the broadcasted shape S2.
+        slot_positions = [i for i, dim in enumerate(new_dims) if dim is _subspace_slot]
+        slots_adjacent = slot_positions == list(
+            range(slot_positions[0], slot_positions[-1] + 1)
+        )
+        new_dims = [dim for dim in new_dims if dim is not _subspace_slot]
+        # Indexing arrays that are separated by slices contribute their dims
+        # first, otherwise their dims are inserted where the indexed dims were:
+        insert_at = slot_positions[0] if slots_adjacent else 0
+        new_dims[insert_at:insert_at] = subspace_dims
 
     return tuple(new_dims)
 
