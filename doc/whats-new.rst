@@ -104,6 +104,10 @@ Bug Fixes
   tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
   the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- ``.values`` and ``.item()`` of a timezone-aware datetime variable no longer
+  drop the timezone; they return timezone-aware ``Timestamp`` objects, like
+  ``.to_numpy()`` (:issue:`12030`, :pull:`12037`).
+  By `Lucas Mateo Tabares Franco <https://github.com/iglm>`_.
 
 
 Documentation
