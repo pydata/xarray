@@ -20,8 +20,10 @@ from xarray import (
     Variable,
     set_options,
 )
+from xarray.computation.arithmetic import VariablePermissiveApi
 from xarray.core import dtypes, duck_array_ops, indexing
-from xarray.core.common import full_like, ones_like, zeros_like
+from xarray.core._typed_ops import VariableOpsMixin
+from xarray.core.common import AbstractArray, full_like, ones_like, zeros_like
 from xarray.core.extension_array import PandasExtensionArray
 from xarray.core.indexing import (
     BasicIndexer,
@@ -3296,3 +3298,73 @@ def test_explicitly_indexed_array_preserved() -> None:
     var = Variable(["x"], arr)
     result = var.drop_encoding()
     assert isinstance(result._data, indexing.ExplicitlyIndexed)
+
+
+def test_variable_keeps_xarray_apis_over_namedarray() -> None:
+    """Variable must not inherit the array API implementations of NamedArray.
+
+    ``NamedArray`` implements the array API operators and the scalar and iteration
+    protocols, which only take array API arrays and Python scalars and which return
+    bare arrays. ``Variable`` stays permissive through ``VariablePermissiveApi``,
+    which rebinds those members into its own namespace: a reshuffled MRO or a new
+    member on ``NamedArray`` must not silently swap them out.
+    """
+    operators = (
+        "__add__",
+        "__and__",
+        "__eq__",
+        "__floordiv__",
+        "__ge__",
+        "__gt__",
+        "__iadd__",
+        "__iand__",
+        "__ifloordiv__",
+        "__ilshift__",
+        "__imod__",
+        "__imul__",
+        "__invert__",
+        "__ior__",
+        "__ipow__",
+        "__irshift__",
+        "__isub__",
+        "__itruediv__",
+        "__ixor__",
+        "__le__",
+        "__lshift__",
+        "__lt__",
+        "__mod__",
+        "__mul__",
+        "__ne__",
+        "__neg__",
+        "__or__",
+        "__pos__",
+        "__pow__",
+        "__radd__",
+        "__rand__",
+        "__rfloordiv__",
+        "__rmod__",
+        "__rmul__",
+        "__ror__",
+        "__rpow__",
+        "__rshift__",
+        "__rsub__",
+        "__rtruediv__",
+        "__rxor__",
+        "__sub__",
+        "__truediv__",
+        "__xor__",
+    )
+    for name in operators:
+        assert getattr(Variable, name) is getattr(VariableOpsMixin, name), name
+
+    for name in ("__array__", "__bool__", "__complex__", "__float__", "__int__"):
+        assert getattr(Variable, name) is getattr(AbstractArray, name), name
+    assert Variable.__iter__ is AbstractArray.__iter__
+
+    assert Variable.__abs__ is VariablePermissiveApi.__abs__
+
+    # the behaviour that the rebinding buys has to stay permissive:
+    variable = Variable(("x",), [1, 2, 3])
+    assert (variable + [10, 20, 30]).data.tolist() == [11, 22, 33]
+    assert abs(variable).data.tolist() == [1, 2, 3]
+    assert [type(item) for item in variable] == [Variable] * 3
