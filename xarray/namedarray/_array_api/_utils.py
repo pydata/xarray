@@ -884,16 +884,14 @@ def _broadcast_dims(*arrays: NamedArray[Any, Any]) -> tuple[Dims, Shape]:
 
     """
     DEFAULT_SIZE = -1
-    BROADCASTABLE_SIZES = (0, 1)
-    BROADCASTABLE_SIZES_OR_DEFAULT = BROADCASTABLE_SIZES + (DEFAULT_SIZE,)
 
-    arrays_dims = tuple(a.dims for a in arrays)
-    arrays_shapes = tuple(a.shape for a in arrays)
+    all_dims = tuple(dims for dims, _ in dims_and_shapes)
+    all_shapes = tuple(shape for _, shape in dims_and_shapes)
 
     sizes: dict[Any, Any] = {}
     for dims, shape in zip(
-        zip_longest(*map(reversed, arrays_dims), fillvalue=_default),
-        zip_longest(*map(reversed, arrays_shapes), fillvalue=DEFAULT_SIZE),
+        zip_longest(*map(reversed, all_dims), fillvalue=_default),
+        zip_longest(*map(reversed, all_shapes), fillvalue=DEFAULT_SIZE),
         strict=False,
     ):
         for d, s in zip(reversed(dims), reversed(shape), strict=False):
