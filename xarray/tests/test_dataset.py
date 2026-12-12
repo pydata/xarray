@@ -5462,19 +5462,17 @@ class TestDataset:
 
     def test_assign_coords_existing_multiindex(self) -> None:
         data = create_test_multiindex()
-        with pytest.warns(
-            FutureWarning, match=r"updating coordinate.*MultiIndex.*inconsistent"
-        ):
-            updated = data.assign_coords(x=range(4))
-        # https://github.com/pydata/xarray/issues/7097 (coord names updated)
-        assert len(updated.coords) == 1
+        with pytest.raises(ValueError, match=r"cannot drop or update.*corrupt.*index "):
+            data.assign_coords(x=range(4))
 
-        with pytest.warns(
-            FutureWarning, match=r"updating coordinate.*MultiIndex.*inconsistent"
-        ):
-            updated = data.assign(x=range(4))
+        with pytest.raises(ValueError, match=r"cannot drop or update.*corrupt.*index "):
+            data.assign(x=range(4))
+
+        # dropping all the multi-index coordinates first is allowed
         # https://github.com/pydata/xarray/issues/7097 (coord names updated)
-        assert len(updated.coords) == 1
+        dropped = data.drop_vars(["x", "level_1", "level_2"])
+        assert len(dropped.assign_coords(x=range(4)).coords) == 1
+        assert len(dropped.assign(x=range(4)).coords) == 1
 
     def test_assign_all_multiindex_coords(self) -> None:
         data = create_test_multiindex()
