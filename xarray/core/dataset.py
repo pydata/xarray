@@ -1673,7 +1673,7 @@ class Dataset(
         --------
         Dataset.equals
         Dataset.identical
-        Dataset.broadcast
+        broadcast
 
         Examples
         --------
@@ -2374,7 +2374,7 @@ class Dataset(
             ``dask.delayed.Delayed`` object that can be computed to write
             array data later. Metadata is always updated eagerly.
         consolidated : bool, optional
-            If True, apply :func:`zarr.convenience.consolidate_metadata`
+            If True, apply :func:`zarr.consolidate_metadata`
             after writing metadata and read existing stores with consolidated
             metadata; if False, do not. The default (`consolidated=None`) means
             write consolidated metadata and attempt to read consolidated
@@ -8980,7 +8980,7 @@ class Dataset(
         See Also
         --------
         DataArray.integrate
-        numpy.trapz : corresponding numpy function
+        numpy.trapezoid : corresponding numpy function
 
         Examples
         --------
@@ -10371,6 +10371,15 @@ class Dataset(
         xarray.Dataset.xlm.modelfit
             External method from `xarray-lmfit <https://xarray-lmfit.readthedocs.io/>`_
             with more curve fitting functionality.
+
+        Notes
+        -----
+        Datetime and cftime coordinates are passed to `func` as float nanoseconds
+        since 1970-01-01, as in :py:meth:`Dataset.polyfit`, and the coefficients
+        refer to that scale. To fit in other units or relative to another origin,
+        convert the coordinate first, e.g. to fit along days since the first time:
+        ``ds.curvefit((t - t[0]) / np.timedelta64(1, "D"), func, reduce_dims="time")``
+        with ``t = ds.time``.
         """
         from xarray.computation.fit import curvefit as curvefit_impl
 
@@ -10699,10 +10708,10 @@ class Dataset(
         Notes
         -----
         :doc:`xarray-tutorial:intermediate/computation/01-high-level-computation-patterns`
-            Tutorial on :py:func:`~xarray.Dataset.Groupby` for windowed computation.
+            Tutorial on :py:meth:`~xarray.Dataset.groupby` for windowed computation.
 
         :doc:`xarray-tutorial:fundamentals/03.2_groupby_with_xarray`
-            Tutorial on :py:func:`~xarray.Dataset.Groupby` demonstrating reductions, transformation and comparison with :py:func:`~xarray.Dataset.resample`.
+            Tutorial on :py:meth:`~xarray.Dataset.groupby` demonstrating reductions, transformation and comparison with :py:func:`~xarray.Dataset.resample`.
 
         Examples
         --------
