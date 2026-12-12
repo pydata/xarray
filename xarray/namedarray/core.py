@@ -671,9 +671,7 @@ class NamedArray(
 
         return bitwise_and(self, other)
 
-    def __array_namespace__(
-        self, /, *, api_version: str | None = None
-    ) -> NamedArray[Any, Any]:
+    def __array_namespace__(self, /, *, api_version: str | None = None) -> ModuleType:
         if api_version is not None and api_version not in (
             "2021.12",
             "2022.12",
