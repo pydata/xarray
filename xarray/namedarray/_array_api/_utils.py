@@ -490,6 +490,7 @@ class _SubspaceSlot:
 
     It is inserted into the dims of the result where the subspace dims of the
     indexing arrays go, and replaced by them once all indices are accounted
+    for.
     """
 
     def __repr__(self) -> str:
@@ -497,6 +498,7 @@ class _SubspaceSlot:
 
 
 _subspace_slot = _SubspaceSlot()
+
 
 def _check_indexing_dims(original_dims: Dims, indexing_dims: Dims) -> None:
     """Check if dims do not match. If it does not, something is likely wrong.
