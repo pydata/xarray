@@ -36,12 +36,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- :py:meth:`DataArray.weighted` and :py:meth:`Dataset.weighted` now warn when
-  ``weights`` share no dimension with the weighted object, which usually means
-  that a dimension name is misspelled. The weights are then broadcast against
-  the data, so e.g. a weighted ``mean`` is the unweighted mean (:issue:`6952`,
-  :pull:`11890`).
-  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
@@ -113,6 +107,12 @@ Bug Fixes
 - Assigning to a :py:class:`DataArray` or :py:class:`Dataset` with a ``(dims, data)``
   tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
   the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- :py:meth:`DataArray.weighted` and :py:meth:`Dataset.weighted` now warn when
+  ``weights`` share no dimension with the weighted object, which usually means
+  that a dimension name is misspelled. The weights are then broadcast against
+  the data, so e.g. a weighted ``mean`` is the unweighted mean (:issue:`6952`,
+  :pull:`11890`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 
 
