@@ -8047,6 +8047,21 @@ class TestDropDuplicates:
         result = da.drop_duplicates(..., keep="first")
         assert_equal(expected, result)
 
+    def test_drop_duplicates_non_dimension_index(self) -> None:
+        # GH8499
+        da = xr.DataArray(
+            range(5),
+            dims="sample",
+            coords={"x": ("sample", [1, 2, 1, 2, 1])},
+            name="test",
+        ).set_xindex("x")
+
+        expected = xr.DataArray(
+            [0, 1], dims="sample", coords={"x": ("sample", [1, 2])}, name="test"
+        ).set_xindex("x")
+        result = da.drop_duplicates("sample")
+        assert_equal(expected, result, check_default_indexes=False)
+
 
 class TestNumpyCoercion:
     # TODO once flexible indexes refactor complete also test coercion of dimension coords

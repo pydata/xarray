@@ -8972,6 +8972,51 @@ class TestDropDuplicates:
         ):
             ds.drop_duplicates("space", keep=keep)
 
+    @pytest.mark.parametrize("keep", ["first", "last", False])
+    def test_drop_duplicates_non_dimension_index(self, keep) -> None:
+        # GH8499: duplicates are determined by the indexed coordinate along
+        # the dimension, not by a fallback RangeIndex for the dimension.
+        ds = xr.Dataset(
+            {"a": ("sample", [0, 5, 6, 7, 8])},
+            coords={"x": ("sample", [0, 0, 1, 2, 2])},
+        ).set_xindex("x")
+
+        if keep == "first":
+            a = [0, 6, 7]
+            x = [0, 1, 2]
+        elif keep == "last":
+            a = [5, 6, 8]
+            x = [0, 1, 2]
+        else:
+            a = [6]
+            x = [1]
+
+        expected = xr.Dataset(
+            {"a": ("sample", a)}, coords={"x": ("sample", x)}
+        ).set_xindex("x")
+        result = ds.drop_duplicates("sample", keep=keep)
+        assert_equal(expected, result, check_default_indexes=False)
+
+    def test_drop_duplicates_multiple_non_dimension_indexes(self) -> None:
+        # GH8499: with several indexed coordinates along one dimension, an
+        # entry is a duplicate only when all of them match an earlier entry.
+        ds = xr.Dataset(
+            {"a": ("sample", [0, 1, 2, 3, 4])},
+            coords={
+                "x": ("sample", [1, 2, 1, 2, 1]),
+                "y": ("sample", [7, 7, 8, 7, 7]),
+            },
+        )
+        ds = ds.set_xindex("x").set_xindex("y")
+
+        expected = xr.Dataset(
+            {"a": ("sample", [0, 1, 2])},
+            coords={"x": ("sample", [1, 2, 1]), "y": ("sample", [7, 7, 8])},
+        )
+        expected = expected.set_xindex("x").set_xindex("y")
+        result = ds.drop_duplicates("sample")
+        assert_equal(expected, result, check_default_indexes=False)
+
 
 class TestNumpyCoercion:
     def test_from_numpy(self) -> None:

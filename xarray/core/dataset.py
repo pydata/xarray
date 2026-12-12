@@ -10482,8 +10482,31 @@ class Dataset(
                 f"Dimensions {tuple(missing_dims)} not found in data dimensions {tuple(self.dims)}"
             )
 
-        indexes = {dim: ~self.get_index(dim).duplicated(keep=keep) for dim in dims}
+        indexes = {
+            dim: ~self._drop_duplicates_index(dim).duplicated(keep=keep)
+            for dim in dims
+        }
         return self.isel(indexes)
+
+    def _drop_duplicates_index(self, dim: Hashable) -> pd.Index:
+        # GH8499: a dimension without its own dimension coordinate falls back
+        # to a RangeIndex in get_index, even when other coordinates along it
+        # carry an index (e.g. set via set_xindex). Use those indexes instead:
+        # an entry is a duplicate only when every indexed coordinate along
+        # the dimension matches an earlier entry.
+        if dim in self._indexes:
+            return self.get_index(dim)
+
+        label_arrays: list[np.ndarray] = []
+        for idx, idx_coords in self.xindexes.group_by_index():
+            if all(var.dims == (dim,) for var in idx_coords.values()):
+                label_arrays.extend(var.values for var in idx_coords.values())
+
+        if not label_arrays:
+            return self.get_index(dim)
+        if len(label_arrays) == 1:
+            return pd.Index(label_arrays[0])
+        return pd.MultiIndex.from_arrays(label_arrays)
 
     def convert_calendar(
         self,
