@@ -132,6 +132,13 @@ Bug Fixes
   datetime coordinate is used on an axis or as ``hue``
   (:issue:`7593`, :pull:`12025`).
   By `MSedgeMC <https://github.com/MSedgeMC>`_.
+- Resampling along a :py:class:`~xarray.CFTimeIndex` accepts a day-based
+  ``offset``, e.g. ``offset="1D"``, again, like resampling along a
+  :py:class:`pandas.DatetimeIndex`. Since ``Day`` stopped being a ``Tick``
+  offset (:pull:`10650`) this raised ``ValueError: offset must be a
+  datetime.timedelta object or an offset string that can be converted to a
+  timedelta`` (:pull:`11948`).
+  By `Jyotishman Das <https://github.com/rishi02102017>`_.
 
 
 Documentation
