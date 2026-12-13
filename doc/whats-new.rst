@@ -24,6 +24,27 @@ New Features
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
+- The cftime frequency aliases deprecated in v2023.11.0 (``"Y"`` in
+  v2024.01.1) now raise a ``ValueError``, e.g. in :py:func:`date_range`,
+  ``resample`` and :py:meth:`CFTimeIndex.shift`, as they do in pandas 3. Use the
+  replacements below, also with a multiple or month anchor (e.g. ``"YE-MAY"``
+  instead of ``"A-MAY"``) (:issue:`11721`, :pull:`12013`).
+
+  ===================  ===========
+  Removed              Replacement
+  ===================  ===========
+  ``"A"``, ``"Y"``     ``"YE"``
+  ``"AS"``             ``"YS"``
+  ``"Q"``              ``"QE"``
+  ``"M"``              ``"ME"``
+  ``"H"``              ``"h"``
+  ``"T"``              ``"min"``
+  ``"S"``              ``"s"``
+  ``"L"``              ``"ms"``
+  ``"U"``              ``"us"``
+  ===================  ===========
+
+  By `Akashdeep <https://github.com/akashdeep62992-star>`_.
 - The default for ``phony_dims`` in the h5netcdf backend is now  ``"access"``.
   Pass ``phony_dims=None`` to retain the previous behavior, or ``phony_dims="sort"``
   for netCDF-compatible dimension naming (:issue:`10049`, :pull:`10058`, :pull:`12023`).
@@ -132,6 +153,13 @@ Bug Fixes
   datetime coordinate is used on an axis or as ``hue``
   (:issue:`7593`, :pull:`12025`).
   By `MSedgeMC <https://github.com/MSedgeMC>`_.
+- Resampling along a :py:class:`~xarray.CFTimeIndex` accepts a day-based
+  ``offset``, e.g. ``offset="1D"``, again, like resampling along a
+  :py:class:`pandas.DatetimeIndex`. Since ``Day`` stopped being a ``Tick``
+  offset (:pull:`10650`) this raised ``ValueError: offset must be a
+  datetime.timedelta object or an offset string that can be converted to a
+  timedelta`` (:pull:`11948`).
+  By `Jyotishman Das <https://github.com/rishi02102017>`_.
 - :py:meth:`DataTree.find_common_ancestor` now returns the right node when the
   argument is an ancestor of the node it is called on, instead of a higher node or
   raising ``NotFoundInTreeError``, and raises ``NotFoundInTreeError`` for nodes of
@@ -144,6 +172,11 @@ Documentation
 - Note in the docstrings of the weighted reductions and in the user guide that
   the weights are not normalized (:pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Show in the indexing user guide and in the examples of :py:meth:`Dataset.sel`,
+  :py:meth:`Dataset.isel`, :py:meth:`DataArray.sel` and :py:meth:`DataArray.isel`
+  how to select a single label without dropping its dimension
+  (:issue:`3458`, :pull:`12043`).
+  By `KAKRI21 <https://github.com/KAKRI21>`_.
 - Fail the documentation build on references that can't be resolved (Sphinx's
   nitpicky mode) and fix the broken references. Add missing methods to the API
   reference, e.g. :py:meth:`DataArray.cumulative_integrate`,
