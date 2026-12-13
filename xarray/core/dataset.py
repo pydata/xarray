@@ -2824,7 +2824,7 @@ class Dataset(
                 raise TypeError(type(v))
 
     def _get_indexers_coords_and_indexes(
-        self, indexers: Mapping[Hashable, object]
+        self, indexers: Mapping[Any, Any]
     ) -> tuple[dict[Hashable, Variable], dict[Hashable, Index]]:
         """Extract coordinates and indexes from indexers.
 

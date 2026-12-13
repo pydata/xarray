@@ -1782,6 +1782,7 @@ class TestDataset:
         actual = grouped.isel(x=data.x)
         expected = data.assign(v=("index", [2.0, 3.0, 2.0, 3.0, 2.0, 3.0]))
         assert_identical(actual, expected)
+        assert_identical(grouped.sel(x=data.x), expected)
 
         # the selected "x" differs from the "x" level: drop the whole multi-index
         actual = grouped.isel(x=1 - data.x)
@@ -1799,6 +1800,12 @@ class TestDataset:
         )
         assert_identical(
             actual, expected, check_default_indexes=False, check_indexes=True
+        )
+        assert_identical(
+            grouped.sel(x=1 - data.x),
+            expected,
+            check_default_indexes=False,
+            check_indexes=True,
         )
 
     def test_isel_fancy_convert_index_variable(self) -> None:

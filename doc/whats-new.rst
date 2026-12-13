@@ -132,9 +132,10 @@ Bug Fixes
   datetime coordinate is used on an axis or as ``hue``
   (:issue:`7593`, :pull:`12025`).
   By `MSedgeMC <https://github.com/MSedgeMC>`_.
-- Fancy indexing with a :py:class:`DataArray` indexer no longer partially drops
-  a multi-coordinate index when one of its coordinate names already exists on
-  the indexed object (:issue:`8952`, :pull:`12006`).
+- :py:meth:`Dataset.isel` and :py:meth:`Dataset.sel` with a :py:class:`DataArray`
+  indexer no longer partially drop a multi-coordinate index of the indexer when
+  one of its coordinate names already exists on the indexed object: the index is
+  kept if the coordinates are equal and dropped otherwise (:issue:`8952`, :pull:`12006`).
   By `Valexander7 <https://github.com/Valexander7>`_.
 
 
