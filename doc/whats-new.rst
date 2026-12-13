@@ -40,6 +40,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Weighted quantiles now preserve length-one dimensions that are not being
+  reduced. Passing a sequence such as ``q=[0.5]`` also keeps the ``quantile``
+  dimension, consistent with :py:meth:`DataArray.quantile`.
+  By `Hitoshi Okazaki <https://github.com/h0kazaki>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
