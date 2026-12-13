@@ -136,7 +136,7 @@ Bug Fixes
   returned :py:class:`DataArray`, so closing a data variable taken from an open
   dataset, for example after unpickling it, drops its reference to the underlying
   file handle instead of keeping the file open until garbage collection
-  (:issue:`1668`).
+  (:issue:`1668`, :pull:`12054`).
   By `Ayanokouji435 <https://github.com/Ayanokouji435>`_.
 
 
