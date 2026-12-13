@@ -42,7 +42,7 @@ from xarray.core.indexes import (
     isel_indexes,
 )
 from xarray.core.indexing import is_fancy_indexer, map_index_queries
-from xarray.core.options import OPTIONS, _get_keep_attrs
+from xarray.core.options import OPTIONS
 from xarray.core.types import (
     Bins,
     DaCompatible,
@@ -839,7 +839,7 @@ class DataArray(
 
         See Also
         --------
-        ndarray.dtype
+        numpy.ndarray.dtype
         numpy.dtype
         """
         return self.variable.dtype
@@ -1021,11 +1021,10 @@ class DataArray(
             if isinstance(value, DataArray):
                 assert_coordinate_consistent(value, obj.coords.variables)
                 value = value.variable
-            # DataArray key -> Variable key
-            key = {
-                k: v.variable if isinstance(v, DataArray) else v
-                for k, v in self._item_key_to_dict(key).items()
-            }
+            # convert DataArray and (dims, data) keys to Variables, as in isel
+            key = dict(
+                self._to_temp_dataset()._validate_indexers(self._item_key_to_dict(key))
+            )
             self.variable[key] = value
 
     def __delitem__(self, key: Any) -> None:
@@ -3350,15 +3349,36 @@ class DataArray(
             raise ValueError(f"'{dim}' is not a stacked coordinate")
 
         level_number = idx._get_level_number(level)  # type: ignore[attr-defined]
-        variables = idx.remove_unused_levels().levels[level_number]
+        variable_labels = idx.get_level_values(level_number)
+        variables = variable_labels.unique()
         variable_dim = idx.names[level_number]
 
-        # pull variables out of datarray
         data_dict = {}
         for k in variables:
-            data_dict[k] = self.sel({variable_dim: k}, drop=True).squeeze(drop=True)
+            variable_index = idx[variable_labels == k]
+            # to_stacked_array pads dimensions absent from a variable with NaN.
+            # Select those levels too, rather than squeezing real singleton dims.
+            selectors = {
+                name: np.nan
+                for name, codes in zip(
+                    variable_index.names, variable_index.codes, strict=True
+                )
+                if name != variable_dim and (codes == -1).all()
+            }
+            selectors[variable_dim] = k
+            data = self.sel(selectors, drop=True)
+            if dim in data.dims and isinstance(data.indexes[dim], pd.MultiIndex):
+                data = data.unstack([dim])
+            # the stacked levels are object arrays padded with NaN, the indexes
+            # have the original dtype
+            data_dict[k] = data.assign_coords(
+                {
+                    d: data[d].copy(data=data.indexes[d])
+                    for d in data.dims
+                    if d not in self.dims
+                }
+            )
 
-        # unstacked dataset
         return Dataset(data_dict)
 
     @deprecate_dims
@@ -5156,19 +5176,13 @@ class DataArray(
 
     @override
     def _unary_op(self, f: Callable, *args, **kwargs) -> Self:
-        keep_attrs = kwargs.pop("keep_attrs", None)
-        if keep_attrs is None:
-            keep_attrs = _get_keep_attrs(default=True)
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", r"All-NaN (slice|axis) encountered")
             warnings.filterwarnings(
                 "ignore", r"Mean of empty slice", category=RuntimeWarning
             )
-            with np.errstate(all="ignore"):
-                da = self.__array_wrap__(f(self.variable.data, *args, **kwargs))
-            if keep_attrs:
-                da.attrs = self.attrs
-            return da
+            variable = self.variable._unary_op(f, *args, **kwargs)
+        return self._replace(variable)
 
     @override
     def _binary_op(
@@ -5545,8 +5559,8 @@ class DataArray(
         --------
         Dataset.sortby
         numpy.sort
-        pandas.sort_values
-        pandas.sort_index
+        pandas.DataFrame.sort_values
+        pandas.DataFrame.sort_index
 
         Examples
         --------
@@ -5828,7 +5842,7 @@ class DataArray(
         See Also
         --------
         Dataset.integrate
-        numpy.trapz : corresponding numpy function
+        numpy.trapezoid : corresponding numpy function
 
         Examples
         --------
@@ -6949,6 +6963,15 @@ class DataArray(
             External method from `xarray-lmfit <https://xarray-lmfit.readthedocs.io/>`_
             with more curve fitting functionality.
 
+        Notes
+        -----
+        Datetime and cftime coordinates are passed to `func` as float nanoseconds
+        since 1970-01-01, as in :py:meth:`DataArray.polyfit`, and the coefficients
+        refer to that scale. To fit in other units or relative to another origin,
+        convert the coordinate first, e.g. to fit along days since the first time:
+        ``da.curvefit((t - t[0]) / np.timedelta64(1, "D"), func, reduce_dims="time")``
+        with ``t = da.time``.
+
         Examples
         --------
         Generate some exponentially decaying data, where the decay constant and amplitude are
@@ -7353,10 +7376,10 @@ class DataArray(
         Notes
         -----
         :doc:`xarray-tutorial:intermediate/computation/01-high-level-computation-patterns`
-            Tutorial on :py:func:`~xarray.DataArray.Groupby` for windowed computation
+            Tutorial on :py:meth:`~xarray.DataArray.groupby` for windowed computation
 
         :doc:`xarray-tutorial:fundamentals/03.2_groupby_with_xarray`
-            Tutorial on :py:func:`~xarray.DataArray.Groupby` demonstrating reductions, transformation and comparison with :py:func:`~xarray.DataArray.resample`
+            Tutorial on :py:meth:`~xarray.DataArray.groupby` demonstrating reductions, transformation and comparison with :py:func:`~xarray.DataArray.resample`
 
         Examples
         --------
@@ -7446,7 +7469,7 @@ class DataArray(
         )
         return DataArrayGroupBy(self, rgroupers, restore_coord_dims=restore_coord_dims)
 
-    @_deprecate_positional_args("v2026.10.0")
+    @_deprecate_positional_args("v2026.12.0")
     def groupby_bins(
         self,
         group: Hashable | DataArray | IndexVariable,

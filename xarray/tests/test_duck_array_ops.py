@@ -476,6 +476,63 @@ def test_datetime_mean(use_dask: bool, time_unit: PDDatetimeUnitOptions) -> None
     assert_equal(da[1].mean(skipna=False), expect_nat)
 
 
+@pytest.mark.filterwarnings("ignore:All-NaN .* encountered:RuntimeWarning")
+def test_datetime_median(use_dask: bool, time_unit: PDDatetimeUnitOptions) -> None:
+    dtype = f"M8[{time_unit}]"
+    values = np.array(
+        [
+            ["2010-01-01", "NaT", "2010-01-04", "2010-01-02", "2010-01-07"],
+            ["NaT", "NaT", "NaT", "NaT", "NaT"],
+        ],
+        dtype=dtype,
+    )
+    da = DataArray(values, dims=["y", "time"])
+    if use_dask:
+        da = da.chunk({"y": 1})
+
+    # even number of valid values: the two middle ones are averaged
+    expect = DataArray(np.array(["2010-01-03", "NaT"], dtype=dtype), dims=["y"])
+    actual = da.median("time")
+    if use_dask:
+        assert actual.chunks is not None
+    assert_identical(actual, expect)
+    assert actual.dtype == np.dtype(dtype)
+    assert pd.Timestamp(actual.values[0]) == pd.Series(values[0]).median()
+
+    expect_nat = DataArray(np.array(["NaT", "NaT"], dtype=dtype), dims=["y"])
+    assert_identical(da.median("time", skipna=False), expect_nat)
+
+    # odd number of valid values
+    expect_odd = DataArray(np.array(["2010-01-02", "NaT"], dtype=dtype), dims=["y"])
+    assert_identical(da.isel(time=[0, 2, 3]).median("time"), expect_odd)
+
+
+def test_datetime_median_0d() -> None:
+    da = DataArray(np.array("2010-01-01", dtype="M8[ns]"))
+    assert_identical(da.median(), da)
+
+
+def test_datetime_median_exact() -> None:
+    # the result must be exact at nanosecond resolution
+    values = np.array(
+        [
+            "2000-06-15T00:00:00.000000001",
+            "2000-06-15T00:00:00.000000003",
+            "2000-06-15T00:00:00.000000007",
+        ],
+        dtype="M8[ns]",
+    )
+    assert DataArray(values, dims="x").median().values == values[1]
+
+
+def test_dataset_median_with_datetime_variable() -> None:
+    time = pd.date_range("2000-01-01", periods=4, freq="D")
+    ds = Dataset({"t": ("x", time), "v": ("x", np.arange(4.0))})
+    actual = ds.median()
+    assert actual["t"].values == np.datetime64("2000-01-02T12:00")
+    assert actual["v"].values == 1.5
+
+
 @requires_cftime
 def test_cftime_datetime_mean(use_dask):
     times = date_range("2000", periods=4, use_cftime=True)
@@ -513,6 +570,50 @@ def test_mean_over_long_spanning_datetime64(use_dask) -> None:
     expected = DataArray(np.array("1969-01-01", dtype="datetime64[ns]"))
     result = da.mean()
     assert_equal(result, expected)
+
+
+@pytest.mark.parametrize("func", ["mean", "median"])
+def test_datetime_reduction_far_apart_slices(use_dask: bool, func: str) -> None:
+    # the offset is taken per slice, so slices far apart from each other stay exact
+    values = np.array(
+        [
+            ["2000-01-01T00:00:00.000000001", "2000-01-01T00:00:00.000000003"],
+            ["2030-01-01T00:00:00.000000001", "2030-01-01T00:00:00.000000003"],
+        ],
+        dtype="M8[ns]",
+    )
+    da = DataArray(values, dims=["x", "y"])
+    if use_dask:
+        da = da.chunk({"x": 1})
+    expected = DataArray(
+        np.array(
+            ["2000-01-01T00:00:00.000000002", "2030-01-01T00:00:00.000000002"],
+            dtype="M8[ns]",
+        ),
+        dims="x",
+    )
+    assert_identical(getattr(da, func)("y"), expected)
+
+
+@pytest.mark.parametrize("func", ["mean", "median"])
+def test_timedelta_mean_median(use_dask: bool, func: str) -> None:
+    values = np.array(
+        [
+            [1, 3, np.iinfo(np.int64).min],  # NaT
+            # the sum of the two values overflows int64
+            [2**62, 2**62 + 2, np.iinfo(np.int64).min],
+            # the distance between the two values doesn't fit into int64
+            [-(2**62), 2**62, np.iinfo(np.int64).min],
+        ]
+    ).astype("m8[ns]")
+    da = DataArray(values, dims=["y", "x"])
+    if use_dask:
+        da = da.chunk({"y": 1})
+
+    expected = DataArray(np.array([2, 2**62 + 1, 0], dtype="m8[ns]"), dims="y")
+    assert_identical(getattr(da, func)("x"), expected)
+    expected_nat = DataArray(np.full(3, np.timedelta64("NaT", "ns")), dims="y")
+    assert_identical(getattr(da, func)("x", skipna=False), expected_nat)
 
 
 @requires_cftime
@@ -912,6 +1013,21 @@ def test_min_count_specific(use_dask, func, dim):
     with raise_if_dask_computes():
         actual = getattr(da, func)(dim, skipna=True, min_count=min_count)
     assert_dask_array(actual, use_dask)
+    assert_allclose(actual, expected)
+
+
+@pytest.mark.parametrize("func", ["sum", "prod"])
+@pytest.mark.parametrize("min_count", [2, 3])
+def test_min_count_object_all_dims(use_dask: bool, func: str, min_count: int) -> None:
+    # reducing an object array over all dims must respect min_count
+    values = np.array([[2.0, np.nan], [np.nan, 2.0]])
+    da = DataArray(values.astype(object), dims=("a", "b"))
+    if use_dask:
+        da = da.chunk({"a": 1})
+    actual = getattr(da, func)(skipna=True, min_count=min_count)
+    expected = getattr(DataArray(values, dims=("a", "b")), func)(
+        skipna=True, min_count=min_count
+    )
     assert_allclose(actual, expected)
 
 
