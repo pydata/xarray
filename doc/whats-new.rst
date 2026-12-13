@@ -138,7 +138,7 @@ Documentation
 ~~~~~~~~~~~~~
 - Clarify that ``concat_dim`` in :py:func:`open_mfdataset` is only used with
   ``combine='nested'``, and fix a docstring example that omitted
-  ``combine="nested"`` (:issue:`3158`).
+  ``combine="nested"`` (:issue:`3158`, :pull:`12059`).
   By `Bhavagna Sai Mallipeddi <https://github.com/MBS-V>`_.
 - Note in the docstrings of the weighted reductions and in the user guide that
   the weights are not normalized (:pull:`11895`).
