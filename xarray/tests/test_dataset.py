@@ -37,10 +37,16 @@ from xarray.core import dtypes, indexing, utils
 from xarray.core.common import duck_array_ops, full_like
 from xarray.core.coordinates import Coordinates, DatasetCoordinates
 from xarray.core.indexes import Index, PandasIndex
-from xarray.core.indexing import IndexSelResult
+from xarray.core.indexing import (
+    CoordinateTransformIndexingAdapter,
+    IndexSelResult,
+    PandasIndexingAdapter,
+    PandasMultiIndexingAdapter,
+)
 from xarray.core.types import ArrayLike, QueryEngineOptions, QueryParserOptions
 from xarray.core.utils import is_scalar
 from xarray.groupers import SeasonResampler, TimeResampler
+from xarray.indexes import NDPointIndex, RangeIndex
 from xarray.namedarray.pycompat import integer_types
 from xarray.testing import _assert_internal_invariants
 from xarray.tests import (
@@ -9042,6 +9048,93 @@ class TestNumpyCoercion:
         result = ds.as_numpy()
         expected = xr.Dataset({"a": ("x", arr)}, coords={"lat": ("x", arr * 2)})
         assert_identical(result, expected)
+
+    def test_preserves_multiindex(self, use_dask: bool) -> None:
+        ds = xr.Dataset(
+            {"a": (("x", "y", "z"), np.ones((2, 3, 5), dtype=int))},
+            coords={
+                "x": [0, 1],
+                "y": [0, 1, 2],
+                "z": [0, 1, 2, 3, 4],
+                "unindexed": ("z", [10, 20, 30, 40, 50]),
+            },
+        ).stack(r=("x", "y"))
+        expected = ds
+        if use_dask:
+            ds = ds.chunk({"r": 2, "z": 2})
+
+        result = ds.as_numpy()
+        _assert_internal_invariants(result, check_default_indexes=True)
+        assert isinstance(result["a"].data, np.ndarray)
+        assert isinstance(result["unindexed"].data, np.ndarray)
+        assert isinstance(result._variables["r"]._data, PandasMultiIndexingAdapter)
+        assert isinstance(result._variables["x"]._data, PandasMultiIndexingAdapter)
+        assert isinstance(result._variables["y"]._data, PandasMultiIndexingAdapter)
+        assert isinstance(result["r"].to_index(), pd.MultiIndex)
+        z_adapter = result._variables["z"]._data
+        assert isinstance(z_adapter, PandasIndexingAdapter)
+        assert z_adapter.array.name == "z"
+        assert_identical(result, expected)
+        assert_identical(result["r"], expected["r"])
+
+    @pytest.mark.parametrize(
+        ("index", "expected_cls"),
+        [
+            (pd.CategoricalIndex(["a", "b", "a"], name="x"), pd.CategoricalIndex),
+            (pd.interval_range(0, 3, name="x"), pd.IntervalIndex),
+            (pd.period_range("2020-01", periods=3, freq="M", name="x"), pd.PeriodIndex),
+            (
+                pd.date_range("2020-01-01", periods=3, tz="UTC", name="x"),
+                pd.DatetimeIndex,
+            ),
+            (pd.RangeIndex(0, 3, name="x"), pd.RangeIndex),
+        ],
+    )
+    def test_preserves_pandas_index_types(
+        self, index: pd.Index, expected_cls: type[pd.Index]
+    ) -> None:
+        ds = xr.Dataset({"a": ("x", [1, 2, 3])}, coords={"x": index})
+        result = ds.as_numpy()
+        _assert_internal_invariants(result, check_default_indexes=True)
+        adapter = result._variables["x"]._data
+        assert isinstance(adapter, PandasIndexingAdapter)
+        assert isinstance(adapter.array, expected_cls)
+        assert adapter.array.name == "x"
+        assert_identical(result, ds)
+
+    def test_preserves_range_index(self) -> None:
+        idx = RangeIndex.arange(0.0, 10.0, 2.0, dim="x")
+        ds = xr.Dataset(
+            {"a": ("x", DuckArrayWrapper(np.arange(5)))},
+            coords=Coordinates.from_xindex(idx),
+        )
+        result = ds.as_numpy()
+        _assert_internal_invariants(result, check_default_indexes=False)
+        assert isinstance(result["a"].data, np.ndarray)
+        assert isinstance(
+            result._variables["x"]._data, CoordinateTransformIndexingAdapter
+        )
+
+    @requires_scipy
+    def test_preserves_nd_point_index_without_aliasing_attrs(self) -> None:
+        x = np.array([[0.0, 1.0], [2.0, 3.0]])
+        y = np.array([[0.0, 0.0], [1.0, 1.0]])
+        ds = xr.Dataset(
+            {"a": (("u", "v"), DuckArrayWrapper(np.arange(4).reshape(2, 2)))},
+            coords={"x": (("u", "v"), x), "y": (("u", "v"), y)},
+        ).set_xindex(["x", "y"], NDPointIndex)
+        ds["x"].attrs["units"] = "deg"
+        ds["x"].encoding["source"] = "orig"
+
+        result = ds.as_numpy()
+        _assert_internal_invariants(result, check_default_indexes=False)
+        assert isinstance(result["a"].data, np.ndarray)
+        assert isinstance(result.xindexes["x"], NDPointIndex)
+        assert result._variables["x"] is not ds._variables["x"]
+        result["x"].attrs["mutated"] = True
+        result["x"].encoding["source"] = "changed"
+        assert "mutated" not in ds["x"].attrs
+        assert ds["x"].encoding["source"] == "orig"
 
 
 def test_string_keys_typing() -> None:

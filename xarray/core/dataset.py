@@ -1280,15 +1280,30 @@ class Dataset(
         return self._copy(deep=True, memo=memo)
 
     def as_numpy(self) -> Self:
-        """Coerces wrapped data and coordinates into numpy arrays, returning a Dataset.
+        """Coerces wrapped data and unindexed coordinates into numpy arrays, returning a Dataset.
+
+        Indexed coordinates are left unchanged to keep them in sync with their
+        associated indexes.
 
         See Also
         --------
         DataArray.as_numpy
         DataArray.to_numpy : Returns only the data as a numpy.ndarray object.
         """
-        numpy_variables = {k: v.as_numpy() for k, v in self.variables.items()}
-        return self._replace(variables=numpy_variables)
+        indexes, index_vars = self.xindexes.copy_indexes(deep=False)
+        numpy_variables = {
+            k: (
+                index_vars[k]._copy(deep=False)
+                if k in index_vars and index_vars[k] is v
+                else index_vars[k]
+                if k in index_vars
+                else v._copy(deep=False)
+                if k in self._indexes
+                else v.as_numpy()
+            )
+            for k, v in self._variables.items()
+        }
+        return self._replace(variables=numpy_variables, indexes=indexes)
 
     def _copy_listed(self, names: Iterable[Hashable]) -> Self:
         """Create a new Dataset with the listed variables from this dataset.

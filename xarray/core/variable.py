@@ -3214,6 +3214,11 @@ class IndexVariable(Variable[ShapeType_co, DType_co, DimType_co]):
         return self.copy(deep=False)
 
     @override
+    def as_numpy(self) -> Self:
+        # IndexVariable always wraps a pandas.Index, not a duck array
+        return self.copy(deep=False)
+
+    @override
     def _finalize_indexing_result(self, dims, data):
         if getattr(data, "ndim", 0) != 1:
             # returns Variable rather than IndexVariable if multi-dimensional

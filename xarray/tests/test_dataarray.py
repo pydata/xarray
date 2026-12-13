@@ -4,7 +4,7 @@ import pickle
 import re
 import sys
 import warnings
-from collections.abc import Hashable
+from collections.abc import Hashable, Mapping
 from copy import deepcopy
 from textwrap import dedent
 from types import EllipsisType
@@ -33,10 +33,17 @@ from xarray.core import dtypes
 from xarray.core.common import full_like
 from xarray.core.coordinates import Coordinates, CoordinateValidationError
 from xarray.core.indexes import Index, PandasIndex, filter_indexes_from_coords
+from xarray.core.indexing import (
+    CoordinateTransformIndexingAdapter,
+    PandasIndexingAdapter,
+    PandasMultiIndexingAdapter,
+)
 from xarray.core.types import QueryEngineOptions, QueryParserOptions
 from xarray.core.utils import is_scalar
+from xarray.indexes import RangeIndex
 from xarray.testing import _assert_internal_invariants
 from xarray.tests import (
+    DuckArrayWrapper,
     InaccessibleArray,
     ReturnItem,
     assert_allclose,
@@ -8138,6 +8145,140 @@ class TestNumpyCoercion:
         expected = xr.DataArray(arr, dims="x", coords={"lat": ("x", arr * 2)})
         assert_identical(result, expected)
         np.testing.assert_equal(da.to_numpy(), arr)
+
+    def test_preserves_multiindex(self, use_dask: bool) -> None:
+        da = xr.DataArray(
+            np.ones((2, 3, 5), dtype=int),
+            dims=("x", "y", "z"),
+            coords={
+                "x": [0, 1],
+                "y": [0, 1, 2],
+                "z": [0, 1, 2, 3, 4],
+                "unindexed": ("z", [10, 20, 30, 40, 50]),
+            },
+        ).stack(r=("x", "y"))
+        expected = da
+        if use_dask:
+            da = da.chunk({"r": 2, "z": 2})
+
+        result = da.as_numpy()
+        _assert_internal_invariants(result, check_default_indexes=True)
+        assert isinstance(result.data, np.ndarray)
+        assert isinstance(result.coords["unindexed"].data, np.ndarray)
+        assert isinstance(result._coords["r"]._data, PandasMultiIndexingAdapter)
+        assert isinstance(result._coords["x"]._data, PandasMultiIndexingAdapter)
+        assert isinstance(result._coords["y"]._data, PandasMultiIndexingAdapter)
+        assert isinstance(result["r"].to_index(), pd.MultiIndex)
+        z_adapter = result._coords["z"]._data
+        assert isinstance(z_adapter, PandasIndexingAdapter)
+        assert z_adapter.array.name == "z"
+        assert_identical(result, expected)
+        assert_identical(result["r"], expected["r"])
+
+        coord_result = da["r"].as_numpy()
+        _assert_internal_invariants(coord_result, check_default_indexes=True)
+        assert isinstance(coord_result._variable._data, PandasMultiIndexingAdapter)
+        assert isinstance(coord_result.to_index(), pd.MultiIndex)
+        assert_identical(coord_result, expected["r"])
+
+        coord_copy_result = da["r"].copy().as_numpy()
+        assert isinstance(coord_copy_result._variable._data, PandasMultiIndexingAdapter)
+        assert_identical(coord_copy_result, expected["r"])
+
+    @pytest.mark.parametrize(
+        ("index", "expected_cls"),
+        [
+            (pd.CategoricalIndex(["a", "b", "a"], name="x"), pd.CategoricalIndex),
+            (pd.interval_range(0, 3, name="x"), pd.IntervalIndex),
+            (pd.period_range("2020-01", periods=3, freq="M", name="x"), pd.PeriodIndex),
+            (
+                pd.date_range("2020-01-01", periods=3, tz="UTC", name="x"),
+                pd.DatetimeIndex,
+            ),
+            (pd.RangeIndex(0, 3, name="x"), pd.RangeIndex),
+        ],
+    )
+    def test_preserves_pandas_index_types(
+        self, index: pd.Index, expected_cls: type[pd.Index]
+    ) -> None:
+        da = xr.DataArray([1, 2, 3], dims="x", coords={"x": index})
+        result = da.as_numpy()
+        _assert_internal_invariants(result, check_default_indexes=True)
+        adapter = result._coords["x"]._data
+        assert isinstance(adapter, PandasIndexingAdapter)
+        assert isinstance(adapter.array, expected_cls)
+        assert adapter.array.name == "x"
+        assert_identical(result, da)
+
+    def test_preserves_range_index(self) -> None:
+        idx = RangeIndex.arange(0.0, 10.0, 2.0, dim="x")
+        coords = Coordinates.from_xindex(idx)
+        da = xr.DataArray(DuckArrayWrapper(np.arange(5)), dims="x", coords=coords)
+
+        result = da.as_numpy()
+        _assert_internal_invariants(result, check_default_indexes=False)
+        assert isinstance(result.data, np.ndarray)
+        assert isinstance(result._coords["x"]._data, CoordinateTransformIndexingAdapter)
+
+        coord_result = da["x"].as_numpy()
+        _assert_internal_invariants(coord_result, check_default_indexes=False)
+        assert isinstance(
+            coord_result._variable._data, CoordinateTransformIndexingAdapter
+        )
+
+    def test_name_matches_indexed_coord(self) -> None:
+        da = xr.DataArray(
+            DuckArrayWrapper(np.array([10, 20])),
+            dims="x",
+            coords={"x": [0, 1]},
+            name="x",
+        )
+        result = da.as_numpy()
+        _assert_internal_invariants(result, check_default_indexes=True)
+        assert isinstance(result.data, np.ndarray)
+        np.testing.assert_array_equal(result.values, np.array([10, 20]))
+        np.testing.assert_array_equal(result.coords["x"].values, np.array([0, 1]))
+
+    def test_custom_index_passthrough_and_empty_create_variables(self) -> None:
+        class EmptyCreateVarsIndex(Index):
+            @classmethod
+            def from_variables(
+                cls,
+                variables: Mapping[Any, Variable],
+                *,
+                options: Mapping[str, Any],
+            ) -> EmptyCreateVarsIndex:
+                return cls()
+
+            def create_variables(
+                self, variables: Mapping[Any, Variable] | None = None
+            ) -> dict[Any, Variable]:
+                return {}
+
+        class PassthroughIndex(Index):
+            @classmethod
+            def from_variables(
+                cls,
+                variables: Mapping[Any, Variable],
+                *,
+                options: Mapping[str, Any],
+            ) -> PassthroughIndex:
+                return cls()
+
+        for index_cls in (EmptyCreateVarsIndex, PassthroughIndex):
+            ds = xr.Dataset(
+                {"a": ("x", DuckArrayWrapper(np.arange(3)))},
+                coords={"x": ("x", np.arange(3))},
+            ).set_xindex("x", index_cls)
+            ds["x"].attrs["units"] = "m"
+
+            coord_da = ds["x"]
+            result = coord_da.as_numpy()
+            _assert_internal_invariants(result, check_default_indexes=False)
+            assert result._variable is result._coords["x"]
+            assert result._variable is not coord_da._variable
+            result.attrs["mutated"] = True
+            assert "mutated" not in coord_da.attrs
 
 
 class TestStackEllipsis:
