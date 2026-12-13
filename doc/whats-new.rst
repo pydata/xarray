@@ -108,7 +108,7 @@ Bug Fixes
   drop the index of indexed non-dimension coordinates, such as multi-index
   levels, whose dimensions are not being swapped, and create a new index when
   swapping to a coordinate whose index is along the old dimension
-  (:issue:`8914`, :pull:`11894`).
+  (:issue:`8646`, :issue:`8914`, :pull:`11894`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 
 

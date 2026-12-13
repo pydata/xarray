@@ -3791,6 +3791,16 @@ class TestDataset:
         expected = Dataset({"v": ("y", [1.0, 2.0])}, coords={"y": [5, 6]})
         assert_identical(actual, expected)
 
+    def test_swap_dims_after_rename_vars(self) -> None:
+        # https://github.com/pydata/xarray/issues/8646
+        original = Dataset({"v": ("y", [1.0, 2.0])}, coords={"y": [1, 2]})
+        actual = original.rename_vars(y="z").swap_dims(y="z")
+        expected = Dataset({"v": ("z", [1.0, 2.0])}, coords={"z": [1, 2]})
+        assert_identical(actual, expected)
+
+        merged = xr.merge([actual, actual.rename_vars(v="w")])
+        assert set(merged.dims) == {"z"}
+
     def test_to_array_deprecated(self) -> None:
         ds = Dataset({"a": 1, "b": ("x", [1, 2, 3])}, coords={"c": 42})
         expected = ds.to_dataarray("abc", name="foo")
