@@ -170,6 +170,11 @@ Bug Fixes
   datetime.timedelta object or an offset string that can be converted to a
   timedelta`` (:pull:`11948`).
   By `Jyotishman Das <https://github.com/rishi02102017>`_.
+- String accessor methods on ``StringDType`` arrays now keep the ``na_object``
+  of the dtype (e.g. ``cat``, ``+``, ``join``, ``split``, ``partition``,
+  ``extract`` and ``extractall``) instead of returning a default
+  ``StringDType()`` (:issue:`11785`, :pull:`11978`).
+  By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
 
 
 Documentation
