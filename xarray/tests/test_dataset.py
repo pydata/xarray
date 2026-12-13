@@ -1766,6 +1766,7 @@ class TestDataset:
             actual = data.isel(dim2=indexing_ds["dim2"])
 
     def test_isel_dataarray_multiindex_conflict(self) -> None:
+        # https://github.com/pydata/xarray/issues/8952
         frame = pd.DataFrame(
             {
                 "x": [0, 1, 0, 1, 0, 1],
@@ -1777,15 +1778,28 @@ class TestDataset:
         data = xr.Dataset.from_dataframe(frame).set_index(index=["x", "y", "z"])
         grouped = data.groupby("x").mean()
 
+        # the selected "x" equals the "x" level: keep the whole multi-index
         actual = grouped.isel(x=data.x)
-        assert {"index", "x", "y", "z"} <= set(actual.xindexes)
-        assert_array_equal(actual.x, data.x)
+        expected = data.assign(v=("index", [2.0, 3.0, 2.0, 3.0, 2.0, 3.0]))
+        assert_identical(actual, expected)
 
-        conflicting = grouped.isel(x=1 - data.x)
-        assert "x" not in conflicting.xindexes
-        assert "y" not in conflicting.xindexes
-        assert "z" not in conflicting.xindexes
-        assert "index" not in conflicting.xindexes
+        # the selected "x" differs from the "x" level: drop the whole multi-index
+        actual = grouped.isel(x=1 - data.x)
+        coords = Coordinates(
+            {
+                "x": ("index", [1, 0, 1, 0, 1, 0]),
+                "index": ("index", data.index.values),
+                "y": ("index", np.arange(6)),
+                "z": ("index", np.arange(6)),
+            },
+            indexes={},
+        )
+        expected = xr.Dataset(
+            {"v": ("index", [3.0, 2.0, 3.0, 2.0, 3.0, 2.0])}, coords=coords
+        )
+        assert_identical(
+            actual, expected, check_default_indexes=False, check_indexes=True
+        )
 
     def test_isel_fancy_convert_index_variable(self) -> None:
         # select index variable "x" with a DataArray of dim "z"

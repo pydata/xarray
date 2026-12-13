@@ -2856,23 +2856,19 @@ class Dataset(
         coords, indexes = merge_coordinates_without_align(coords_list)
         assert_coordinate_consistent(self, coords)
 
-        # silently drop the conflicted variables.
-        attached_coords = {k: v for k, v in coords.items() if k not in self._variables}
-
-        # Attach all coordinates of a multi-coordinate index or none of them. A
-        # level coordinate may already exist in the indexed result; keep the
-        # index when that coordinate is equal.
-        grouped_indexes: dict[int, list[tuple[Hashable, Index]]] = {}
-        for key, index in indexes.items():
-            grouped_indexes.setdefault(id(index), []).append((key, index))
-
-        attached_indexes: dict[Hashable, Index] = {}
-        for index_group in grouped_indexes.values():
-            if all(
-                key not in self._variables or self._variables[key].equals(coords[key])
-                for key, _ in index_group
-            ):
-                attached_indexes.update(index_group)
+        # silently drop the conflicted variables and any index that loses one of
+        # its coordinates; index coordinates equal to the existing ones are kept
+        attached_coords = {
+            k: v
+            for k, v in coords.items()
+            if k not in self._variables
+            or (k in indexes and self._variables[k].equals(v))
+        }
+        attached_indexes = filter_indexes_from_coords(indexes, set(attached_coords))
+        attached_coords = {
+            k: v if k in attached_indexes else v.to_base_variable()
+            for k, v in attached_coords.items()
+        }
         return attached_coords, attached_indexes
 
     def isel(

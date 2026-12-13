@@ -40,10 +40,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- Fancy indexing with a :py:class:`DataArray` indexer no longer partially drops
-  a multi-coordinate index when one of its coordinate names already exists on
-  the indexed object (:issue:`8952`).
-  By `Valexander7 <https://github.com/Valexander7>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
@@ -136,6 +132,10 @@ Bug Fixes
   datetime coordinate is used on an axis or as ``hue``
   (:issue:`7593`, :pull:`12025`).
   By `MSedgeMC <https://github.com/MSedgeMC>`_.
+- Fancy indexing with a :py:class:`DataArray` indexer no longer partially drops
+  a multi-coordinate index when one of its coordinate names already exists on
+  the indexed object (:issue:`8952`, :pull:`12006`).
+  By `Valexander7 <https://github.com/Valexander7>`_.
 
 
 Documentation
