@@ -200,7 +200,7 @@ Performance
 ~~~~~~~~~~~
 - :py:func:`apply_ufunc` with ``vectorize`` set to a list of dimensions, and
   vectorized :py:meth:`DataArray.interp`, loop over these dimensions with less
-  overhead, as fast as ``vectorize=True`` (:pull:`PRNUM`).
+  overhead, as fast as ``vectorize=True`` (:pull:`12061`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
