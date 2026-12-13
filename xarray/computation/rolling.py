@@ -827,6 +827,8 @@ class DataArrayRolling(Rolling["DataArray"]):
             # module, so we can use the machinery in `self.reduce`.
             and self.ndim == 1
             and xp is np
+            # numbagg refuses windows larger than the array
+            and self.window[0] <= self.obj.sizes[self.dim[0]]
         ):
             import numbagg
 
