@@ -95,8 +95,9 @@ class RangeCoordinateTransform(CoordinateTransform):
         exclude : frozenset of hashable, optional
             Dimensions excluded from checking (unused for 1D RangeIndex).
         exact : bool, default False
-            If False (default), allow floating point rounding errors from
-            slicing, with tolerances bounded by the step.
+            If False (default), compare the first and last values and allow
+            floating point rounding errors, e.g. from slicing, of a few ulps but
+            at most a small fraction of the step.
             If True, require exact equality of start, stop, step and size.
 
         Returns
@@ -115,25 +116,18 @@ class RangeCoordinateTransform(CoordinateTransform):
                 and self.size == other.size
             )
 
-        step = self.step
-        other_step = other.step
-        spacing = min(abs(step), abs(other_step))
-        step_tolerance = 8 * math.ulp(1.0) * spacing
-        if not (self.size == other.size and abs(step - other_step) <= step_tolerance):
+        if self.size != other.size:
             return False
-
-        # Account for rounding at each bound and for the span used to compute stop.
-        # Keep that allowance well below one step even at large offsets.
-        max_tolerance = spacing / 8
-        start_ulp = max(math.ulp(self.start), math.ulp(other.start))
-        stop_ulp = max(
-            math.ulp(self.stop), math.ulp(other.stop), math.ulp(self.size * spacing)
-        )
-        start_tolerance = min(max_tolerance, max(step_tolerance, 4 * start_ulp))
-        stop_tolerance = min(max_tolerance, max(step_tolerance, 4 * stop_ulp))
-        return bool(
-            abs(self.start - other.start) <= start_tolerance
-            and abs(self.stop - other.stop) <= stop_tolerance
+        # The values are linear in the position, so it is enough to compare the
+        # first and last ones. Allow a few ulps of rounding error from slicing or
+        # from computing the step, but never more than a small fraction of the step.
+        last = self.start + (self.size - 1) * self.step
+        other_last = other.start + (other.size - 1) * other.step
+        scale = max(abs(self.start), abs(other.start), abs(last), abs(other_last))
+        tolerance = min(abs(self.step) / 8, 8 * math.ulp(scale))
+        return (
+            abs(self.start - other.start) <= tolerance
+            and abs(last - other_last) <= tolerance
         )
 
     def slice(self, sl: slice) -> "RangeCoordinateTransform":
@@ -200,8 +194,9 @@ class RangeIndex(CoordinateTransformIndex):
         exclude : frozenset of hashable, optional
             Dimensions excluded from checking (unused for 1D RangeIndex).
         exact : bool, default False
-            If False (default), allow floating point rounding errors from
-            slicing, with tolerances bounded by the step.
+            If False (default), compare the first and last values and allow
+            floating point rounding errors, e.g. from slicing, of a few ulps but
+            at most a small fraction of the step.
             If True, require exact equality of start, stop, step and size.
 
         Returns

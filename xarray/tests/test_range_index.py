@@ -449,18 +449,25 @@ def test_range_index_equals_different_type() -> None:
     # has its own logic
 
 
-@pytest.mark.parametrize(
-    ("step", "equal"), [(np.nextafter(1e-6, 1.0), True), (1.000000000001e-6, False)]
-)
-def test_range_index_equals_exact(step: float, equal: bool) -> None:
+def test_range_index_equals_exact() -> None:
     index1 = RangeIndex.arange(1.0, 1.0000095, 1e-6, dim="x")
-    index2 = RangeIndex.arange(1.0, 1.0000095, step, dim="x")
-    assert index1.stop == index2.stop
-    assert index1.equals(index2) == equal
+    index2 = RangeIndex.arange(1.0, 1.0000095, np.nextafter(1e-6, 1.0), dim="x")
+    assert index1.equals(index2)
     assert not index1.equals(index2, exact=True)
 
     index3 = RangeIndex.arange(1.0, 1.0000095, 1e-6, dim="x")
     assert index1.equals(index3, exact=True)
+
+
+def test_range_index_equals_linspace_arange() -> None:
+    # linspace computes the step from start and stop, which loses precision at
+    # large offsets, but the values still only differ by rounding errors
+    index1 = RangeIndex.linspace(1000.0, 1001.0, 11, dim="x")
+    index2 = RangeIndex.arange(1000.0, 1001.05, 0.1, dim="x")
+    assert index1.step != index2.step
+
+    assert index1.equals(index2)
+    assert index2.equals(index1)
 
 
 @pytest.mark.parametrize(
