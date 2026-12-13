@@ -392,6 +392,26 @@ def test_range_index_equals_floating_point_tolerance() -> None:
     xr.align(ds1, ds2, join="exact")
 
 
+@pytest.mark.parametrize("size", [0, 1, 10])
+def test_range_index_equals_sliced_large_offset(size: int) -> None:
+    ds = create_dataset_arange(1_000_000_000.1, 1_000_000_100.1, 0.1)
+    sliced = ds.isel(x=slice(32, 32 - 3 * size, -3))
+    start = 1_000_000_003.3
+    fresh = create_dataset_arange(start, start - (size - 0.5) * 0.3, -0.3)
+
+    assert sliced.xindexes["x"].equals(fresh.xindexes["x"])
+    assert fresh.xindexes["x"].equals(sliced.xindexes["x"])
+    xr.align(sliced, fresh, join="exact")
+
+
+def test_range_index_equals_large_offset_different_start() -> None:
+    start = float(2**52)
+    index1 = RangeIndex.arange(start, start + 10, 1.0, dim="x")
+    index2 = RangeIndex.arange(start + 1, start + 11, 1.0, dim="x")
+
+    assert not index1.equals(index2)
+
+
 def test_range_index_equals_different_sizes() -> None:
     """Test that equals() returns False for indexes with different sizes."""
     index1 = RangeIndex.arange(0.0, 0.3, 0.1, dim="x")

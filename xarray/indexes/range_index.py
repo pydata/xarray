@@ -96,7 +96,7 @@ class RangeCoordinateTransform(CoordinateTransform):
             Dimensions excluded from checking (unused for 1D RangeIndex).
         exact : bool, default False
             If False (default), allow floating point rounding errors from
-            slicing, with a tolerance relative to the step.
+            slicing, with tolerances bounded by the step.
             If True, require exact equality of start, stop, step and size.
 
         Returns
@@ -117,12 +117,23 @@ class RangeCoordinateTransform(CoordinateTransform):
 
         step = self.step
         other_step = other.step
-        tolerance = 8 * math.ulp(1.0) * min(abs(step), abs(other_step))
+        spacing = min(abs(step), abs(other_step))
+        step_tolerance = 8 * math.ulp(1.0) * spacing
+        if not (self.size == other.size and abs(step - other_step) <= step_tolerance):
+            return False
+
+        # Account for rounding at each bound and for the span used to compute stop.
+        # Keep that allowance well below one step even at large offsets.
+        max_tolerance = spacing / 8
+        start_ulp = max(math.ulp(self.start), math.ulp(other.start))
+        stop_ulp = max(
+            math.ulp(self.stop), math.ulp(other.stop), math.ulp(self.size * spacing)
+        )
+        start_tolerance = min(max_tolerance, max(step_tolerance, 4 * start_ulp))
+        stop_tolerance = min(max_tolerance, max(step_tolerance, 4 * stop_ulp))
         return bool(
-            self.size == other.size
-            and abs(step - other_step) <= tolerance
-            and abs(self.start - other.start) <= tolerance
-            and abs(self.stop - other.stop) <= tolerance
+            abs(self.start - other.start) <= start_tolerance
+            and abs(self.stop - other.stop) <= stop_tolerance
         )
 
     def slice(self, sl: slice) -> "RangeCoordinateTransform":
@@ -190,7 +201,7 @@ class RangeIndex(CoordinateTransformIndex):
             Dimensions excluded from checking (unused for 1D RangeIndex).
         exact : bool, default False
             If False (default), allow floating point rounding errors from
-            slicing, with a tolerance relative to the step.
+            slicing, with tolerances bounded by the step.
             If True, require exact equality of start, stop, step and size.
 
         Returns
