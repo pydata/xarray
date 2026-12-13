@@ -1579,15 +1579,15 @@ def open_mfdataset(
         for more details [2]_. This argument is evaluated on a per-file basis, so chunk
         sizes that span multiple files will be ignored.
     concat_dim : str, DataArray, Index or a Sequence of these or None, optional
-        Dimensions to concatenate files along.  You only need to provide this argument
-        if ``combine='nested'``, and if any of the dimensions along which you want to
-        concatenate is not a dimension in the original datasets, e.g., if you want to
-        stack a collection of 2D arrays along a third dimension. Set
-        ``concat_dim=[..., None, ...]`` explicitly to disable concatenation along a
-        particular dimension. Default is None, which with ``combine='nested'`` and a
-        1D list of filepaths is equivalent to opening the files separately and then
-        merging them with ``xarray.merge``. When ``combine='by_coords'`` (the
-        default), ``concat_dim`` must be None; otherwise, a ``ValueError`` is raised.
+        Only used with ``combine='nested'``, where it is needed to concatenate the
+        files: the dimension(s) to concatenate them along, one for each level of
+        nesting of ``paths``. This can be an existing dimension or a new one, e.g.,
+        to stack a collection of 2D arrays along a third dimension. ``None``, also as
+        an element of the sequence (``concat_dim=[..., None, ...]``), merges the files
+        along that level with ``xarray.merge`` instead of concatenating them. Default
+        is None, which for a 1D list of filepaths is equivalent to opening the files
+        separately and then merging them. With ``combine='by_coords'`` (the default),
+        it must be None, otherwise a ``ValueError`` is raised.
     combine : {"by_coords", "nested"}, optional
         Whether ``xarray.combine_by_coords`` or ``xarray.combine_nested`` is used to
         combine all the data. Default is to use ``xarray.combine_by_coords``.
