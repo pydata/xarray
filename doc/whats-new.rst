@@ -175,6 +175,11 @@ Bug Fixes
   keeps the coordinate's dtype and unit instead of returning ``datetime64[ns]``
   (:pull:`12004`).
   By `Ooi Pin Jun <https://github.com/pinjun99>`_.
+- String accessor methods on ``StringDType`` arrays now keep the ``na_object``
+  of the dtype (e.g. ``cat``, ``+``, ``join``, ``split``, ``partition``,
+  ``extract`` and ``extractall``) instead of returning a default
+  ``StringDType()`` (:issue:`11785`, :pull:`11978`).
+  By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
 
 
 Documentation
