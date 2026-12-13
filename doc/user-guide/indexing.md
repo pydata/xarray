@@ -141,7 +141,7 @@ da.loc[dict(time=slice("2000-01-01", "2000-01-02"))]
 
 The arguments to these methods can be any objects that could index the array
 along the dimension given by the keyword, e.g., labels for an individual value,
-{py:class}`Python slice` objects or 1-dimensional arrays.
+{py:class}`slice` objects or 1-dimensional arrays.
 
 Indexing with a single label or integer drops the dimension, and keeps the
 selected label as a scalar coordinate:

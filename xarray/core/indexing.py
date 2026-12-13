@@ -279,6 +279,8 @@ def normalize_slice(sl: slice, size: int) -> slice:
     slice(9, None, -1)
     """
     start, stop, step = sl.indices(size)
+    if start < 0:
+        return slice(0, 0, 1)
     return slice(start, stop if stop >= 0 else None, step)
 
 
@@ -1280,6 +1282,8 @@ def _decompose_slice(key: slice, size: int) -> tuple[slice, slice]:
     if step > 0:
         # If key already has a positive step, use it as is in the backend
         return key, slice(None)
+    elif start <= stop:
+        return slice(0, 0), slice(None)
     else:
         # determine stop precisely for step > 1 case
         # Use the range object to do the calculation
