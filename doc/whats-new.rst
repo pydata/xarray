@@ -66,6 +66,8 @@ Bug Fixes
   NaN where the window is not filled, like the other backends
   (:pull:`11977`).
   By `sohailshk <https://github.com/sohailshk>`_.
+- Weighted quantiles now return an empty result when an unreduced dimension has
+  length zero.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).

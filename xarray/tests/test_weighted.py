@@ -743,6 +743,40 @@ def test_weighted_quantile_3D(dim, q, add_nans, skipna):
 
 
 @pytest.mark.parametrize(
+    ("q", "dims", "shape"),
+    [
+        (0.5, ("station",), (0,)),
+        ([0.25, 0.75], ("quantile", "station"), (2, 0)),
+        ([], ("quantile", "station"), (0, 0)),
+    ],
+)
+def test_weighted_quantile_empty_unreduced_dimension(
+    q: float | list[float],
+    dims: tuple[str, ...],
+    shape: tuple[int, ...],
+    use_dask: bool,
+) -> None:
+    station = np.array([], dtype=str)
+    data = DataArray(
+        np.empty((0, 3)),
+        dims=("station", "time"),
+        coords={"station": station, "time": [1, 2, 3]},
+    )
+    weights = DataArray([1, 1, 1], dims="time")
+    expected = DataArray(
+        np.empty(shape), dims=dims, coords={"station": station, "quantile": q}
+    )
+    if use_dask:
+        data = data.chunk()
+        weights = weights.chunk()
+
+    with raise_if_dask_computes():
+        actual = data.weighted(weights).quantile(q, dim="time")
+
+    assert_identical(actual.compute(), expected)
+
+
+@pytest.mark.parametrize(
     "coords_weights, coords_data, expected_value_at_weighted_quantile",
     [
         ([0, 1, 2, 3], [1, 2, 3, 4], 2.5),  # no weights for coord a == 4
