@@ -138,6 +138,16 @@ Bug Fixes
   tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
   the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- :py:class:`~xarray.indexes.RangeIndex` now clamps out-of-bounds labels to the
+  nearest coordinate edge when selecting with ``method="nearest"``, like
+  :py:class:`~xarray.indexes.PandasIndex` does, instead of raising ``IndexError``
+  or wrapping negative labels around to the other end of the coordinate
+  (:pull:`12027`).
+  By `MSedgeMC <https://github.com/MSedgeMC>`_.
+- ``.values`` and ``.item()`` of a timezone-aware datetime variable no longer
+  drop the timezone; they return timezone-aware ``Timestamp`` objects, like
+  ``.to_numpy()`` (:issue:`12030`, :pull:`12037`).
+  By `Lucas Mateo Tabares Franco <https://github.com/iglm>`_.
 - String accessor methods on dask arrays no longer truncate their results to a
   single character or to the width of the first chunk. With dask, their string
   results are now variable-width ``StringDType`` strings (objects for bytes),
@@ -160,6 +170,11 @@ Bug Fixes
   datetime.timedelta object or an offset string that can be converted to a
   timedelta`` (:pull:`11948`).
   By `Jyotishman Das <https://github.com/rishi02102017>`_.
+- String accessor methods on ``StringDType`` arrays now keep the ``na_object``
+  of the dtype (e.g. ``cat``, ``+``, ``join``, ``split``, ``partition``,
+  ``extract`` and ``extractall``) instead of returning a default
+  ``StringDType()`` (:issue:`11785`, :pull:`11978`).
+  By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
 - :py:meth:`DataTree.find_common_ancestor` now returns the right node when the
   argument is an ancestor of the node it is called on, instead of a higher node or
   raising ``NotFoundInTreeError``, and raises ``NotFoundInTreeError`` for nodes of
