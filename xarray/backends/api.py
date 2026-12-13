@@ -1584,9 +1584,10 @@ def open_mfdataset(
         concatenate is not a dimension in the original datasets, e.g., if you want to
         stack a collection of 2D arrays along a third dimension. Set
         ``concat_dim=[..., None, ...]`` explicitly to disable concatenation along a
-        particular dimension. Default is None, which for a 1D list of filepaths is
-        equivalent to opening the files separately and then merging them with
-        ``xarray.merge``.
+        particular dimension. Default is None, which with ``combine='nested'`` and a
+        1D list of filepaths is equivalent to opening the files separately and then
+        merging them with ``xarray.merge``. When ``combine='by_coords'`` (the
+        default), ``concat_dim`` must be None; otherwise, a ``ValueError`` is raised.
     combine : {"by_coords", "nested"}, optional
         Whether ``xarray.combine_by_coords`` or ``xarray.combine_nested`` is used to
         combine all the data. Default is to use ``xarray.combine_by_coords``.
@@ -1762,7 +1763,7 @@ def open_mfdataset(
     >>> lon_bnds, lat_bnds = (-110, -105), (40, 45)
     >>> partial_func = partial(_preprocess, lon_bnds=lon_bnds, lat_bnds=lat_bnds)
     >>> ds = xr.open_mfdataset(
-    ...     "file_*.nc", concat_dim="time", preprocess=partial_func
+    ...     "file_*.nc", combine="nested", concat_dim="time", preprocess=partial_func
     ... )  # doctest: +SKIP
 
     It is also possible to use any argument to ``open_dataset`` together
