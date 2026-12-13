@@ -6437,8 +6437,14 @@ class Dataset(
                 raise ValueError(
                     f"dimension {dim!r} does not have coordinate labels"
                 ) from err
-            new_index = index.drop(labels_for_dim, errors=errors)
-            ds = ds.loc[{dim: new_index}]
+            # Validate with index.drop, then select positionally: a label
+            # lookup cannot be used here as it fails on non-unique indexes
+            # (#6605). isin drops every occurrence of a duplicated label.
+            index.drop(labels_for_dim, errors=errors)
+            if isinstance(labels_for_dim, tuple):
+                labels_for_dim = [labels_for_dim]
+            keep_positions = np.flatnonzero(~index.isin(labels_for_dim))
+            ds = ds.isel({dim: keep_positions})
         return ds
 
     def drop_isel(self, indexers=None, **indexers_kwargs) -> Self:
@@ -6492,7 +6498,7 @@ class Dataset(
         indexers = either_dict_or_kwargs(indexers, indexers_kwargs, "drop_isel")
 
         ds = self
-        dimension_index = {}
+        keep_indexers = {}
         for dim, pos_for_dim in indexers.items():
             # Don't cast to set, as it would harm performance when labels
             # is a large numpy array
@@ -6500,9 +6506,12 @@ class Dataset(
                 pos_for_dim = [pos_for_dim]
             pos_for_dim = np.asarray(pos_for_dim)
             index = self.get_index(dim)
-            new_index = index.delete(pos_for_dim)
-            dimension_index[dim] = new_index
-        ds = ds.loc[dimension_index]
+            # Validate with index.delete, then select positionally: a label
+            # lookup cannot be used here as it fails on non-unique indexes
+            # (#6605).
+            index.delete(pos_for_dim)
+            keep_indexers[dim] = np.delete(np.arange(index.size), pos_for_dim)
+        ds = ds.isel(keep_indexers)
         return ds
 
     def drop_dims(

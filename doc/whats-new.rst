@@ -40,6 +40,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- ``drop_isel`` and ``drop_sel`` now work on dimensions whose index has
+  duplicated values, instead of raising ``InvalidIndexError``
+  (:issue:`6605`).
+  By `1915rising <https://github.com/1915rising>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
