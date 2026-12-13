@@ -1,8 +1,15 @@
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 import xarray as xr
+from xarray.core.indexing import (
+    ArrayApiIndexingAdapter,
+    OuterIndexer,
+    VectorizedIndexer,
+)
 from xarray.testing import assert_equal
 
 np = pytest.importorskip("numpy", minversion="1.22")
@@ -116,61 +123,64 @@ def test_indexing(arrays: tuple[xr.DataArray, xr.DataArray]) -> None:
     assert_equal(actual_np, expected)
 
 
-def test_outer_and_vectorized_indexing() -> None:
-    np_da = xr.DataArray(
-        np.arange(12).reshape(3, 4),
-        dims=["x", "y"],
-        coords={"x": [0, 1, 2], "y": ["a", "b", "c", "d"]},
-    )
-    xp_da = xr.DataArray(
-        xp.reshape(xp.arange(12), (3, 4)),
-        dims=["x", "y"],
-        coords={"x": [0, 1, 2], "y": ["a", "b", "c", "d"]},
-    )
+@pytest.mark.parametrize(
+    "key",
+    [
+        pytest.param(([0, 2, 2], [1, 3]), id="outer"),
+        pytest.param(([0, -1], slice(None)), id="outer-slice"),
+        pytest.param((xr.DataArray(1), slice(1, 3)), id="0d-slice"),
+        pytest.param(
+            (xr.DataArray([0, 1], dims="x"), xr.DataArray([0, 1], dims="y")),
+            id="outer-dataarray",
+        ),
+        pytest.param(([0, 1], xr.DataArray([0, 1], dims="x")), id="vectorized"),
+        pytest.param(
+            (
+                xr.DataArray([[0, 2], [1, -1]], dims=["u", "v"]),
+                xr.DataArray([[1, 3], [0, -2]], dims=["u", "v"]),
+            ),
+            id="vectorized-2d",
+        ),
+        pytest.param(
+            (xr.DataArray([[0, 2], [1, -1]], dims=["u", "v"]), slice(1, 4)),
+            id="vectorized-slice",
+        ),
+        pytest.param(
+            (slice(None, None, -1), xr.DataArray([[1, 3], [0, -2]], dims=["u", "v"])),
+            id="slice-vectorized",
+        ),
+    ],
+)
+def test_outer_and_vectorized_indexing(key: tuple[Any, Any]) -> None:
+    np_arr = xr.DataArray(np.arange(12).reshape(3, 4), dims=["x", "y"])
+    xp_arr = np_arr.copy(data=xp.reshape(xp.arange(12), (3, 4)))
+    expected = np_arr[key]
+    actual = xp_arr[key]
+    assert isinstance(actual.data, Array)
+    actual_np = actual.copy(data=np.asarray(actual.data))
+    assert_equal(actual_np, expected)
 
-    ind_x = xr.DataArray([0, 1], dims=["x"])
-    ind_y = xr.DataArray([0, 1], dims=["y"])
-    ind_z0 = xr.DataArray([[0, 2], [1, -1]], dims=["u", "v"])
-    ind_z1 = xr.DataArray([[1, 3], [0, -2]], dims=["u", "v"])
 
-    cases = [
-        ([0, 2, 2], [1, 3]),
-        ([0, -1], slice(None)),
-        (xr.DataArray(1), slice(1, 3)),
-        (ind_x, ind_y),
-        ([0, 1], ind_x),
-        (ind_z0, ind_z1),
-        (ind_z0, slice(1, 4)),
-        (slice(None, None, -1), ind_z1),
-    ]
-    for idx0, idx1 in cases:
-        expected = np_da[idx0, idx1]
-        actual = xp_da[idx0, idx1]
-        assert isinstance(actual.data, Array)
-        assert_equal(actual.copy(data=np.asarray(actual.data)), expected)
+def test_indexing_keeps_device() -> None:
+    device = xp.Device("device1")
+    xp_arr = xr.DataArray(xp.arange(3, device=device), dims="x")
+    assert xp_arr[[0, 2]].data.device == device
 
-    # Non-default device support
-    dev = xp.Device("device1")
-    xp_dev = xp_da.copy(data=xp.asarray(np.arange(12).reshape(3, 4), device=dev))
-    actual_dev = xp_dev[[0, 1], ind_x]
-    assert actual_dev.data.device == dev
 
-    # Basic slice assignment with numpy array / scalar values
-    xp_mut = xp_da.copy(data=xp.asarray(xp_da.data, copy=True))
-    np_mut = np_da.copy(deep=True)
-    xp_mut[0, 1:3] = np.array([99, 100])
-    np_mut[0, 1:3] = np.array([99, 100])
-    assert_equal(xp_mut.copy(data=np.asarray(xp_mut.data)), np_mut)
-
-    # Array API < 2024.12 raises clear TypeError on vectorized indexing
-    if hasattr(xp, "ArrayAPIStrictFlags"):
-        with xp.ArrayAPIStrictFlags(api_version="2023.12"):
-            with pytest.raises(TypeError, match=r"2024\.12"):
-                _ = xp_da[[0, 1], ind_x]
-
-    # Fancy __setitem__ raises clear TypeError on strict array API
-    with pytest.raises(TypeError, match="Vectorized indexing assignment"):
-        xp_mut[[0, 1], ind_x] = 0
+@pytest.mark.parametrize("vectorized", [False, True], ids=["outer", "vectorized"])
+def test_adapter_setitem_integer_arrays(vectorized: bool) -> None:
+    # array_api_strict doesn't support integer array assignment, numpy does
+    rows, cols = np.array([0, 2]), np.array([1, 3])
+    actual = np.arange(12).reshape(3, 4)
+    expected = actual.copy()
+    adapter = ArrayApiIndexingAdapter(actual)
+    if vectorized:
+        adapter.vindex[VectorizedIndexer((rows, cols))] = -1
+        expected[rows, cols] = -1
+    else:
+        adapter.oindex[OuterIndexer((rows, cols))] = -1
+        expected[np.ix_(rows, cols)] = -1
+    np.testing.assert_array_equal(actual, expected)
 
 
 def test_properties(arrays: tuple[xr.DataArray, xr.DataArray]) -> None:

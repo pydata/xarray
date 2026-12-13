@@ -40,9 +40,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- Support outer and vectorized integer-array indexing on strict Python Array API
-  arrays (2024.12+) in ``ArrayApiIndexingAdapter`` (:issue:`8667`).
-  By `Dinesh Kumar <https://github.com/dineshjingar2001>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
@@ -135,6 +132,11 @@ Bug Fixes
   datetime coordinate is used on an axis or as ``hue``
   (:issue:`7593`, :pull:`12025`).
   By `MSedgeMC <https://github.com/MSedgeMC>`_.
+- Outer and vectorized indexing with integer arrays now work for arrays that
+  follow the Python array API standard (2024.12 or later), e.g.
+  ``array_api_strict`` arrays, also when assigning values if the library
+  supports it (:issue:`8667`, :pull:`11991`).
+  By `Dinesh Kumar <https://github.com/dineshjingar2001>`_.
 
 
 Documentation
