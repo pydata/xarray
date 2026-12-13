@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import DTypeLike
 
-from xarray.core import duck_array_ops
+from xarray.core import dtypes, duck_array_ops
 from xarray.core.coordinate_transform import CoordinateTransform
 from xarray.core.nputils import NumpyVIndexAdapter
 from xarray.core.types import T_Xarray
@@ -2079,9 +2079,7 @@ class PandasIndexingAdapter(IndexingAdapter):
             # dtype so timedelta64 and non-ns datetime64 units survive scalar
             # indexing. Other dtypes keep the historical datetime64[ns] result.
             dtype = self._get_numpy_dtype()
-            if np.issubdtype(dtype, np.datetime64) or np.issubdtype(
-                dtype, np.timedelta64
-            ):
+            if dtypes.is_datetime_like(dtype):
                 # .item() turns NaT into None; [()] keeps the numpy scalar.
                 item = np.array("NaT", dtype=dtype)[()]
             else:
