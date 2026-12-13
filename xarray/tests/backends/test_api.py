@@ -2117,18 +2117,24 @@ def test_open_dataset_from_path_names(
 
 @requires_dask
 @requires_scipy_or_netCDF4
-def test_open_dataset_replaced_file_names(tmp_path: Path) -> None:
-    # GH12049: a file replaced by another one with the same mtime gets other names
+@pytest.mark.parametrize("in_place", [False, True])
+def test_open_dataset_replaced_file_names(tmp_path: Path, in_place: bool) -> None:
+    # GH12049: a file replaced by another one with the same mtime gets other names,
+    # whether it is renamed over the file (rsync -t) or written into it (cp -p)
     path = tmp_path / "test.nc"
     replacement = tmp_path / "replacement.nc"
     Dataset({"a": ("x", np.zeros(4))}).to_netcdf(path)
     with open_dataset(path, chunks={}) as ds:
         name = ds["a"].data.name
 
-    Dataset({"a": ("x", np.ones(4))}).to_netcdf(replacement)
+    Dataset({"a": ("x", np.ones(8))}).to_netcdf(replacement)
     mtime_ns = path.stat().st_mtime_ns
-    os.utime(replacement, ns=(mtime_ns, mtime_ns))
-    os.replace(replacement, path)
+    if in_place:
+        path.write_bytes(replacement.read_bytes())
+        os.utime(path, ns=(mtime_ns, mtime_ns))
+    else:
+        os.utime(replacement, ns=(mtime_ns, mtime_ns))
+        os.replace(replacement, path)
     with open_dataset(path, chunks={}) as ds:
         assert ds["a"].data.name != name
 

@@ -686,19 +686,27 @@ def test_file_manager_dask_tokenize(tmp_path: Path) -> None:
 
 
 @requires_dask
-def test_file_manager_dask_tokenize_replaced_file(tmp_path: Path) -> None:
-    # GH12049: a file replaced by another one with the same mtime has another token
+@pytest.mark.parametrize("in_place", [False, True])
+def test_file_manager_dask_tokenize_replaced_file(
+    tmp_path: Path, in_place: bool
+) -> None:
+    # GH12049: a file replaced by another one with the same mtime has another token,
+    # whether it is renamed over the file (rsync -t) or written into it (cp -p)
     from dask.base import tokenize
 
     path = tmp_path / "test.txt"
     replacement = tmp_path / "replacement.txt"
     path.write_text("foo")
-    replacement.write_text("bar")
+    replacement.write_text("foobar")
     token = tokenize(CachingFileManager(open, str(path), mode="r"))
 
     mtime_ns = path.stat().st_mtime_ns
-    os.utime(replacement, ns=(mtime_ns, mtime_ns))
-    os.replace(replacement, path)
+    if in_place:
+        path.write_text(replacement.read_text())
+        os.utime(path, ns=(mtime_ns, mtime_ns))
+    else:
+        os.utime(replacement, ns=(mtime_ns, mtime_ns))
+        os.replace(replacement, path)
     assert tokenize(CachingFileManager(open, str(path), mode="r")) != token
 
 
