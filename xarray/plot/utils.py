@@ -695,6 +695,9 @@ def _valid_numpy_subdtype(x, numpy_types):
     for t in numpy_types:
         assert not np.issubdtype(np.generic, t)
 
+    if not isinstance(x.dtype, np.dtype):
+        return False
+
     return any(np.issubdtype(x.dtype, t) for t in numpy_types)
 
 

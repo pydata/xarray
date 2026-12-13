@@ -1017,6 +1017,21 @@ def test_min_count_specific(use_dask, func, dim):
 
 
 @pytest.mark.parametrize("func", ["sum", "prod"])
+@pytest.mark.parametrize("min_count", [2, 3])
+def test_min_count_object_all_dims(use_dask: bool, func: str, min_count: int) -> None:
+    # reducing an object array over all dims must respect min_count
+    values = np.array([[2.0, np.nan], [np.nan, 2.0]])
+    da = DataArray(values.astype(object), dims=("a", "b"))
+    if use_dask:
+        da = da.chunk({"a": 1})
+    actual = getattr(da, func)(skipna=True, min_count=min_count)
+    expected = getattr(DataArray(values, dims=("a", "b")), func)(
+        skipna=True, min_count=min_count
+    )
+    assert_allclose(actual, expected)
+
+
+@pytest.mark.parametrize("func", ["sum", "prod"])
 def test_min_count_dataset(func):
     da = construct_dataarray(2, dtype=float, contains_nan=True, dask=False)
     ds = Dataset({"var1": da}, coords={"scalar": 0})
