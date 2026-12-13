@@ -9120,6 +9120,10 @@ class Dataset(
                 coord_data = to_like_array(coord_var.data, like=v.data)
                 if _contains_datetime_like_objects(v):
                     v = datetime_to_numeric(v, datetime_unit=datetime_unit)
+                elif v.dtype.kind in "biu":
+                    # adding neighbouring samples would overflow, or act as
+                    # logical or for bool (GH12031)
+                    v = v.astype(float)
                 if cumulative:
                     integ = duck_array_ops.cumulative_trapezoid(
                         v.data, coord_data, axis=v.get_axis_num(dim)
