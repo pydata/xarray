@@ -370,7 +370,7 @@ class StringAccessor[T_DataArray: DataArray]:
         if getattr(pat, "dtype", None) != np.object_:
             pat = self._stringify(pat)
 
-        def func(x):
+        def func(x: str | bytes | Pattern) -> Pattern:
             return re.compile(x, flags=flags)
 
         return _apply_pattern_ufunc(pat, func, np.object_)
@@ -2633,14 +2633,13 @@ class StringAccessor[T_DataArray: DataArray]:
             return self._obj.copy().expand_dims({dim: 0}, axis=-1)
 
         f_count = lambda x, isep: max(len(func(x, isep, maxsplit)), 1)
-        maxsplit = (
-            int(self._apply(func=f_count, func_args=(sep,), dtype=np.int_).max()) - 1
-        )
+        nparts = int(self._apply(func=f_count, func_args=(sep,), dtype=np.int_).max())
+        dtype = self._obj.dtype
 
-        def _dosplit(mystr, sep, maxsplit=maxsplit, dtype=self._obj.dtype):
-            res = func(mystr, sep, maxsplit)
-            if len(res) < maxsplit + 1:
-                pad = [""] * (maxsplit + 1 - len(res))
+        def _dosplit(mystr: str | bytes, sep: str | bytes | None) -> np.ndarray:
+            res = func(mystr, sep, nparts - 1)
+            if len(res) < nparts:
+                pad = [""] * (nparts - len(res))
                 if pre:
                     res += pad
                 else:
@@ -2655,7 +2654,7 @@ class StringAccessor[T_DataArray: DataArray]:
                 func_args=(sep,),
                 dtype=np.object_,
                 output_core_dims=[[dim]],
-                output_sizes={dim: maxsplit + 1},
+                output_sizes={dim: nparts},
             )
         )
 
