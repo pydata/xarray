@@ -977,9 +977,7 @@ class TestDask(DatasetIOBase):
         yield Dataset()
 
     @contextlib.contextmanager
-    def roundtrip(
-        self, data, save_kwargs=None, open_kwargs=None, allow_cleanup_failure=False
-    ):
+    def roundtrip(self, data, save_kwargs=None, open_kwargs=None):
         yield data.chunk()
 
     # Override methods in DatasetIOBase - not applicable to dask
@@ -1556,8 +1554,8 @@ class TestDask(DatasetIOBase):
 
         original = Dataset({"foo": ("x", np.random.randn(10))}).chunk()
         datasets = [original.isel(x=slice(5)), original.isel(x=slice(5, 10))]
-        with create_tmp_file(allow_cleanup_failure=ON_WINDOWS) as tmp1:
-            with create_tmp_file(allow_cleanup_failure=ON_WINDOWS) as tmp2:
+        with create_tmp_file() as tmp1:
+            with create_tmp_file() as tmp2:
                 delayed_obj = save_mfdataset(
                     datasets, [tmp1, tmp2], engine=self.engine, compute=False
                 )

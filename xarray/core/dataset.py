@@ -1367,7 +1367,11 @@ class Dataset(
 
         indexes = filter_indexes_from_coords(self._indexes, set(coords))
 
-        return DataArray(variable, coords, name=name, indexes=indexes, fastpath=True)
+        data_array = DataArray(
+            variable, coords, name=name, indexes=indexes, fastpath=True
+        )
+        data_array.set_close(self._close)
+        return data_array
 
     @override
     @property
