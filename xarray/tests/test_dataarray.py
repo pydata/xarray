@@ -50,6 +50,7 @@ from xarray.tests import (
     has_pyarrow,
     raise_if_dask_computes,
     requires_bottleneck,
+    requires_cftime,
     requires_cupy,
     requires_dask,
     requires_iris,
@@ -985,6 +986,19 @@ class TestDataArray:
             coords={"x": [1, 2, 3], "non-dim": ("x", [0, 2, 4])},
         )
         da[dict(x=ind)] = value  # should not raise
+
+    def test_setitem_tuple_indexer(self) -> None:
+        # regression test for GH10387: (dims, data) tuples work in __getitem__
+        # and should work the same way in __setitem__
+        indexer = np.array([0, 1, 0])
+        actual = DataArray(np.zeros((2, 3)), dims=("a", "b"))
+        actual[("b", indexer),] += 1
+
+        expected = DataArray(np.zeros((2, 3)), dims=("a", "b"))
+        expected[Variable("b", indexer),] += 1
+
+        assert_identical(actual, expected)
+        np.testing.assert_array_equal(actual.values, [[1, 0, 1], [0, 1, 0]])
 
     def test_setitem_vectorized(self) -> None:
         # Regression test for GH:7030
@@ -5153,6 +5167,40 @@ class TestDataArray:
         fit = da.curvefit(coords="t", func=np.power, reduce_dims="x", param_names=["a"])
         assert "a" in fit.param
         assert "x" not in fit.dims
+
+    @requires_scipy
+    @pytest.mark.parametrize("unit", ["ns", "us", "s"])
+    def test_curvefit_datetime(
+        self, use_dask: bool, unit: Literal["ns", "us", "s"]
+    ) -> None:
+        # datetime coords are converted to ns since 1970, as in polyfit,
+        # whatever the resolution of the coordinate
+        def linear(x: np.ndarray, a: float, b: float) -> np.ndarray:
+            return a * x + b
+
+        time = pd.date_range("2000-01-01", periods=10, freq="h").as_unit(unit)
+        da = DataArray(2 * np.arange(10.0) + 1, dims="time", coords={"time": time})
+        if use_dask:
+            da = da.chunk()
+
+        fit = da.curvefit("time", linear).curvefit_coefficients
+        expected = da.polyfit("time", 1).polyfit_coefficients
+        np.testing.assert_allclose(fit.values, expected.values, rtol=1e-6)
+
+    @requires_scipy
+    @requires_cftime
+    def test_curvefit_cftime(self) -> None:
+        def linear(x: np.ndarray, a: float, b: float) -> np.ndarray:
+            return a * x + b
+
+        time = xr.date_range(
+            "2000-01-01", periods=10, freq="h", calendar="noleap", use_cftime=True
+        )
+        da = DataArray(2 * np.arange(10.0) + 1, dims="time", coords={"time": time})
+
+        fit = da.curvefit("time", linear).curvefit_coefficients
+        expected = da.polyfit("time", 1).polyfit_coefficients
+        np.testing.assert_allclose(fit.values, expected.values, rtol=1e-6)
 
     def test_curvefit_helpers(self) -> None:
         def exp_decay(t, n0, tau=1):

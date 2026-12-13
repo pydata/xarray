@@ -246,7 +246,7 @@ class TestH5NetCDFData(NetCDF4Base):
         with self.roundtrip(expected) as actual:
             assert_equal(expected, actual)
 
-    def test_phony_dims_warning(self) -> None:
+    def test_phony_dims(self) -> None:
         import h5py
 
         foo_data = np.arange(125).reshape(5, 5, 5)
@@ -259,14 +259,13 @@ class TestH5NetCDFData(NetCDF4Base):
                     fx = f.create_group(grp)
                     for k, v in var.items():
                         fx.create_dataset(k, data=v)
-            with pytest.warns(UserWarning, match="The 'phony_dims' kwarg"):
-                with xr.open_dataset(tmp_file, engine="h5netcdf", group="bar") as ds:
-                    assert ds.sizes == {
-                        "phony_dim_0": 5,
-                        "phony_dim_1": 5,
-                        "phony_dim_2": 5,
-                        "phony_dim_3": 25,
-                    }
+            with xr.open_dataset(tmp_file, engine="h5netcdf", group="bar") as ds:
+                assert ds.sizes == {
+                    "phony_dim_0": 5,
+                    "phony_dim_1": 5,
+                    "phony_dim_2": 5,
+                    "phony_dim_3": 25,
+                }
 
 
 @requires_h5netcdf

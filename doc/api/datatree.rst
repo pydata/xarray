@@ -104,6 +104,7 @@ For manipulating, traversing, navigating, or mapping over the tree structure.
    DataTree.match
    DataTree.filter
    DataTree.filter_like
+   DataTree.prune
 
 Pathlib-like Interface
 ----------------------
@@ -243,7 +244,6 @@ Index into all nodes in the subtree simultaneously.
 ..    :toctree: ../generated/
 
 ..    DataTree.map
-..    DataTree.reduce
 ..    DataTree.diff
 ..    DataTree.quantile
 ..    DataTree.differentiate
@@ -262,6 +262,7 @@ Aggregate data in all nodes in the subtree simultaneously.
 
    DataTree.all
    DataTree.any
+   DataTree.count
    DataTree.max
    DataTree.min
    DataTree.mean
@@ -272,6 +273,7 @@ Aggregate data in all nodes in the subtree simultaneously.
    DataTree.var
    DataTree.cumsum
    DataTree.cumprod
+   DataTree.reduce
 
 ndarray methods
 ---------------

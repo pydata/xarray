@@ -77,16 +77,32 @@ def test_dask() -> None:
         pytest.param(lambda s: s.repeat(2), id="repeat"),
         pytest.param(lambda s: s.find("b", 1), id="find"),
         pytest.param(lambda s: s.contains("b", regex=False), id="contains"),
+        pytest.param(lambda s: s.upper(), id="upper"),
+        pytest.param(lambda s: s.title(), id="title"),
+        pytest.param(lambda s: s.replace("b", "BB", regex=True), id="replace-regex"),
+        pytest.param(lambda s: s.slice(1, None, 2), id="slice"),
+        pytest.param(lambda s: s.slice_replace(1, 2, "XYZ"), id="slice_replace"),
+        pytest.param(lambda s: s.get(1), id="get"),
+        pytest.param(lambda s: s.get(9, default="none"), id="get-default"),
+        pytest.param(lambda s: s + "xyz", id="add"),
+        pytest.param(lambda s: s.cat("xyz", "u", sep="--"), id="cat"),
+        pytest.param(lambda s: s.pad(12, fillchar="*"), id="pad"),
+        pytest.param(lambda s: s.partition(dim="p", sep="l"), id="partition"),
+        pytest.param(lambda s: s.extract(r"(\w)(\w+)", dim="g"), id="extract"),
     ],
 )
-def test_dask_string_results(dtype, func: Callable) -> None:
-    # results used to be truncated to a single character with dask
-    values = xr.DataArray(["  abc ", "Hello World", "ab", ""], dims="x").astype(dtype)
+@pytest.mark.parametrize("chunks", [1, 2])
+def test_dask_string_results(dtype, func: Callable, chunks: int) -> None:
+    # results used to be truncated to the width of the first chunk, or even a
+    # single character with dask
+    values = xr.DataArray(["ab", "  abc ", "Hello World", ""], dims="x").astype(dtype)
 
     expected = func(values.str)
-    result = func(values.chunk(x=2).str).compute()
+    lazy = func(values.chunk(x=chunks).str)
+    result = lazy.compute()
 
     assert_equal(result, expected)
+    assert result.dtype == lazy.dtype
 
 
 def test_count(dtype) -> None:
@@ -3867,3 +3883,76 @@ def test_format_object_dtype() -> None:
 
     assert result.dtype == np.object_
     assert_equal(result, expected)
+
+
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        pytest.param(np.dtypes.StringDType(), id="default"),
+        pytest.param(np.dtypes.StringDType(na_object=np.nan), id="na_object=nan"),
+        pytest.param(np.dtypes.StringDType(na_object=None), id="na_object=None"),
+    ],
+)
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda da: da.str + "z", id="add"),
+        pytest.param(lambda da: da.str.cat(da, sep="-"), id="cat"),
+        pytest.param(lambda da: da.str.join("x", sep="-"), id="join"),
+        pytest.param(lambda da: da.str.split(dim="p", sep="_"), id="split"),
+        pytest.param(lambda da: da.str.rsplit(dim="p", sep="_"), id="rsplit"),
+        pytest.param(lambda da: da.str.partition(dim="p", sep="_"), id="partition"),
+        pytest.param(lambda da: da.str.rpartition(dim="p", sep="_"), id="rpartition"),
+        pytest.param(lambda da: da.str.extract(r"(.)_(.)", dim="g"), id="extract"),
+        pytest.param(
+            lambda da: da.str.extractall(r"(.)", group_dim="g", match_dim="m"),
+            id="extractall",
+        ),
+    ],
+)
+def test_stringdtype_result_keeps_na_object(dtype: np.dtype, func: Callable) -> None:
+    # GH11785: casting the result with astype("T") dropped the na_object
+    da = xr.DataArray(np.array(["a_b", "cd_e"], dtype=dtype), dims="x")
+    expected = func(xr.DataArray(["a_b", "cd_e"], dims="x"))
+
+    result = func(da)
+
+    assert result.dtype == dtype
+    assert result.values.tolist() == expected.values.tolist()
+
+
+@pytest.mark.parametrize(
+    "obj_dtype",
+    [
+        pytest.param(np.str_, id="str"),
+        pytest.param(np.dtypes.StringDType(), id="StringDType"),
+    ],
+)
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda da, other: da.str.contains(other), id="contains"),
+        pytest.param(lambda da, other: da.str.cat(other, sep="-"), id="cat"),
+        pytest.param(lambda da, other: da.str + other, id="add"),
+        pytest.param(lambda da, other: da.str.replace("a", other), id="replace"),
+        pytest.param(lambda da, other: da.str.startswith(other), id="startswith"),
+    ],
+)
+def test_stringdtype_argument(obj_dtype: np.dtype | type, func: Callable) -> None:
+    # GH11785: StringDType arguments can't be cast to "U" with astype("U")
+    values = xr.DataArray(["abc", "a_b"], dims="x")
+    other = xr.DataArray(["a", "_"], dims="x")
+
+    result = func(values.astype(obj_dtype), other.astype(np.dtypes.StringDType()))
+    expected = func(values, other)
+    assert result.values.tolist() == expected.values.tolist()
+
+
+def test_stringdtype_argument_missing_value_not_stringified() -> None:
+    # GH11785: missing values must not silently become "nan"
+    values = xr.DataArray(["abc", "a_b"], dims="x")
+    other = xr.DataArray(
+        np.array(["a", None], dtype=np.dtypes.StringDType(na_object=None)), dims="x"
+    )
+    with pytest.raises((TypeError, ValueError)):
+        values.str + other
