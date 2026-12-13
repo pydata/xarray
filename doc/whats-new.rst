@@ -66,8 +66,6 @@ Bug Fixes
   NaN where the window is not filled, like the other backends
   (:pull:`11977`).
   By `sohailshk <https://github.com/sohailshk>`_.
-- Weighted quantiles now return an empty result when an unreduced dimension has
-  length zero.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
@@ -166,6 +164,11 @@ Bug Fixes
   datetime.timedelta object or an offset string that can be converted to a
   timedelta`` (:pull:`11948`).
   By `Jyotishman Das <https://github.com/rishi02102017>`_.
+- :py:func:`apply_ufunc` with ``vectorize=True`` no longer raises when a
+  broadcast dimension has length zero and the function returns new output core
+  dimensions, which also fixes weighted quantiles with an empty unreduced
+  dimension (:pull:`12060`).
+  By `Samarth Sharma <https://github.com/samarth-7-cpu>`_.
 
 
 Documentation

@@ -745,9 +745,9 @@ def test_weighted_quantile_3D(dim, q, add_nans, skipna):
 @pytest.mark.parametrize(
     ("q", "dims", "shape"),
     [
-        (0.5, ("station",), (0,)),
-        ([0.25, 0.75], ("quantile", "station"), (2, 0)),
-        ([], ("quantile", "station"), (0, 0)),
+        pytest.param(0.5, ("station",), (0,), id="scalar_q"),
+        pytest.param([0.25, 0.75], ("quantile", "station"), (2, 0), id="list_q"),
+        pytest.param([], ("quantile", "station"), (0, 0), id="empty_q"),
     ],
 )
 def test_weighted_quantile_empty_unreduced_dimension(

@@ -451,7 +451,6 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         da, weights = align(da, self.weights, join="inner")
         da, weights = broadcast(da, weights)
 
-        loop_dims = tuple(d for d in da.dims if d not in dim)
         result = apply_ufunc(
             _weighted_quantile_1d,
             da,
@@ -461,7 +460,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
             output_dtypes=[np.float64],
             dask_gufunc_kwargs=dict(output_sizes={"quantile": len(q)}),
             dask="parallelized",
-            vectorize=loop_dims if any(da.sizes[d] == 0 for d in loop_dims) else True,
+            vectorize=True,
             kwargs={"q": q, "skipna": skipna},
         )
 
