@@ -1,21 +1,30 @@
 import datetime
 import inspect
+import pydoc
 import os
 import pathlib
 import subprocess
 import sys
 from contextlib import suppress
 from textwrap import dedent, indent
+from typing import Any, get_origin
 import packaging.version
 import sphinx_autosummary_accessors
 import yaml
+from docutils import nodes
+from docutils.utils import get_source_line
+from sphinx.addnodes import pending_xref
 from sphinx.application import Sphinx
+from sphinx.domains import Domain
+from sphinx.environment import BuildEnvironment
+from sphinx.ext import intersphinx
 from sphinx.ext.autodoc import (
     AttributeDocumenter,
     MethodDocumenter,
     PropertyDocumenter,
 )
 from sphinx.util import logging
+from sphinx.util.docstrings import prepare_docstring
 
 import xarray
 
@@ -88,6 +97,22 @@ nb_execution_show_tb = True
 
 # AutoDoc configuration
 autosummary_generate = True
+
+# Warn about all references that can't be resolved, see ``warn_missing_reference``
+# for the ones that are ignored.
+nitpicky = True
+nitpick_ignore_regex = [
+    # not in the API reference yet
+    (r"py:.*", r"(xarray\.)?NamedArray(\..*)?"),
+    (r"py:.*", r"xarray\.core\.accessor_dt\.CombinedDatetimelikeAccessor"),
+    # not in the intersphinx inventories of these packages
+    (r"py:.*", r"cubed\.(array_api|Array\.chunks|core\..*)"),
+    (r"py:.*", r"dask\.array(\.cumreduction)?"),
+    (r"py:.*", r"hypothesis\.extra\.array_api"),
+    (r"py:.*", r"opt_einsum\.contract"),
+    # the command line tool
+    (r"py:.*", r"ncdump"),
+]
 autodoc_typehints = "none"
 
 # Napoleon configuration
@@ -572,7 +597,137 @@ class CanonicalAttributeDocumenter(_CanonicalMemberMixin, AttributeDocumenter):
         return None
 
 
-def setup(app: Sphinx):
+_ALIAS_PREFIXES = {"xr.": "xarray.", "np.": "numpy.", "pd.": "pandas."}
+
+
+def _reference_candidates(target: str) -> list[str]:
+    """Alternative spellings of a reference target, in the order to try them.
+
+    Names in docstrings are resolved relative to the module of the documented
+    object, so e.g. ``DataArray.mean`` in the "See Also" section of
+    ``xarray.core.groupby.DataArrayGroupBy.mean`` is not found.
+    """
+    for alias, module in _ALIAS_PREFIXES.items():
+        if target.startswith(alias):
+            target = module + target.removeprefix(alias)
+    candidates = [target]
+    if not target.startswith(("xarray.", "numpy.", "pandas.")):
+        candidates.append(f"xarray.{target}")
+    # private paths of public objects, e.g. xarray.core.dataarray.DataArray
+    parts = target.split(".")
+    if parts[0] == "xarray" and len(parts) > 2:
+        public = f"xarray.{parts[-1]}"
+        obj = pydoc.locate(target)
+        if obj is not None and obj is pydoc.locate(public):
+            candidates.append(public)
+    return candidates
+
+
+def resolve_relative_reference(
+    app: Sphinx, env: BuildEnvironment, node: pending_xref, contnode: nodes.TextElement
+) -> nodes.reference | None:
+    """Resolve python references that sphinx can't find with their spelling."""
+    if node.get("refdomain") != "py":
+        return None
+    target = node["reftarget"]
+    candidates = _reference_candidates(target)
+    if node["reftype"] == "obj":
+        candidates.remove(target)
+    py_domain = env.get_domain("py")
+    for candidate in candidates:
+        # also match e.g. numpy ufuncs, which are documented as data, with :func:
+        resolved = py_domain.resolve_xref(
+            env, node["refdoc"], app.builder, "obj", candidate, node, contnode
+        )
+        if resolved is not None:
+            return resolved
+        new_node = node.deepcopy()
+        new_node["reftarget"] = candidate
+        new_node["reftype"] = "obj"
+        resolved = intersphinx.missing_reference(app, env, new_node, contnode)
+        if resolved is not None:
+            return resolved
+    return None
+
+
+def _is_external_accessor(target: str) -> bool:
+    """Whether ``target`` is an accessor of another package.
+
+    They are declared in ``xarray.accessors`` for type checkers, so the class
+    pages list them, but they are documented by their packages.
+    """
+    owner_name, _, name = target.rpartition(".")
+    owner = pydoc.locate(owner_name)
+    return inspect.isclass(owner) and any(
+        cls.__module__ == "xarray.accessors" and name in inspect.get_annotations(cls)
+        for cls in inspect.getmro(owner)
+    )
+
+
+def _is_defined_outside_xarray(name: str) -> bool:
+    """Whether the object documented as ``name`` comes from another package.
+
+    E.g. the methods ``CFTimeIndex`` inherits from ``pandas.Index`` or the
+    ufuncs that copy the numpy docstrings.
+    """
+    if not name.startswith("xarray.") or name.startswith("xarray.ufuncs."):
+        return True
+    obj = pydoc.locate(name)
+    obj = getattr(obj, "fget", obj)
+    module = getattr(obj, "__module__", None)
+    return isinstance(module, str) and not module.startswith("xarray")
+
+
+def warn_missing_reference(app: Sphinx, domain: Domain, node: pending_xref) -> bool | None:
+    """Don't warn about some of the references that can't be resolved.
+
+    Returns True to silence the warning and None to emit it.
+    """
+    source, _ = get_source_line(node)
+    if source and "docstring of " in source:
+        documented = source.split("docstring of ", 1)[1].split(":", 1)[0]
+        if _is_defined_outside_xarray(documented):
+            return True
+        # types in the parameter and return sections, which are not checked yet
+        if node.get("reftype") == "class":
+            return True
+    target = node.get("reftarget", "")
+    if _is_external_accessor(target):
+        return True
+    # members inherited from pandas, which the class pages list (e.g. the
+    # CFTimeIndex members, which depend on the pandas version)
+    if (
+        target.startswith("xarray.")
+        and not target.startswith("xarray.ufuncs.")
+        and _is_defined_outside_xarray(target)
+    ):
+        return True
+    return None
+
+
+def use_docstring_of_generic_class(
+    app: Sphinx,
+    what: str,
+    name: str,
+    obj: Any,
+    options: dict[str, Any],
+    lines: list[str],
+) -> None:
+    """Document subscripted generics like ``StringAccessor["DataArray"]`` (which
+    ``DataArray.str`` returns on the class) with the docstring of the class
+    instead of the one of typing's generic alias."""
+    origin = get_origin(obj)
+    if isinstance(origin, type) and origin.__module__.startswith("xarray."):
+        lines[:] = prepare_docstring(origin.__doc__ or "")
+
+
+def setup(app: Sphinx) -> None:
+    # before napoleon converts the docstring (priority 500)
+    app.connect(
+        "autodoc-process-docstring", use_docstring_of_generic_class, priority=100
+    )
+    app.connect("missing-reference", resolve_relative_reference)
+    app.connect("warn-missing-reference", warn_missing_reference)
     app.connect("html-page-context", html_page_context)
     # run after sphinx.ext.intersphinx loaded the inventories (priority 500)
     app.connect("builder-inited", check_intersphinx_inventories, priority=900)
