@@ -937,17 +937,36 @@ class DataArray(
         return self.variable.to_numpy()
 
     def as_numpy(self) -> Self:
-        """Coerces wrapped data and coordinates into numpy arrays, returning a DataArray.
+        """Coerces wrapped data and unindexed coordinates into numpy arrays, returning a DataArray.
+
+        Indexed coordinates are left unchanged to keep them in sync with their
+        associated indexes.
 
         See Also
         --------
         DataArray.to_numpy : Same but returns only the data as a numpy.ndarray object.
-        Dataset.as_numpy : Converts all variables in a Dataset.
+        Dataset.as_numpy : Converts data variables and unindexed coordinates in a Dataset.
         DataArray.values
         DataArray.data
         """
-        coords = {k: v.as_numpy() for k, v in self._coords.items()}
-        return self._replace(self.variable.as_numpy(), coords, indexes=self._indexes)
+        indexes, index_vars = self.xindexes.copy_indexes(deep=False)
+        coords = {
+            k: (
+                index_vars[k]._copy(deep=False)
+                if k in index_vars and index_vars[k] is v
+                else index_vars[k]
+                if k in index_vars
+                else v._copy(deep=False)
+                if k in self._indexes
+                else v.as_numpy()
+            )
+            for k, v in self._coords.items()
+        }
+        if self.name in self._indexes and self._variable is self._coords.get(self.name):
+            variable = coords[self.name]
+        else:
+            variable = self.variable.as_numpy()
+        return self._replace(variable, coords, indexes=indexes)
 
     @property
     def _in_memory(self) -> bool:
