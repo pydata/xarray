@@ -77,6 +77,41 @@ def test_rolling_argminmax_ties_with_padding(
             np.testing.assert_array_equal(result.values, expected)
 
 
+@requires_numbagg
+@pytest.mark.parametrize("center", [True, False])
+@pytest.mark.parametrize("name", ["sum", "mean"])
+@pytest.mark.parametrize("window", [4, 7])
+@pytest.mark.parametrize("min_periods", [None, 1])
+def test_rolling_window_larger_than_array_numbagg(
+    name: str, window: int, center: bool, min_periods: int | None
+) -> None:
+    # numbagg raises "window not in valid range" for windows larger than the array
+    da = DataArray([1.0, 2.0, 3.0], dims="x")
+    rolling = da.rolling(x=window, center=center, min_periods=min_periods)
+    with set_options(use_numbagg=True, use_bottleneck=False):
+        result = getattr(rolling, name)()
+    with set_options(use_numbagg=False, use_bottleneck=False):
+        expected = getattr(rolling, name)()
+    assert_identical(result, expected)
+
+
+@requires_numbagg
+@pytest.mark.parametrize("dim", ["x", "y"])
+@pytest.mark.parametrize("name", ["sum", "mean"])
+@pytest.mark.parametrize("window", [4, 7])
+def test_rolling_window_larger_than_array_numbagg_2d(
+    dim: str, name: str, window: int
+) -> None:
+    # the window is compared with the size of the rolled dimension, not the array size
+    da = DataArray(np.arange(6.0).reshape(2, 3), dims=("y", "x"))
+    rolling = da.rolling({dim: window}, min_periods=1)
+    with set_options(use_numbagg=True, use_bottleneck=False):
+        result = getattr(rolling, name)()
+    with set_options(use_numbagg=False, use_bottleneck=False):
+        expected = getattr(rolling, name)()
+    assert_identical(result, expected)
+
+
 def test_cumulative_vs_cum(d) -> None:
     result = d.cumulative("z").sum()
     expected = d.cumsum("z")
