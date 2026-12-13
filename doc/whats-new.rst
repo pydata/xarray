@@ -61,10 +61,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- ``slinear`` interpolation now preserves entirely missing batch slices without
-  passing them to SciPy's spline solver. This also avoids an error when an earlier
-  independent interpolation fills an out-of-bounds slice with NaN.
-  By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
@@ -179,6 +175,12 @@ Bug Fixes
   ``extract`` and ``extractall``) instead of returning a default
   ``StringDType()`` (:issue:`11785`, :pull:`11978`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- Interpolating over multiple dimensions with ``method="slinear"`` no longer
+  raises ``ValueError: RHS must contain only finite numbers`` if the data
+  contains NaN, e.g. after interpolating out of bounds along another dimension.
+  It now uses SciPy's ``"linear"`` method, which gives the same result
+  (:pull:`12038`).
+  By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
 
 
 Documentation
