@@ -1274,9 +1274,15 @@ def _cftime_range(
         )
 
     if len(dates) and inclusive != "both":
+        # Like pandas, a bound that was not given is the first or last
+        # generated date, so that ``inclusive`` also applies with ``periods``.
+        if start is None:
+            start = dates[0]
+        if end is None:
+            end = dates[-1]
         if inclusive != "left" and dates[0] == start:
             dates = dates[1:]
-        if inclusive != "right" and dates[-1] == end:
+        if inclusive != "right" and len(dates) and dates[-1] == end:
             dates = dates[:-1]
 
     return CFTimeIndex(dates, name=name)

@@ -1546,6 +1546,27 @@ def test_as_timedelta_not_implemented_error():
         tick.as_timedelta()
 
 
+@pytest.mark.parametrize("inclusive", ["both", "left", "right", "neither"])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(start="2000-01-01", periods=4, freq="D"),
+        dict(end="2000-01-06", periods=4, freq="D"),
+        dict(start="2000-01-01", periods=4, freq="-1D"),
+        dict(start="2000-01-31", periods=3, freq="2ME"),
+        dict(start="2000-01-01", periods=1, freq="D"),
+    ],
+)
+def test_cftime_range_inclusive_with_periods(kwargs, inclusive) -> None:
+    # With periods, a bound that is not given is the first or last generated
+    # date, as in pandas.date_range.
+    result = date_range(**kwargs, inclusive=inclusive, use_cftime=True)
+    expected = pd.date_range(**kwargs, inclusive=inclusive)
+    assert [date.isoformat() for date in result] == [
+        date.isoformat() for date in expected.to_pydatetime()
+    ]
+
+
 def test_cftime_or_date_range_invalid_inclusive_value(use_cftime: bool) -> None:
     with pytest.raises(ValueError, match="nclusive"):
         date_range("2000", periods=3, inclusive="foo", use_cftime=use_cftime)  # type: ignore[arg-type]
