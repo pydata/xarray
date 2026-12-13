@@ -32,10 +32,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- :py:meth:`Dataset.swap_dims` and :py:meth:`DataArray.swap_dims` no longer
-  drop the index of indexed non-dimension coordinates, such as multi-index
-  levels, whose dimensions are not being swapped (:issue:`8914`).
-  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
@@ -107,6 +103,12 @@ Bug Fixes
 - Assigning to a :py:class:`DataArray` or :py:class:`Dataset` with a ``(dims, data)``
   tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
   the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- :py:meth:`Dataset.swap_dims` and :py:meth:`DataArray.swap_dims` no longer
+  drop the index of indexed non-dimension coordinates, such as multi-index
+  levels, whose dimensions are not being swapped, and create a new index when
+  swapping to a coordinate whose index is along the old dimension
+  (:issue:`8914`, :pull:`11894`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 
 

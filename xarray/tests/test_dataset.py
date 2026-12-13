@@ -3766,6 +3766,31 @@ class TestDataset:
         assert actual.xindexes["a"] is original.xindexes["a"]
         assert_identical(actual.sel(a=1).v, original.sel(a=1).v)
 
+    def test_swap_dims_to_indexed_coordinate(self) -> None:
+        # the index of the new dimension coordinate is along the old dimension
+        midx_coords = Coordinates.from_pandas_multiindex(
+            pd.MultiIndex.from_arrays([[0, 0, 1], [0, 1, 0]], names=["a", "b"]), "t"
+        )
+        original = Dataset({"v": ("t", [1.0, 2.0, 3.0])}, coords=midx_coords)
+
+        actual = original.swap_dims({"t": "a"})
+        expected = Dataset(
+            {"v": ("a", [1.0, 2.0, 3.0])},
+            coords={
+                "a": [0, 0, 1],
+                "t": ("a", original.t.values),
+                "b": ("a", [0, 1, 0]),
+            },
+        )
+        assert_identical(actual, expected)
+
+        original = Dataset(
+            {"v": ("x", [1.0, 2.0])}, coords={"y": ("x", [5, 6])}
+        ).set_xindex("y")
+        actual = original.swap_dims({"x": "y"})
+        expected = Dataset({"v": ("y", [1.0, 2.0])}, coords={"y": [5, 6]})
+        assert_identical(actual, expected)
+
     def test_to_array_deprecated(self) -> None:
         ds = Dataset({"a": 1, "b": ("x", [1, 2, 3])}, coords={"c": 42})
         expected = ds.to_dataarray("abc", name="foo")
