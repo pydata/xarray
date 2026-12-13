@@ -5653,6 +5653,30 @@ class TestDataset:
         expected = expected.rename({"variable": "abc"}).rename("foo")
         assert_identical(expected, actual)
 
+    def test_to_dataarray_drops_coords_on_unused_dims(self) -> None:
+        ds = Dataset({"a": 1}, coords={"x": [1, 2], "c": 42})
+        actual = ds.to_dataarray()
+        expected = DataArray([1], coords={"c": 42, "variable": ["a"]}, dims="variable")
+        assert_identical(expected, actual)
+        assert "x" not in actual.xindexes
+
+    @pytest.mark.parametrize(
+        ("coords", "expected_coords"),
+        [({}, {}), ({"x": [1, 2], "c": 42}, {"c": 42})],
+    )
+    def test_to_dataarray_no_data_vars(
+        self, coords: dict[str, Any], expected_coords: dict[str, Any]
+    ) -> None:
+        ds = Dataset(coords=coords, attrs={"foo": "bar"})
+        actual = ds.to_dataarray()
+        expected = DataArray(
+            np.empty((0,)),
+            coords=expected_coords | {"variable": np.array([], dtype=object)},
+            dims="variable",
+            attrs={"foo": "bar"},
+        )
+        assert_identical(expected, actual)
+
     def test_to_and_from_dataframe(self) -> None:
         x = np.random.randn(10)
         y = np.random.randn(10)
