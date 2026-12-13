@@ -3209,6 +3209,14 @@ class TestDataset:
         with pytest.raises(ValueError):
             data.drop(dim="x", x="a")
 
+    @pytest.mark.parametrize("position", [1, -2, [1]])
+    def test_drop_isel_duplicate_labels(self, position: int | list[int]) -> None:
+        ds = Dataset({"a": ("x", [10, 20, 30])}, coords={"x": [0, 1, 1]})
+
+        actual = ds.drop_isel(x=position)
+
+        assert_identical(actual, ds.isel(x=[0, 2]))
+
     def test_drop_labels_by_position(self) -> None:
         data = Dataset(
             {"A": (["x", "y"], np.random.randn(2, 6)), "x": ["a", "b"], "y": range(6)}

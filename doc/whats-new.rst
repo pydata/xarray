@@ -40,6 +40,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`Dataset.drop_isel` and :py:meth:`DataArray.drop_isel` now drop only the
+  specified positions when coordinate labels are duplicated (:issue:`6605`).
+  By `Xiaosheng Han <https://github.com/speakershaha>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
