@@ -176,8 +176,9 @@ def _apply_str_ufunc(
 
 
 def _apply_pattern_ufunc(pat: Any, func: Callable, dtype: DTypeLike) -> Any:
+    """Apply ``func`` to each element of an array-like pattern."""
     if isinstance(pat, np.ndarray) or is_chunked_array(pat):
-        # apply_ufunc needs named dimensions to vectorize or parallelize.
+        # apply_ufunc needs named dimensions to vectorize or parallelize
         variable = Variable(tuple(range(pat.ndim)), pat)
         return _apply_str_ufunc(obj=variable, func=func, dtype=dtype).data
     return _apply_str_ufunc(obj=pat, func=func, dtype=dtype)
@@ -369,7 +370,7 @@ class StringAccessor[T_DataArray: DataArray]:
         if getattr(pat, "dtype", None) != np.object_:
             pat = self._stringify(pat)
 
-        def func(x: str | bytes | Pattern) -> Pattern:
+        def func(x):
             return re.compile(x, flags=flags)
 
         return _apply_pattern_ufunc(pat, func, np.object_)
@@ -2219,15 +2220,9 @@ class StringAccessor[T_DataArray: DataArray]:
 
         def _get_res_multi(val: str | bytes, pat: Pattern) -> np.ndarray:
             match = pat.search(val)
-            if match is None:
-                return np.array([empty] * maxgroups, dtype=np.object_)
-            groups = np.array(
-                [grp if grp is not None else empty for grp in match.groups()],
-                dtype=np.object_,
-            )
-            if pat.groups != maxgroups:
-                return np.broadcast_to(groups, (maxgroups,))
-            return groups
+            groups = () if match is None else match.groups(empty)
+            # pad the results of patterns with fewer groups than maxgroups
+            return np.array(groups + (empty,) * (maxgroups - len(groups)), np.object_)
 
         if dim is None:
             return self._apply(func=_get_res_single, func_args=(pat,))
@@ -2393,7 +2388,8 @@ class StringAccessor[T_DataArray: DataArray]:
             if ipat.groups == 0:
                 raise ValueError("No capture groups found in pattern.")
             matches = ipat.findall(val)
-            res = np.zeros([maxcount, ipat.groups], dtype)
+            # patterns with fewer groups than maxgroups leave the rest empty
+            res = np.zeros([maxcount, maxgroups], dtype)
 
             if ipat.groups == 1:
                 for imatch, match in enumerate(matches):
@@ -2403,8 +2399,6 @@ class StringAccessor[T_DataArray: DataArray]:
                     for jmatch, submatch in enumerate(match):
                         res[imatch, jmatch] = submatch
 
-            if ipat.groups != maxgroups:
-                return np.broadcast_to(res, (maxcount, maxgroups))
             return res
 
         return self._as_str(
@@ -2415,7 +2409,6 @@ class StringAccessor[T_DataArray: DataArray]:
                 func_args=(pat,),
                 dtype=np.object_,
                 output_core_dims=[[group_dim, match_dim]],
-                # The eager result has matches on the first new axis.
                 output_sizes={group_dim: maxcount, match_dim: maxgroups},
             )
         )
@@ -2640,13 +2633,14 @@ class StringAccessor[T_DataArray: DataArray]:
             return self._obj.copy().expand_dims({dim: 0}, axis=-1)
 
         f_count = lambda x, isep: max(len(func(x, isep, maxsplit)), 1)
-        nparts = int(self._apply(func=f_count, func_args=(sep,), dtype=np.int_).max())
-        dtype = self._obj.dtype
+        maxsplit = (
+            int(self._apply(func=f_count, func_args=(sep,), dtype=np.int_).max()) - 1
+        )
 
-        def _dosplit(mystr: str | bytes, sep: str | bytes | None) -> np.ndarray:
-            res = func(mystr, sep, nparts - 1)
-            if len(res) < nparts:
-                pad = [""] * (nparts - len(res))
+        def _dosplit(mystr, sep, maxsplit=maxsplit, dtype=self._obj.dtype):
+            res = func(mystr, sep, maxsplit)
+            if len(res) < maxsplit + 1:
+                pad = [""] * (maxsplit + 1 - len(res))
                 if pre:
                     res += pad
                 else:
@@ -2661,7 +2655,7 @@ class StringAccessor[T_DataArray: DataArray]:
                 func_args=(sep,),
                 dtype=np.object_,
                 output_core_dims=[[dim]],
-                output_sizes={dim: nparts},
+                output_sizes={dim: maxsplit + 1},
             )
         )
 

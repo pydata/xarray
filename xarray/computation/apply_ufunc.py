@@ -948,11 +948,9 @@ def apply_variable_ufunc(
                 )
 
             def func(*arrays: Any) -> Any:
-                # Dask cannot choose automatic chunks for object arrays.
+                # dask can't choose automatic chunks for numpy object arrays
                 arrays = tuple(
-                    chunkmanager.from_array(
-                        array, chunks=tuple((size,) for size in array.shape)
-                    )
+                    chunkmanager.from_array(array, tuple((n,) for n in array.shape))
                     if isinstance(array, np.ndarray) and array.dtype.hasobject
                     else array
                     for array in arrays

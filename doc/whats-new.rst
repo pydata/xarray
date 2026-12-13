@@ -61,10 +61,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- Fix ``DataArray.str.split``, ``DataArray.str.rsplit``, and
-  ``DataArray.str.extractall`` on Dask arrays, including array-valued patterns
-  in ``DataArray.str.extract`` and ``DataArray.str.extractall`` (:issue:`12050`).
-  By `mayoka0 <https://github.com/mayoka0>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
@@ -202,6 +198,13 @@ Bug Fixes
   ``rsync -t``) no longer shares dask names with the old file (:issue:`12049`,
   :pull:`12053`).
   By `Huy Nguyen <https://github.com/hxyng>`_.
+- Fix ``DataArray.str.split``, ``DataArray.str.rsplit`` and
+  ``DataArray.str.extractall`` on Dask arrays. ``DataArray.str.extract`` and
+  ``DataArray.str.extractall`` now also work with unlabeled arrays of patterns,
+  with array-valued patterns on Dask arrays, and with patterns that have
+  different numbers of capture groups, whose missing groups are empty
+  (:issue:`12050`, :pull:`12051`).
+  By `mayoka0 <https://github.com/mayoka0>`_.
 
 
 Documentation
