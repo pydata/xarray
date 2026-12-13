@@ -4,6 +4,7 @@ import functools
 import inspect
 import itertools
 import os
+import warnings
 from collections.abc import Callable
 from html import escape
 from importlib.metadata import entry_points
@@ -234,7 +235,16 @@ def guess_engine(
             backend = backend_cls()
             if must_support_groups and not backend.supports_groups:
                 continue
-            if backend.guess_can_open(store_spec):
+            # only used for the error message, so don't warn about the
+            # deprecated netcdf4 remote URL fallback here
+            with warnings.catch_warnings():
+                warnings.filterwarnings(
+                    "ignore",
+                    "Automatically selecting the netcdf4 engine",
+                    FutureWarning,
+                )
+                can_open = backend.guess_can_open(store_spec)
+            if can_open:
                 compatible_engines.append(engine)
         except Exception:
             emit_user_level_warning(f"{engine!r} fails while guessing", RuntimeWarning)
