@@ -342,6 +342,7 @@ class TestDataset:
                 var2     (dim1, dim2) float64 576B 0.953 1.52 1.704 ... 0.1347 -0.6423
                 var3     (dim3, dim1) float64 640B 0.4107 0.9941 0.1665 ... 0.716 1.555
                 var4     (dim1) category {data["var4"].nbytes}B b c b a c a c a{var5}
+                var6     (dim1) datetime64[ns, Europe/Berlin] 64B 2000-01-01 00:00:00+01:...
             Attributes:
                 foo:      bar"""
         )
@@ -351,7 +352,7 @@ class TestDataset:
 
         with set_options(display_width=100):
             max_len = max(map(len, repr(data).split("\n")))
-            assert 90 < max_len < 100
+            assert 90 < max_len <= 100
 
         expected = dedent(
             """\
@@ -6746,21 +6747,22 @@ class TestDataset:
     def test_reduce_non_numeric(self) -> None:
         data1 = create_test_data(seed=44, use_extension_array=True)
         data2 = create_test_data(seed=44)
-        add_vars = {"var6": ["dim1", "dim2"], "var7": ["dim1"]}
+        add_vars = {"var7": ["dim1", "dim2"], "var8": ["dim1"]}
         for v, dims in sorted(add_vars.items()):
             size = tuple(data1.sizes[d] for d in dims)
             data = np.random.randint(0, 100, size=size).astype(np.str_)
             data1[v] = (dims, data, {"foo": "variable"})
-        # var4 and var5 are extension arrays and should be dropped
+        # var4, var5 and var6 are extension arrays and should be dropped
         assert (
             "var4" not in data1.mean()
             and "var5" not in data1.mean()
             and "var6" not in data1.mean()
             and "var7" not in data1.mean()
+            and "var8" not in data1.mean()
         )
         assert_equal(data1.mean(), data2.mean())
         assert_equal(data1.mean(dim="dim1"), data2.mean(dim="dim1"))
-        assert "var6" not in data1.mean(dim="dim2") and "var7" in data1.mean(dim="dim2")
+        assert "var7" not in data1.mean(dim="dim2") and "var8" in data1.mean(dim="dim2")
 
     @pytest.mark.filterwarnings("ignore:Once the behaviour of DataArray:FutureWarning")
     def test_reduce_strings(self) -> None:
