@@ -91,6 +91,70 @@ class TestFamilyTree:
         DataTree(children={"child": child})
         assert child.parent is None
 
+    def test_children_setter_copies_children(self) -> None:
+        # GH issue 9489
+        bart = DataTree(name="Bart")
+        lisa = DataTree(name="Lisa")
+        homer = DataTree(name="Homer")
+        homer.children = {"Bart": bart, "Lisa": lisa}
+
+        assert bart.parent is None
+        assert lisa.parent is None
+        assert list(lisa.siblings) == []
+        assert list(homer["Lisa"].siblings) == ["Bart"]
+        assert homer["Bart"].parent is homer
+        assert homer["Lisa"].parent is homer
+
+        # Assigning under a different key must not rename the original node
+        node = DataTree(name="orig")
+        parent = DataTree()
+        parent.children = {"renamed": node}
+        assert node.name == "orig"
+        assert node.parent is None
+        assert parent["renamed"].name == "renamed"
+
+        # Shallow copy: variable data should not be deep-copied
+        class NoDeepCopy:
+            def __deepcopy__(self, memo):
+                raise TypeError("class can't be deepcopied")
+
+        ds = xr.Dataset({"var": xr.DataArray(NoDeepCopy())})
+        child = DataTree(ds)
+        holder = DataTree()
+        holder.children = {"child": child}
+        assert child.parent is None
+        assert_identical(holder["child"].to_dataset(), ds)
+
+        # Assigning a child from another tree copies it (with inherited coords)
+        # without detaching it from its original parent
+        src = DataTree(
+            xr.Dataset(coords={"x": [1, 2]}),
+            children={"a": DataTree(xr.Dataset({"v": ("x", [10, 20])}))},
+        )
+        dst = DataTree()
+        dst.children = {"a": src.children["a"]}
+        assert "a" in src.children
+        assert src.children["a"].parent is src
+        assert dst.children["a"].parent is dst
+        assert dst.children["a"] is not src.children["a"]
+        assert_identical(dst.children["a"].to_dataset(), src.children["a"].to_dataset())
+
+        # Failed assignment restores previous children and leaves inputs untouched
+        parent_with_var = DataTree(
+            xr.Dataset({"v": 1}), children={"existing": DataTree(name="existing")}
+        )
+        orig_existing = parent_with_var["existing"]
+        ok_child = DataTree(name="orig_ok")
+        bad_child = DataTree(name="orig_bad")
+        with pytest.raises(KeyError, match="already contains a variable named v"):
+            parent_with_var.children = {"ok": ok_child, "v": bad_child}
+        assert list(parent_with_var.children) == ["existing"]
+        assert parent_with_var["existing"] is orig_existing
+        assert ok_child.parent is None
+        assert ok_child.name == "orig_ok"
+        assert bad_child.parent is None
+        assert bad_child.name == "orig_bad"
+
     def test_create_two_children(self) -> None:
         root_data = xr.Dataset({"a": ("y", [6, 7, 8]), "set0": ("x", [9, 10])})
         set1_data = xr.Dataset({"a": 0, "b": 1})

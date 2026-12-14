@@ -75,6 +75,27 @@ class TestFamilyTree:
         TreeNode(children={"child": child})
         assert child.parent is None
 
+    def test_dont_modify_children_inplace_setter(self) -> None:
+        # GH issue 9489
+        grandchild: TreeNode = TreeNode()
+        child: TreeNode = TreeNode(children={"grandchild": grandchild})
+        orig_grandchild = child.children["grandchild"]
+
+        parent1: TreeNode = TreeNode()
+        parent1.children = {"child": child}
+        assert child.parent is None
+        assert parent1.children["child"] is not child
+        assert parent1.children["child"].parent is parent1
+        assert parent1.children["child"].children["grandchild"] is not orig_grandchild
+
+        # Reusing the same node across parents should not detach it from parent1
+        parent2: TreeNode = TreeNode()
+        parent2.children = {"child": child}
+        assert "child" in parent1.children
+        assert "child" in parent2.children
+        assert parent1.children["child"] is not parent2.children["child"]
+        assert child.parent is None
+
     def test_multi_child_family(self) -> None:
         john: TreeNode = TreeNode(children={"Mary": TreeNode(), "Kate": TreeNode()})
 
@@ -285,21 +306,19 @@ def create_test_tree() -> tuple[NamedNode, NamedNode]:
     # └── c
     #     └── h
     #         └── i
-    a: NamedNode = NamedNode(name="a")
-    b: NamedNode = NamedNode()
-    c: NamedNode = NamedNode()
-    d: NamedNode = NamedNode()
-    e: NamedNode = NamedNode()
-    f: NamedNode = NamedNode()
-    g: NamedNode = NamedNode()
-    h: NamedNode = NamedNode()
-    i: NamedNode = NamedNode()
-
-    a.children = {"b": b, "c": c}
-    b.children = {"d": d, "e": e}
-    e.children = {"f": f, "g": g}
-    c.children = {"h": h}
-    h.children = {"i": i}
+    a: NamedNode = NamedNode(
+        name="a",
+        children={
+            "b": NamedNode(
+                children={
+                    "d": NamedNode(),
+                    "e": NamedNode(children={"f": NamedNode(), "g": NamedNode()}),
+                }
+            ),
+            "c": NamedNode(children={"h": NamedNode(children={"i": NamedNode()})}),
+        },
+    )
+    f = a.children["b"].children["e"].children["f"]
 
     return a, f
 

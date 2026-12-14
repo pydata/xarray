@@ -982,7 +982,7 @@ class DataTree(
         if self.parent is not None:
             _deduplicate_inherited_coordinates(self, self.parent)
 
-        self.children = children
+        self._set_children(children)
 
     @override
     def _copy_node(

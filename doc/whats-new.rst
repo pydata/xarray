@@ -61,6 +61,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Assigning to :py:attr:`DataTree.children` now shallow-copies the assigned child
+  nodes instead of modifying them in-place, matching :py:class:`DataTree`
+  construction and item assignment (:issue:`9489`).
+  By `Joshua Pinckard <https://github.com/JoshuaPinckard>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
