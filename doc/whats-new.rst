@@ -59,6 +59,13 @@ Deprecations
   By `Ayanokouji435 <https://github.com/Ayanokouji435>`_.
 
 
+Performance
+~~~~~~~~~~~
+- Creating a :py:class:`DataArray` from a :py:class:`Coordinates` object with many
+  coordinates is much faster. The time spent checking the coordinates now grows
+  linearly with their number instead of quadratically.
+
+
 Bug Fixes
 ~~~~~~~~~
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
