@@ -9116,7 +9116,9 @@ class Dataset(
         dim = coord_var.dims[0]
         if _contains_datetime_like_objects(coord_var):
             if coord_var.dtype.kind in "mM" and datetime_unit is None:
-                datetime_unit, _ = np.datetime_data(coord_var.dtype)
+                datetime_unit = cast(
+                    "DatetimeUnitOptions", np.datetime_data(coord_var.dtype)[0]
+                )
             elif datetime_unit is None:
                 datetime_unit = "s"  # Default to seconds for cftime objects
             coord_var = coord_var._replace(
@@ -9137,9 +9139,9 @@ class Dataset(
                         # Convert timedelta data to numeric values without
                         # subtracting an offset, which would change the
                         # integral (unlike a derivative).
-                        unit, _ = np.datetime_data(v.dtype)
+                        unit = cast("DatetimeUnitOptions", np.datetime_data(v.dtype)[0])
                         v = v._to_numeric(
-                            offset=np.timedelta64(0, unit),
+                            offset=np.timedelta64(0, cast(Any, unit)),
                             datetime_unit=datetime_unit,
                         )
                     else:
@@ -9157,7 +9159,7 @@ class Dataset(
                     integ = duck_array_ops.cumulative_trapezoid(
                         v.data, coord_data, axis=v.get_axis_num(dim)
                     )
-                    v_dims = v.dims
+                    v_dims: list[Hashable] = list(v.dims)
                 else:
                     integ = duck_array_ops.trapz(
                         v.data, coord_data, axis=v.get_axis_num(dim)
