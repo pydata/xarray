@@ -20,6 +20,11 @@ New Features
   angle, and their axis labels no longer overlap neighbouring subplots
   (:issue:`7170`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:func:`combine_by_coords` now supports :py:class:`DataTree` objects. Trees are
+  ordered using the dimension coordinates on their root nodes, and trees that hold
+  the same data variables at the same paths are concatenated before the results are
+  merged (:issue:`9106`).
+  By `Shubham Raj <https://github.com/shubhutf>`_.
 
 
 Breaking Changes
