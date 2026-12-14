@@ -179,9 +179,6 @@ Bug Fixes
 
 Documentation
 ~~~~~~~~~~~~~
-- Clarify the definition of aligning in the terminology page and link to it
-  from the :py:func:`align` docstring (:issue:`7447`).
-  By `Lucas Mateo Tabares Franco <https://github.com/iglm>`_.
 - Note in the docstrings of the weighted reductions and in the user guide that
   the weights are not normalized (:pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
@@ -197,6 +194,9 @@ Documentation
   :py:attr:`DataArray.str` and :py:attr:`DataArray.dt` now show their
   docstrings instead of the one of ``typing``'s generic alias (:pull:`12014`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Clarify the definition of aligning in the terminology page and link to it
+  from the :py:func:`align` docstring (:issue:`7447`, :pull:`12068`).
+  By `Lucas Mateo Tabares Franco <https://github.com/iglm>`_.
 
 
 Internal Changes

@@ -146,12 +146,12 @@ Aligning
   The objects are reindexed so that, along each shared dimension that has an
   index, they have the same index labels in the same order and therefore the
   same size; shared dimensions without an index must already have the same
-  size. Which labels are kept depends on the join method: by default
-  (`join="inner"`) only labels present in all objects are kept, while other
-  join methods (for example `join="outer"`) keep additional labels and fill
-  the resulting missing values. Alignment happens automatically in most
-  operations between objects with matching dimension names, and it can also
-  be done explicitly with {py:func}`align`.
+  size. Which labels are kept depends on the join method: with `join="inner"`,
+  the default of {py:func}`align` and of arithmetic, only labels present in all
+  objects are kept, while other join methods (for example `join="outer"`) keep
+  additional labels and fill the resulting missing values. Alignment happens
+  automatically in most operations between objects with matching dimension
+  names, and it can also be done explicitly with {py:func}`align`.
   Two objects are said to be _aligned_ when their indexes and dimension sizes
   already match in this way.
 ````
