@@ -26,7 +26,8 @@ Breaking Changes
 ~~~~~~~~~~~~~~~~
 - Passing ``dim`` to rolling reductions (e.g. ``da.rolling(x=3).mean(dim="x")``),
   deprecated since v0.14.1, now raises a ``TypeError`` instead of emitting a
-  ``FutureWarning`` and ignoring the argument (:issue:`3513`, :issue:`11721`).
+  ``FutureWarning`` and ignoring the argument (:issue:`3513`, :issue:`11721`,
+  :pull:`12080`).
   By `yeshen246800-source <https://github.com/yeshen246800-source>`_.
 - The cftime frequency aliases deprecated in v2023.11.0 (``"Y"`` in
   v2024.01.1) now raise a ``ValueError``, e.g. in :py:func:`date_range`,
