@@ -10408,6 +10408,8 @@ class Dataset(
         ----------
         dim : dimension label or labels
             Pass `...` to drop duplicates along all dimensions.
+            Labels come from the dimension coordinate or, if there is none,
+            from all indexed coordinates along the dimension.
         keep : {"first", "last", False}, default: "first"
             Determines which duplicates (if any) to keep.
             - ``"first"`` : Drop duplicates except for the first occurrence.
@@ -10482,7 +10484,17 @@ class Dataset(
                 f"Dimensions {tuple(missing_dims)} not found in data dimensions {tuple(self.dims)}"
             )
 
-        indexes = {dim: ~self.get_index(dim).duplicated(keep=keep) for dim in dims}
+        def labels(dim: Hashable) -> pd.Index:
+            if dim in self._indexes:
+                return self.get_index(dim)
+            # without a dimension coordinate, use the indexed coordinates
+            # along ``dim``, e.g. set with ``set_xindex``
+            names = [k for k in self._indexes if self._variables[k].dims == (dim,)]
+            if not names:
+                return self.get_index(dim)
+            return pd.MultiIndex.from_arrays([self._variables[k].values for k in names])
+
+        indexes = {dim: ~labels(dim).duplicated(keep=keep) for dim in dims}
         return self.isel(indexes)
 
     def convert_calendar(

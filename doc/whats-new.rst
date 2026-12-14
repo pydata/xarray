@@ -40,6 +40,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`Dataset.drop_duplicates` and :py:meth:`DataArray.drop_duplicates` now
+  use the indexed coordinates along a dimension without a dimension coordinate,
+  e.g. one set with :py:meth:`Dataset.set_xindex`, instead of dropping nothing
+  (:issue:`8499`).
+  By `Yagnik Trivedi <https://github.com/Yagnik-Trivedi>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
