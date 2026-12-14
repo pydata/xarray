@@ -61,9 +61,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- :py:meth:`DataArray.curvefit` and :py:meth:`Dataset.curvefit` now reject
-  ``datetime64`` data variables with a clear error instead of implicitly fitting
-  timestamp integers (:issue:`12062`).
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
@@ -178,6 +175,10 @@ Bug Fixes
   ``extract`` and ``extractall``) instead of returning a default
   ``StringDType()`` (:issue:`11785`, :pull:`11978`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- :py:meth:`DataArray.curvefit` and :py:meth:`Dataset.curvefit` now raise a
+  ``TypeError`` for ``datetime64`` data variables instead of fitting the timestamps
+  as integers (:issue:`12062`, :pull:`12067`).
+  By `Jiahao Zhang <https://github.com/Marchematics>`_.
 
 
 Documentation
