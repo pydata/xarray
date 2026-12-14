@@ -141,8 +141,19 @@ duck array
   `__array_ufunc__` and `__array_function__` protocols are also required.
 
 Aligning
-  Aligning refers to the process of ensuring that two or more DataArrays or Datasets
-  have the same dimensions and coordinates, so that they can be combined or compared properly.
+  Aligning (or alignment) is the process of making the {term}`indexes <Index>`
+  of two or more `DataArray` or `Dataset` objects consistent with each other.
+  The objects are reindexed so that, along each shared dimension that has an
+  index, they have the same index labels in the same order and therefore the
+  same size; shared dimensions without an index must already have the same
+  size. Which labels are kept depends on the join method: by default
+  (`join="inner"`) only labels present in all objects are kept, while other
+  join methods (for example `join="outer"`) keep additional labels and fill
+  the resulting missing values. Alignment happens automatically in most
+  operations between objects with matching dimension names, and it can also
+  be done explicitly with {py:func}`align`.
+  Two objects are said to be _aligned_ when their indexes and dimension sizes
+  already match in this way.
 ````
 
 ```{code-cell}
