@@ -14,6 +14,7 @@ unless otherwise noted.
 """
 
 import numpy as np
+import pytest
 
 import xarray as xr
 
@@ -107,51 +108,55 @@ class FooDataset(FooBase, xr.Dataset):
         return result
 
 
-def test_dunder_binary_ops_can_preserve_subclass_types():
+_BINARY_OPS_SUBCLASS_CASES = [
+    # (left, right, expected_result_type)
+    ("farr", "farr", FooArray),
+    ("farr", "fds", FooDataset),
+    ("farr", "xarr", FooArray),
+    ("farr", "xds", FooDataset),
+    ("fds", "farr", FooDataset),
+    ("fds", "fds", FooDataset),
+    ("fds", "xarr", FooDataset),
+    ("fds", "xds", FooDataset),
+    ("xarr", "farr", FooArray),
+    ("xarr", "fds", FooDataset),
+    ("xds", "farr", FooDataset),
+    ("xds", "fds", FooDataset),
+]
+
+
+def _get_operand(name):
+    if name == "farr":
+        return FooArray(3)
+    elif name == "fds":
+        return FooDataset({"v": 8})
+    elif name == "xarr":
+        return xr.DataArray(1)
+    elif name == "xds":
+        return xr.Dataset({"v": 7})
+    else:
+        raise ValueError(f"Unknown operand name: {name}")
+
+
+@pytest.mark.parametrize("left,right,expected_type", _BINARY_OPS_SUBCLASS_CASES)
+def test_binary_ops_can_preserve_subclass_types(left, right, expected_type):
     """Ensure subclasses can preserve subclass typing across binary ops.
 
     Includes all combinations of xarray or subclass and Dataset or DataArray.
     Regression test for issue #11829.
     """
-    xarr = xr.DataArray(1)
-    farr = FooArray(3)
-    xds = xr.Dataset({"v": 7})
-    fds = FooDataset({"v": 8})
-    # Test all cases involving at least one foo object:
-    assert isinstance(farr - farr, FooArray)
-    assert isinstance(farr - fds, FooDataset)
-    assert isinstance(farr - xarr, FooArray)
-    assert isinstance(farr - xds, FooDataset)
-    assert isinstance(fds - farr, FooDataset)
-    assert isinstance(fds - fds, FooDataset)
-    assert isinstance(fds - xarr, FooDataset)
-    assert isinstance(fds - xds, FooDataset)
-    assert isinstance(xarr - farr, FooArray)
-    assert isinstance(xarr - fds, FooDataset)
-    assert isinstance(xds - farr, FooDataset)
-    assert isinstance(xds - fds, FooDataset)
+    a = _get_operand(left)
+    b = _get_operand(right)
+    assert isinstance(a - b, expected_type)
 
 
-def test_ufunc_binary_ops_can_preserve_subclass_types():
+@pytest.mark.parametrize("left,right,expected_type", _BINARY_OPS_SUBCLASS_CASES)
+def test_binary_ops_can_preserve_subclass_types_reverse(left, right, expected_type):
     """Ensure subclasses can preserve subclass typing across ufunc binary ops.
 
     Includes all combinations of xarray or subclass and Dataset or DataArray.
     Regression test for issue #11829.
     """
-    xarr = xr.DataArray(1)
-    farr = FooArray(3)
-    xds = xr.Dataset({"v": 7})
-    fds = FooDataset({"v": 8})
-    # Test all cases involving at least one foo object:
-    assert isinstance(np.subtract(farr, farr), FooArray)
-    assert isinstance(np.subtract(farr, fds), FooDataset)
-    assert isinstance(np.subtract(farr, xarr), FooArray)
-    assert isinstance(np.subtract(farr, xds), FooDataset)
-    assert isinstance(np.subtract(fds, farr), FooDataset)
-    assert isinstance(np.subtract(fds, fds), FooDataset)
-    assert isinstance(np.subtract(fds, xarr), FooDataset)
-    assert isinstance(np.subtract(fds, xds), FooDataset)
-    assert isinstance(np.subtract(xarr, farr), FooArray)
-    assert isinstance(np.subtract(xarr, fds), FooDataset)
-    assert isinstance(np.subtract(xds, farr), FooDataset)
-    assert isinstance(np.subtract(xds, fds), FooDataset)
+    a = _get_operand(left)
+    b = _get_operand(right)
+    assert isinstance(np.subtract(a, b), expected_type)
