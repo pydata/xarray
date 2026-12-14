@@ -49,6 +49,12 @@ Breaking Changes
   Pass ``phony_dims=None`` to retain the previous behavior, or ``phony_dims="sort"``
   for netCDF-compatible dimension naming (:issue:`10049`, :pull:`10058`, :pull:`12023`).
   By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
+- Removed the deprecated backward-compatibility wrapper for custom
+  :py:class:`~xarray.Index` subclasses implementing ``equals(self, other)``
+  without the ``exclude`` keyword argument. Custom indexes implementing
+  :py:meth:`~xarray.Index.equals` must now accept ``exclude`` (deprecated since
+  v2025.06.0) (:issue:`11721`, :pull:`10293`).
+  By `JoshuaPinckard <https://github.com/JoshuaPinckard>`_.
 
 
 Deprecations
