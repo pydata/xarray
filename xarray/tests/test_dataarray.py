@@ -1317,6 +1317,49 @@ class TestDataArray:
         assert_identical(array[array < 5], array.sel(x=(array < 5)))
         assert_identical(array[1], array.sel(x_meta=0.2))
 
+    @pytest.mark.parametrize("as_dataset", [False, True])
+    def test_sel_scalar_coordinate_error(self, as_dataset: bool) -> None:
+        data_array = DataArray(np.arange(3), dims="x", coords={"x": [0, 1, 2]})
+        obj: DataArray | Dataset = (
+            data_array.to_dataset(name="value") if as_dataset else data_array
+        )
+        obj = obj.isel(x=0)
+
+        with pytest.raises(
+            ValueError,
+            match=re.escape(
+                "Cannot select by scalar coordinate 'x'. To keep 'x' as a dimension, "
+                "select with a list instead, such as .isel(x=[0])."
+            ),
+        ):
+            obj.sel(x=0)
+
+    @pytest.mark.parametrize("as_dataset", [False, True])
+    def test_sel_multidimensional_coordinate_error(self, as_dataset: bool) -> None:
+        data_array = DataArray(
+            np.zeros((5, 3)),
+            dims=("time", "view"),
+            coords={
+                "time": (
+                    ("time", "view"),
+                    np.arange(5)[:, None] * 0.6 + [0.0, 0.2, 0.4],
+                )
+            },
+        )
+        obj: DataArray | Dataset = (
+            data_array.to_dataset(name="value") if as_dataset else data_array
+        )
+
+        with pytest.raises(
+            ValueError,
+            match=re.escape(
+                "Cannot select by coordinate 'time' with dimensions ('time', 'view'): "
+                "a label does not identify one position along a single dimension. "
+                "Select along 'view' first, or set a custom index with `set_xindex`."
+            ),
+        ):
+            obj.sel(time=0.6)
+
     def test_sel_method(self) -> None:
         data = DataArray(np.random.randn(3, 4), [("x", [0, 1, 2]), ("y", list("abcd"))])
 
