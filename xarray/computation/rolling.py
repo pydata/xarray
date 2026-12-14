@@ -206,6 +206,7 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
             numbagg_move_func = None
 
         def method(self, keep_attrs=None, **kwargs):
+            self._check_dim_kwarg(kwargs)
             keep_attrs = self._get_keep_attrs(keep_attrs)
             if "keepdims" in kwargs:
                 emit_user_level_warning(
@@ -295,6 +296,14 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
             keep_attrs = _get_keep_attrs(default=True)
 
         return keep_attrs
+
+    def _check_dim_kwarg(self, kwargs: Mapping[str, Any]) -> None:
+        if "dim" in kwargs:
+            raise TypeError(
+                f"Reductions are applied along the rolling dimension(s) "
+                f"{tuple(self.dim)}. Passing the 'dim' kwarg to reduction "
+                f"operations is not supported."
+            )
 
 
 class DataArrayRolling(Rolling["DataArray"]):
@@ -585,6 +594,7 @@ class DataArrayRolling(Rolling["DataArray"]):
                [ 4.,  9., 15., 18.]])
         Dimensions without coordinates: a, b
         """
+        self._check_dim_kwarg(kwargs)
         keep_attrs = self._get_keep_attrs(keep_attrs)
 
         rolling_dim = {
@@ -774,15 +784,6 @@ class DataArrayRolling(Rolling["DataArray"]):
         fillna,
         **kwargs,
     ):
-        if "dim" in kwargs:
-            emit_user_level_warning(
-                f"Reductions are applied along the rolling dimension(s) "
-                f"'{self.dim}'. Passing the 'dim' kwarg to reduction "
-                f"operations has no effect.",
-                FutureWarning,
-            )
-            del kwargs["dim"]
-
         # Reduce booleans and integers narrower than 32 bits as float64, so that
         # the result is float64 on every compute path (numbagg, bottleneck and
         # numpy otherwise disagree between float32 and float64). The values are
@@ -991,6 +992,7 @@ class DatasetRolling(Rolling["Dataset"]):
         Importantly, each chunk will be a view of the data so large chunk sizes are
         only safe if *no* copies are made later.
         """
+        self._check_dim_kwarg(kwargs)
         return self._dataset_implementation(
             functools.partial(DataArrayRolling.reduce, func=func),
             keep_attrs=keep_attrs,
