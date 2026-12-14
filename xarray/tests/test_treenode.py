@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from typing import Self
 
 import pytest
 
@@ -259,6 +260,163 @@ class TestSetNodes:
         john._set_item("Mary", marys_evil_twin, allow_overwrite=True)
         assert john.children["Mary"] is marys_evil_twin
         assert marys_evil_twin.parent is john
+
+
+class TestSetChild:
+    """Tests for the internal ``_set_child`` method.
+
+    ``_set_child`` does not copy the child and is used internally to attach
+    nodes that are already owned by the caller, such as freshly copied
+    subtrees.
+    """
+
+    def test_attach_fresh_node(self) -> None:
+        john: NamedNode = NamedNode()
+        mary: NamedNode = NamedNode()
+        john._set_child("Mary", mary)
+
+        assert john.children["Mary"] is mary
+        assert mary.parent is john
+        assert mary.name == "Mary"
+        assert john._children == {"Mary": mary}
+
+    def test_does_not_copy_child(self) -> None:
+        john: TreeNode = TreeNode()
+        mary: TreeNode = TreeNode(children={"Rose": TreeNode()})
+        john._set_child("Mary", mary)
+
+        assert john.children["Mary"] is mary
+        assert john.children["Mary"].children["Rose"] is mary.children["Rose"]
+
+    def test_moves_node_between_parents(self) -> None:
+        john: TreeNode = TreeNode()
+        mary: TreeNode = TreeNode()
+        john._set_child("Mary", mary)
+
+        other: TreeNode = TreeNode()
+        other._set_child("Mary", mary)
+
+        assert "Mary" not in john.children
+        assert mary.parent is other
+        assert other.children["Mary"] is mary
+
+    def test_same_child_and_name_is_noop(self) -> None:
+        john: TreeNode = TreeNode()
+        mary: TreeNode = TreeNode()
+        john._set_child("Mary", mary)
+
+        john._set_child("Mary", mary)
+
+        assert john.children["Mary"] is mary
+        assert mary.parent is john
+
+    def test_replace_child_preserves_position(self) -> None:
+        john: TreeNode = TreeNode()
+        john._set_child("a", TreeNode())
+        old_b: TreeNode = TreeNode()
+        john._set_child("b", old_b)
+        john._set_child("c", TreeNode())
+
+        new_b: TreeNode = TreeNode()
+        john._set_child("b", new_b)
+
+        assert list(john.children) == ["a", "b", "c"]
+        assert john.children["b"] is new_b
+        assert new_b.parent is john
+        assert old_b.parent is None
+
+    def test_replace_child_from_other_parent(self) -> None:
+        john: TreeNode = TreeNode()
+        mary: TreeNode = TreeNode()
+        john._set_child("Mary", mary)
+
+        other: TreeNode = TreeNode()
+        old_mary: TreeNode = TreeNode()
+        other._set_child("Mary", old_mary)
+
+        other._set_child("Mary", mary)
+
+        assert other.children["Mary"] is mary
+        assert mary.parent is other
+        assert "Mary" not in john.children
+        assert old_mary.parent is None
+
+    def test_duplicate_node_under_different_name_raises(self) -> None:
+        john: TreeNode = TreeNode()
+        mary: TreeNode = TreeNode()
+        john._set_child("Mary", mary)
+
+        with pytest.raises(
+            InvalidTreeError, match="Cannot add same node Mary2 multiple times"
+        ):
+            john._set_child("Mary2", mary)
+
+    def test_cycle_raises(self) -> None:
+        john: TreeNode = TreeNode()
+        with pytest.raises(InvalidTreeError, match="cannot be a parent of itself"):
+            john._set_child("John", john)
+
+        mary: TreeNode = TreeNode()
+        john._set_child("Mary", mary)
+        with pytest.raises(InvalidTreeError, match="already a descendant"):
+            mary._set_child("John", john)
+
+    def test_invalid_name_raises(self) -> None:
+        john: TreeNode = TreeNode()
+        with pytest.raises(ValueError, match="forward slashes"):
+            john._set_child("a/b", TreeNode())
+
+    def test_invalid_child_type_raises(self) -> None:
+        john: TreeNode = TreeNode()
+        with pytest.raises(TypeError, match="can only add children"):
+            john._set_child("Mary", "not a node")  # type: ignore[arg-type]
+
+    def test_callbacks(self) -> None:
+        class RecordingNode(NamedNode):
+            def __init__(self) -> None:
+                super().__init__()
+                self.calls: list[str] = []
+
+            def _pre_attach(self, parent: Self, name: str) -> None:
+                self.calls.append(f"pre_attach:{name}")
+                super()._pre_attach(parent, name)
+
+            def _post_attach(self, parent: Self, name: str) -> None:
+                self.calls.append(f"post_attach:{name}")
+                super()._post_attach(parent, name)
+
+            def _pre_detach(self, parent: Self) -> None:
+                self.calls.append("pre_detach")
+                super()._pre_detach(parent)
+
+            def _post_detach(self, parent: Self) -> None:
+                self.calls.append("post_detach")
+                super()._post_detach(parent)
+
+        old_parent = RecordingNode()
+        parent = RecordingNode()
+        child = RecordingNode()
+        old_parent._set_child("old", child)
+        child.calls.clear()
+
+        parent._set_child("new", child)
+
+        assert child.calls == [
+            "pre_detach",
+            "post_detach",
+            "pre_attach:new",
+            "post_attach:new",
+        ]
+
+        existing = RecordingNode()
+        parent._set_child("existing", existing)
+        existing.calls.clear()
+
+        replacement = RecordingNode()
+        parent._set_child("existing", replacement)
+
+        assert existing.calls == ["pre_detach", "post_detach"]
+        assert replacement.calls == ["pre_attach:existing", "post_attach:existing"]
 
 
 class TestPruning:
