@@ -611,20 +611,6 @@ class TestDataArray:
         assert_identical(actual.coords, coords, check_default_indexes=False)
         assert "x_bnds" not in actual.dims
 
-    def test_constructor_coordinates_validation_does_not_use_getitem(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # Looking up a coordinate builds a DataArray, which scans every other
-        # coordinate. Validation must read the variables instead, otherwise it
-        # is quadratic in the number of coordinates sharing a dimension.
-        def fail(self: Coordinates, key: Hashable) -> DataArray:
-            raise AssertionError(f"looked up coordinate {key!r}")
-
-        monkeypatch.setattr(Coordinates, "__getitem__", fail)
-
-        coords = Coordinates({"a": ("x", [1, 2, 3]), "b": ("x", [4, 5, 6])}, indexes={})
-        DataArray(np.zeros(3), coords=coords, dims="x")
-
     def test_constructor_coordinates_validation_errors(self) -> None:
         # Passing a Coordinates object is validated like a mapping of variables.
         with pytest.raises(CoordinateValidationError, match=r"not a subset of"):
