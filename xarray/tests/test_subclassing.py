@@ -58,7 +58,7 @@ class FooBase:
 
 
 class FooArray(FooBase, xr.DataArray):
-    """minimal DataArray subclass for overriding binary ops"""
+    """minimal DataArray subclass for overriding binary ops."""
 
     __slots__ = ()
 
@@ -72,7 +72,7 @@ class FooArray(FooBase, xr.DataArray):
 
 
 class FooDataset(FooBase, xr.Dataset):
-    """minimal Dataset subclass for overriding binary ops"""
+    """minimal Dataset subclass for overriding binary ops."""
 
     __slots__ = ()
 
@@ -108,8 +108,9 @@ class FooDataset(FooBase, xr.Dataset):
 
 
 def test_dunder_binary_ops_can_preserve_subclass_types():
-    """Ensure subclasses can preserve subclass typing across binary ops,
-    including all combinations of xarray or subclass and Dataset or DataArray.
+    """Ensure subclasses can preserve subclass typing across binary ops.
+
+    Includes all combinations of xarray or subclass and Dataset or DataArray.
     Regression test for issue #11829.
     """
     xarr = xr.DataArray(1)
@@ -132,8 +133,9 @@ def test_dunder_binary_ops_can_preserve_subclass_types():
 
 
 def test_ufunc_binary_ops_can_preserve_subclass_types():
-    """Ensure subclasses can preserve subclass typing across ufunc binary ops,
-    including all combinations of xarray or subclass and Dataset or DataArray.
+    """Ensure subclasses can preserve subclass typing across ufunc binary ops.
+
+    Includes all combinations of xarray or subclass and Dataset or DataArray.
     Regression test for issue #11829.
     """
     xarr = xr.DataArray(1)
