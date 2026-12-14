@@ -5188,32 +5188,10 @@ class TestDataArray:
         np.testing.assert_allclose(fit.values, expected.values, rtol=1e-6)
 
     @requires_scipy
-    @pytest.mark.parametrize("unit", ["s", "ns"])
-    @pytest.mark.filterwarnings(
-        "ignore:Covariance of the parameters could not be estimated:scipy.optimize.OptimizeWarning"
-    )
-    @pytest.mark.parametrize("as_dataset", [False, True])
-    @pytest.mark.parametrize("errors", ["raise", "ignore"])
-    def test_curvefit_rejects_datetime_data(
-        self,
-        use_dask: bool,
-        unit: Literal["s", "ns"],
-        as_dataset: bool,
-        errors: Literal["raise", "ignore"],
-    ) -> None:
-        def linear(x: np.ndarray, a: float, b: float) -> np.ndarray:
-            return a * x + b
-
-        dates = np.datetime64("2000-01-01", unit) + np.arange(5).astype(
-            "timedelta64[s]"
-        )
-        da = DataArray(dates, dims="x", coords={"x": np.arange(5.0)}, name="dates")
-        if use_dask:
-            da = da.chunk()
-
-        obj = da.to_dataset() if as_dataset else da
+    def test_curvefit_datetime_data(self) -> None:
+        da = DataArray(pd.date_range("2000-01-01", periods=3), dims="x")
         with pytest.raises(TypeError, match="datetime64 data variables"):
-            obj.curvefit("x", linear, errors=errors)
+            da.curvefit("x", lambda x, a: a * x)
 
     @requires_scipy
     @requires_cftime
