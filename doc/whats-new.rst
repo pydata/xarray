@@ -43,7 +43,7 @@ Bug Fixes
 - :py:meth:`Dataset.to_dataarray` no longer raises on a dataset without data
   variables and returns a :py:class:`DataArray` with an empty new dimension. It
   also no longer attaches coordinates along dimensions the result does not have
-  (:issue:`7872`).
+  (:issue:`7872`, :pull:`12075`).
   By `Yagnik Trivedi <https://github.com/Yagnik-Trivedi>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
