@@ -63,7 +63,8 @@ Performance
 ~~~~~~~~~~~
 - Creating a :py:class:`DataArray` from a :py:class:`Coordinates` object with many
   coordinates is much faster. The time spent checking the coordinates now grows
-  linearly with their number instead of quadratically.
+  linearly with their number instead of quadratically (:issue:`12072`).
+  By `Eve-ning <https://github.com/Eve-ning>`_.
 
 
 Bug Fixes
