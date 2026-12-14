@@ -198,7 +198,7 @@ def either_dict_or_kwargs[K, T](
     kw_kwargs: Mapping[str, T],
     func_name: str,
 ) -> Mapping[K, T]:
-    if pos_kwargs is None or (is_dict_like(pos_kwargs) and len(pos_kwargs) == 0):
+    if pos_kwargs is None or pos_kwargs == {}:
         # Need an explicit cast to appease mypy due to invariance; see
         # https://github.com/python/mypy/issues/6228
         return cast(Mapping[K, T], kw_kwargs)
