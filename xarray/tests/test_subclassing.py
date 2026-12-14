@@ -22,13 +22,17 @@ import xarray as xr
 class FooBase:
     """minimal base class for overriding binary ops."""
 
+    # The "type: ignore[misc]" comments in this class silence mypy errors about super() calls.
+    # There's no "good way" to tell mypy here that FooBase will be used only in
+    # FooArray and FooDataset, where super() will resolve to xr.DataArray and xr.Dataset.
+
     __slots__ = ()
 
     def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
         # convert any xr.DataArray / xr.Dataset outputs to appropriate Foo type
         # (While this is sufficient for the small example here, a more generic
         # implementation should consider the possibility of tuple results, too)
-        result = super().__array_ufunc__(ufunc, method, *inputs, **kwargs)
+        result = super().__array_ufunc__(ufunc, method, *inputs, **kwargs)  # type: ignore[misc]
         if isinstance(result, xr.DataArray):
             result = FooArray(result)
         elif isinstance(result, xr.Dataset):
@@ -44,21 +48,23 @@ class FooBase:
     # Technically forward binary ops (like __sub__) don't need to be overridden,
     # but it is included here for clearer symmetry with the reverse ops.
 
-    def _binary_op(self, other, f, reflexive=False, **kw_super):
-        return super()._binary_op(other, f, reflexive=reflexive, **kw_super)
+    def _binary_op(self, other, f, reflexive=False, *args_super, **kw_super):
+        return super()._binary_op(other, f, reflexive, *args_super, **kw_super)  # type: ignore[misc]
 
     def __sub__(self, other):
-        return super().__sub__(other)
+        return super().__sub__(other)  # type: ignore[misc]
 
     def __rsub__(self, other):
-        return super().__rsub__(other)
+        return super().__rsub__(other)  # type: ignore[misc]
 
     # A real subclass would probably repeat this for all binary ops,
     # such as __add__, __radd__, __mul__, __rmul__, ...,
     # but just doing sub / rsub is sufficient for testing purposes here.
 
 
-class FooArray(FooBase, xr.DataArray):
+# The "type: ignore[misc]" comments in FooArray and FooDataset class definitions
+# silence mypy complaints about the __array_ufunc__ signature, similarly to arithmetic.py
+class FooArray(FooBase, xr.DataArray):  # type: ignore[misc]
     """minimal DataArray subclass for overriding binary ops."""
 
     __slots__ = ()
@@ -72,7 +78,7 @@ class FooArray(FooBase, xr.DataArray):
         return super()._binary_op(other, f, reflexive=reflexive, **kw_super)
 
 
-class FooDataset(FooBase, xr.Dataset):
+class FooDataset(FooBase, xr.Dataset):  # type: ignore[misc]
     """minimal Dataset subclass for overriding binary ops."""
 
     __slots__ = ()
@@ -108,6 +114,8 @@ class FooDataset(FooBase, xr.Dataset):
         return result
 
 
+# All combinations of xarray or subclass and Dataset or DataArray,
+# with at least one operand being a subclass.
 _BINARY_OPS_SUBCLASS_CASES = [
     # (left, right, expected_result_type)
     ("farr", "farr", FooArray),
@@ -142,7 +150,6 @@ def _get_operand(name):
 def test_binary_ops_can_preserve_subclass_types(left, right, expected_type):
     """Ensure subclasses can preserve subclass typing across binary ops.
 
-    Includes all combinations of xarray or subclass and Dataset or DataArray.
     Regression test for issue #11829.
     """
     a = _get_operand(left)
@@ -154,7 +161,6 @@ def test_binary_ops_can_preserve_subclass_types(left, right, expected_type):
 def test_binary_ops_can_preserve_subclass_types_reverse(left, right, expected_type):
     """Ensure subclasses can preserve subclass typing across ufunc binary ops.
 
-    Includes all combinations of xarray or subclass and Dataset or DataArray.
     Regression test for issue #11829.
     """
     a = _get_operand(left)
