@@ -188,6 +188,10 @@ Bug Fixes
   specified positions when coordinate labels are duplicated (:issue:`6605`,
   :pull:`12055`).
   By `Xiaosheng Han <https://github.com/speakershaha>`_.
+- Weighted quantiles now preserve length-one dimensions that are not being
+  reduced. Passing a sequence such as ``q=[0.5]`` also keeps the ``quantile``
+  dimension, consistent with :py:meth:`DataArray.quantile` (:pull:`12058`).
+  By `Hitoshi Okazaki <https://github.com/h0kazaki>`_.
 - :py:func:`open_dataset` with ``chunks`` and the dask tokens of file managers now
   also use the change time, size, device and inode of a file, so a file replaced
   by another one that kept its modification time (e.g. copied with ``cp -p`` or
