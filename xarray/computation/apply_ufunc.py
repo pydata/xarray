@@ -758,8 +758,6 @@ def _vectorize_dims[T](
         ]
         broadcast_shape = np.broadcast_shapes(*loop_shapes)
         nloop = len(broadcast_shape)
-        # broadcast dimensions are aligned to the right, as in numpy broadcasting
-        offsets = [nloop - len(shape) for shape in loop_shapes]
         axes = [
             axis - (nbroadcast - nloop)
             for axis in loop_axes
@@ -769,22 +767,32 @@ def _vectorize_dims[T](
         if not axes:
             return func(*args)
 
-        outputs = None
-        output_key: list[int | slice] = [slice(None)] * nloop
-        for index in np.ndindex(*(broadcast_shape[axis] for axis in axes)):
-            loop_index = dict(zip(axes, index, strict=True))
-            sliced_args = []
-            for arg, shape, offset in zip(args, loop_shapes, offsets, strict=True):
-                # select the loop index, or the only element along a size-1 axis
-                key = tuple(
-                    (loop_index[axis] if shape[axis - offset] != 1 else 0)
-                    if axis in loop_index
-                    else slice(None)
-                    for axis in range(offset, nloop)
-                )
-                sliced_args.append(arg[key] if key else arg)
+        # Move the loop axes to the front of every argument and broadcast them,
+        # so each iteration is a plain integer index into every argument.
+        loop_shape = tuple(broadcast_shape[axis] for axis in axes)
+        front = list(range(len(axes)))
+        moved_args = []
+        for arg, shape in zip(args, loop_shapes, strict=True):
+            # broadcast dimensions are aligned to the right, as in numpy
+            # broadcasting: add size-1 axes for the loop axes missing on this
+            # argument (only those, func must not see new non-loop axes)
+            offset = nloop - len(shape)
+            nmissing = sum(axis < offset for axis in axes)
+            missing = iter(range(nmissing))
+            source = [
+                next(missing) if axis < offset else axis - offset + nmissing
+                for axis in axes
+            ]
+            arg = np.reshape(arg, (1,) * nmissing + np.shape(arg))
+            arg = np.moveaxis(arg, source, front)
+            moved_args.append(
+                np.broadcast_to(arg, loop_shape + np.shape(arg)[len(axes) :])
+            )
 
-            result = func(*sliced_args)
+        outputs = None
+        moved_outputs: tuple[Any, ...] = ()
+        for index in np.ndindex(*loop_shape):
+            result = func(*(arg[index] for arg in moved_args))
             results: tuple[Any, ...]
             if num_outputs == 1:
                 results = (result,)
@@ -809,11 +817,12 @@ def _vectorize_dims[T](
                         zip(results, signature.output_core_dims, strict=True)
                     )
                 )
+                moved_outputs = tuple(
+                    np.moveaxis(output, axes, front) for output in outputs
+                )
 
-            for axis, i in loop_index.items():
-                output_key[axis] = i
-            for output, result in zip(outputs, results, strict=True):
-                output[tuple(output_key)] = result
+            for output, result in zip(moved_outputs, results, strict=True):
+                output[index] = result
 
         if outputs is None:
             # the loop is empty, so func was never called
@@ -1172,11 +1181,11 @@ def apply_ufunc(
         - 'allowed': pass dask arrays directly on to ``func``. Prefer this option if
           ``func`` natively supports dask arrays.
         - 'parallelized': automatically parallelize ``func`` if any of the
-          inputs are a dask array by using :py:func:`dask.array.apply_gufunc`. Multiple output
+          inputs are a dask array by using :py:func:`dask.array.apply_gufunc <dask.array.gufunc.apply_gufunc>`. Multiple output
           arguments are supported. Only use this option if ``func`` does not natively
           support dask arrays (e.g. converts them to numpy arrays).
     dask_gufunc_kwargs : dict, optional
-        Optional keyword arguments passed to :py:func:`dask.array.apply_gufunc` if
+        Optional keyword arguments passed to :py:func:`dask.array.apply_gufunc <dask.array.gufunc.apply_gufunc>` if
         dask='parallelized'. Possible keywords are ``output_sizes``, ``allow_rechunk``
         and ``meta``.
     output_dtypes : list of dtype, optional
@@ -1197,7 +1206,7 @@ def apply_ufunc(
     numpy.broadcast_arrays
     numba.vectorize
     numba.guvectorize
-    dask.array.apply_gufunc
+    dask.array.gufunc.apply_gufunc
     xarray.map_blocks
 
     :ref:`dask.automatic-parallelization`

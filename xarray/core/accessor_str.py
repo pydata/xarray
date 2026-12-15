@@ -97,7 +97,7 @@ def _contains_str_like(pat: Any) -> bool:
     if not hasattr(pat, "dtype"):
         return False
 
-    return pat.dtype.kind in ["U", "S"]
+    return pat.dtype.kind in ["U", "S", "T"]
 
 
 def _contains_compiled_re(pat: Any) -> bool:
@@ -108,6 +108,22 @@ def _contains_compiled_re(pat: Any) -> bool:
 def _contains_callable(pat: Any) -> bool:
     """Determine if the object is a callable or array of callables."""
     return _contains_obj_type(pat=pat, checker=callable)
+
+
+def _variable_width(dtype: np.dtype) -> np.dtype:
+    """Get the variable-width dtype for the fixed-width str or bytes ``dtype``."""
+    return np.dtypes.StringDType() if dtype.kind == "U" else np.dtype(object)
+
+
+def _returning(func: Callable, dtype: np.dtype, *, vectorize: bool) -> Callable:
+    """Wrap ``func`` to return arrays of ``dtype``, applied elementwise if ``vectorize``."""
+    if vectorize:
+        func = np.vectorize(func, otypes=[object])
+
+    def wrapped(*args: Any, **kwargs: Any) -> np.ndarray:
+        return np.asarray(func(*args, **kwargs)).astype(dtype, copy=False)
+
+    return wrapped
 
 
 def _apply_str_ufunc(
@@ -121,9 +137,23 @@ def _apply_str_ufunc(
     func_kwargs: Mapping = {},
     vectorize: bool = True,
 ) -> Any:
+    """Apply ``func`` to the array and arguments, also for chunked arrays."""
     # TODO handling of na values ?
     if dtype is None:
         dtype = obj.dtype
+
+    if (
+        not any(output_core_dims)
+        and np.dtype(dtype).kind in "US"
+        and any(is_chunked_array(getattr(x, "data", x)) for x in (obj, *func_args))
+    ):
+        # The width of fixed-width string results is only known once computed,
+        # but all chunks need the same dtype: dask assembles them with the dtype
+        # of the first chunk (and np.vectorize with a signature, as used by
+        # apply_ufunc for chunked arrays, even truncates them to one character).
+        dtype = _variable_width(np.dtype(dtype))
+        func = _returning(func, dtype, vectorize=vectorize)
+        vectorize = False
 
     dask_gufunc_kwargs = dict()
     if output_sizes is not None:
@@ -212,15 +242,39 @@ class StringAccessor[T_DataArray: DataArray]:
     def __init__(self, obj: T_DataArray) -> None:
         self._obj = obj
 
+    @property
+    def _str_dtype(self) -> np.dtype | str:
+        """The dtype that string results are cast to.
+
+        Unsized for ``U`` and ``S``, so that the width fits the result.
+        ``StringDType`` is kept as is, so that its ``na_object`` is not lost.
+        """
+        dtype = self._obj.dtype
+        return dtype if dtype.kind == "T" else dtype.kind
+
     def _stringify(self, invar: Any) -> str | bytes | Any:
         """Convert a string-like to the correct string/bytes type.
 
         This is mostly here to tell mypy a pattern is a str/bytes not a re.Pattern.
         """
         if hasattr(invar, "astype"):
+            if invar.dtype.kind in "UT" and self._obj.dtype.kind in "UT":
+                # both hold str, numpy promotes "U" and StringDType
+                return invar
             return invar.astype(self._obj.dtype.kind)
         else:
             return self._obj.dtype.type(invar)
+
+    def _as_str(self, result: T_DataArray) -> T_DataArray:
+        """Cast an object array of str or bytes to the string dtype of the array.
+
+        Chunked arrays get variable-width strings (or stay objects for bytes), as
+        their chunks could get different fixed widths.
+        """
+        kind = self._obj.dtype.kind
+        if kind in "US" and is_chunked_array(result.data):
+            return duck_array_ops.astype(result, _variable_width(self._obj.dtype))
+        return duck_array_ops.astype(result, self._str_dtype)
 
     def _method(self, name: str) -> Callable:
         """Get the str/bytes method ``name`` to apply to each element.
@@ -378,8 +432,10 @@ class StringAccessor[T_DataArray: DataArray]:
         -------
         items : array of object
         """
+        # of the type of the strings, as bytes results stay objects with dask
+        default = self._stringify(default)
 
-        def f(x, iind):
+        def f(x: str | bytes, iind: int) -> str | bytes:
             islice = slice(-1, None) if iind == -1 else slice(iind, iind + 1)
             item = x[islice]
 
@@ -540,7 +596,7 @@ class StringAccessor[T_DataArray: DataArray]:
         return self._apply(
             func=func,
             func_args=others,
-            dtype=self._obj.dtype.kind,
+            dtype=self._str_dtype,
         )
 
     def join(
@@ -2147,37 +2203,38 @@ class StringAccessor[T_DataArray: DataArray]:
         if dim is not None and dim in self._obj.dims:
             raise KeyError(f"Dimension '{dim}' already present in DataArray.")
 
-        def _get_res_single(val, pat):
+        # of the type of the strings, as bytes results stay objects with dask
+        empty = self._obj.dtype.type("")
+
+        def _get_res_single(val: str | bytes, pat: Pattern) -> str | bytes:
             match = pat.search(val)
             if match is None:
-                return ""
+                return empty
             res = match.group(1)
             if res is None:
-                res = ""
+                res = empty
             return res
 
-        def _get_res_multi(val, pat):
+        def _get_res_multi(val: str | bytes, pat: Pattern) -> np.ndarray:
             match = pat.search(val)
             if match is None:
-                return np.array([""] * maxgroups, dtype=np.object_)
-            match = match.groups()
-            match = [grp if grp is not None else "" for grp in match]
-            return np.array(match, dtype=np.object_)
+                return np.array([empty] * maxgroups, dtype=np.object_)
+            groups = [grp if grp is not None else empty for grp in match.groups()]
+            return np.array(groups, dtype=np.object_)
 
         if dim is None:
             return self._apply(func=_get_res_single, func_args=(pat,))
         else:
             # dtype MUST be object or strings can be truncated
             # See: https://github.com/numpy/numpy/issues/8352
-            return duck_array_ops.astype(
+            return self._as_str(
                 self._apply(
                     func=_get_res_multi,
                     func_args=(pat,),
                     dtype=np.object_,
                     output_core_dims=[[dim]],
                     output_sizes={dim: maxgroups},
-                ),
-                self._obj.dtype.kind,
+                )
             )
 
     def extractall(
@@ -2343,7 +2400,7 @@ class StringAccessor[T_DataArray: DataArray]:
 
             return res
 
-        return duck_array_ops.astype(
+        return self._as_str(
             self._apply(
                 # dtype MUST be object or strings can be truncated
                 # See: https://github.com/numpy/numpy/issues/8352
@@ -2352,8 +2409,7 @@ class StringAccessor[T_DataArray: DataArray]:
                 dtype=np.object_,
                 output_core_dims=[[group_dim, match_dim]],
                 output_sizes={group_dim: maxgroups, match_dim: maxcount},
-            ),
-            self._obj.dtype.kind,
+            )
         )
 
     def findall(
@@ -2470,15 +2526,14 @@ class StringAccessor[T_DataArray: DataArray]:
 
         # dtype MUST be object or strings can be truncated
         # See: https://github.com/numpy/numpy/issues/8352
-        return duck_array_ops.astype(
+        return self._as_str(
             self._apply(
                 func=arrfunc,
                 func_args=(sep,),
                 dtype=np.object_,
                 output_core_dims=[[dim]],
                 output_sizes={dim: 3},
-            ),
-            self._obj.dtype.kind,
+            )
         )
 
     def partition(
@@ -2594,15 +2649,14 @@ class StringAccessor[T_DataArray: DataArray]:
 
         # dtype MUST be object or strings can be truncated
         # See: https://github.com/numpy/numpy/issues/8352
-        return duck_array_ops.astype(
+        return self._as_str(
             self._apply(
                 func=_dosplit,
                 func_args=(sep,),
                 dtype=np.object_,
                 output_core_dims=[[dim]],
                 output_sizes={dim: maxsplit},
-            ),
-            self._obj.dtype.kind,
+            )
         )
 
     def split(
