@@ -3178,9 +3178,7 @@ class TestDataArray:
 
     def test_drop_non_unique_index(self) -> None:
         # GH6605
-        arr = DataArray(
-            np.arange(5.0), dims="x", coords={"x": [1, 2, 2, 3, 4]}
-        )
+        arr = DataArray(np.arange(5.0), dims="x", coords={"x": [1, 2, 2, 3, 4]})
         actual = arr.drop_isel(x=2)
         expected = arr.isel(x=[0, 1, 3, 4])
         assert_identical(actual, expected)
