@@ -245,3 +245,163 @@ da_raster = da.set_xindex(["x", "y"], RasterIndex)
 selected = da_raster.sel(x=10, y=slice(20, 50))
 selected
 ```
+
+(internals.custom-indexes.dependent-coordinates)=
+
+## Coordinates an index depends on
+
+An index owns the coordinates it is built from, i.e., the coordinates passed to
+{py:meth}`Index.from_variables` (e.g., via {py:meth}`DataArray.set_xindex`).
+Xarray keeps an index and its coordinates consistent: dropping or updating only
+some of the coordinates of an index raises an error, as this would corrupt the
+index.
+
+Xarray knows nothing about other coordinates that an index may depend on,
+though. Consider a custom index built from a 2-dimensional coordinate `x` whose
+values are only meaningful together with the labels of the `view` coordinate,
+and that stores a copy of those labels. Since the index does not own `view`,
+operations like `da.assign_coords(view=...)` or `da.drop_vars("view")` succeed
+without notifying the index, which silently becomes stale.
+
+When the internal consistency of an index depends on the labels of a
+coordinate, the index should own that coordinate as well. It is then protected
+by Xarray like any other coordinate of the index. This does not mean that the
+index must reimplement the behavior of that coordinate: like the meta-index
+above, it may wrap an existing index and forward the relevant operations to it.
+
+Here is a `PerViewIndex` that owns both the `view` and `x` coordinates. It
+delegates everything related to `view` to an underlying `PandasIndex` and only
+keeps track of the `x` coordinate data. For brevity, it does not implement
+{py:meth}`Index.join`, {py:meth}`Index.reindex_like` or
+{py:meth}`Index.concat`, so it does not support aligning or concatenating
+objects with different `view` labels (combining the `x` data in those cases
+depends on the specifics of the index).
+
+```{code-cell}
+import xarray as xr
+from xarray import Index
+from xarray.indexes import PandasIndex
+
+
+class PerViewIndex(Index):
+    """Index owning both the ``view`` and ``x`` coordinates.
+
+    The values of ``x`` are only meaningful together with the ``view`` labels.
+    """
+
+    def __init__(self, view_index, x_name, x_var):
+        self._view_index = view_index  # a PandasIndex for the 'view' coordinate
+        self._x_name = x_name
+        self._x_var = x_var
+
+    @classmethod
+    def from_variables(cls, variables, *, options):
+        x_name = options["x"]
+        if len(variables) != 2 or x_name not in variables:
+            raise ValueError(f"expected exactly 2 coordinates, including {x_name!r}")
+
+        view_vars = {k: v for k, v in variables.items() if k != x_name}
+        view_index = PandasIndex.from_variables(view_vars, options={})
+
+        x_var = variables[x_name]
+        if view_index.dim not in x_var.dims:
+            raise ValueError(f"{x_name!r} must have dimension {view_index.dim!r}")
+
+        return cls(view_index, x_name, x_var)
+
+    @property
+    def view_labels(self):
+        return self._view_index.index.values
+
+    def create_variables(self, variables=None):
+        variables = variables or {}
+        view_vars = {k: v for k, v in variables.items() if k != self._x_name}
+        idx_vars = self._view_index.create_variables(view_vars)
+        idx_vars[self._x_name] = self._x_var
+        return idx_vars
+
+    def sel(self, labels, **kwargs):
+        if self._x_name in labels:
+            raise NotImplementedError(f"cannot select on {self._x_name!r}")
+        # label-based selection on 'view' is entirely handled by PandasIndex
+        return self._view_index.sel(labels, **kwargs)
+
+    def isel(self, indexers):
+        view_index = self._view_index
+        if view_index.dim in indexers:
+            view_index = view_index.isel({view_index.dim: indexers[view_index.dim]})
+            if view_index is None:
+                # e.g., scalar selection along 'view': drop this index
+                return None
+
+        x_indexers = {k: v for k, v in indexers.items() if k in self._x_var.dims}
+        return type(self)(view_index, self._x_name, self._x_var.isel(x_indexers))
+
+    def rename(self, name_dict, dims_dict):
+        view_index = self._view_index.rename(name_dict, dims_dict)
+        x_name = name_dict.get(self._x_name, self._x_name)
+        x_dims = tuple(dims_dict.get(d, d) for d in self._x_var.dims)
+        x_var = xr.Variable(
+            x_dims,
+            self._x_var.data,
+            attrs=self._x_var.attrs,
+            encoding=self._x_var.encoding,
+        )
+        return type(self)(view_index, x_name, x_var)
+
+    def equals(self, other, *, exclude=None):
+        return (
+            isinstance(other, type(self))
+            and self._x_name == other._x_name
+            and self._view_index.equals(other._view_index, exclude=exclude)
+            and self._x_var.equals(other._x_var)
+        )
+```
+
+Building the index from both coordinates replaces the default index of `view`:
+
+```{code-cell}
+da = xr.DataArray(
+    np.arange(6.0).reshape(2, 3),
+    dims=("view", "i"),
+    coords={
+        "view": [10, 20],
+        "x": (("view", "i"), np.linspace(0.0, 1.0, 6).reshape(2, 3)),
+    },
+)
+da = da.set_xindex(["view", "x"], PerViewIndex, x="x")
+da
+```
+
+Label-based selection, positional indexing and renaming all go through the
+wrapped `PandasIndex`:
+
+```{code-cell}
+da.sel(view=[20]).isel(i=slice(0, 2)).rename(view="v")
+```
+
+Since `PerViewIndex` owns `view`, replacing (or dropping) this coordinate
+independently of `x` is rejected instead of leaving the index in an
+inconsistent state:
+
+```{code-cell}
+:tags: [raises-exception]
+
+da.assign_coords(view=[1, 2])
+```
+
+To relabel `view`, create a new index and replace it together with all of its
+coordinates using {py:meth}`Coordinates.from_xindex`:
+
+```{code-cell}
+new_index = PerViewIndex.from_variables(
+    {"view": xr.Variable("view", [1, 2]), "x": da.x.variable}, options={"x": "x"}
+)
+relabelled = da.assign_coords(xr.Coordinates.from_xindex(new_index))
+relabelled.xindexes["x"].view_labels
+```
+
+Which coordinates an index should own, and which methods it should implement
+or forward to a wrapped index, depend on the index. Wrapping a `PandasIndex` is
+only one option, which is convenient when one of the coordinates is a regular
+1-dimensional dimension coordinate.

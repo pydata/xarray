@@ -194,6 +194,10 @@ Documentation
   :py:attr:`DataArray.str` and :py:attr:`DataArray.dt` now show their
   docstrings instead of the one of ``typing``'s generic alias (:pull:`12014`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Explain in :ref:`internals.custom-indexes` why a custom index should own the
+  coordinates it depends on, with an example index that wraps a ``PandasIndex``
+  and is updated with :py:meth:`Coordinates.from_xindex` (:issue:`11968`).
+  By `mohanshichhabra-ops <https://github.com/mohanshichhabra-ops>`_.
 
 
 Internal Changes
