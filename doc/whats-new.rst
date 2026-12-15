@@ -153,10 +153,6 @@ Bug Fixes
   results are now variable-width ``StringDType`` strings (objects for bytes),
   and the computed dtype matches the dtype of the dask array (:pull:`12003`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
-- :py:meth:`Dataset.quantile` no longer adds a ``quantile`` dimension to scalar
-  variables when ``dim`` names specific dimensions, in line with other variables that
-  do not have those dimensions (:issue:`8752`, :pull:`12046`).
-  By `Huy Nguyen <https://github.com/hxyng>`_.
 - :py:meth:`DataArray.weighted` and :py:meth:`Dataset.weighted` now warn when
   ``weights`` share no dimension with the weighted object, which usually means
   that a dimension name is misspelled. The weights are then broadcast against
@@ -179,6 +175,10 @@ Bug Fixes
   ``extract`` and ``extractall``) instead of returning a default
   ``StringDType()`` (:issue:`11785`, :pull:`11978`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- :py:meth:`Dataset.quantile` no longer adds a ``quantile`` dimension to scalar
+  variables when ``dim`` names specific dimensions, in line with other variables that
+  do not have those dimensions (:issue:`8752`, :pull:`12046`).
+  By `Huy Nguyen <https://github.com/hxyng>`_.
 
 
 Documentation
