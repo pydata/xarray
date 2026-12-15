@@ -184,6 +184,10 @@ Bug Fixes
   from the same path is still open, a regression in v2026.12.0
   (:issue:`12034`, :pull:`12041`).
   By `1915rising <https://github.com/1915rising>`_.
+- :py:meth:`Dataset.drop_isel` and :py:meth:`DataArray.drop_isel` now drop only the
+  specified positions when coordinate labels are duplicated (:issue:`6605`,
+  :pull:`12055`).
+  By `Xiaosheng Han <https://github.com/speakershaha>`_.
 
 
 Documentation
