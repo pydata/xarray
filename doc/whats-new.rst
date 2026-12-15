@@ -163,10 +163,6 @@ Bug Fixes
   datetime coordinate is used on an axis or as ``hue``
   (:issue:`7593`, :pull:`12025`).
   By `MSedgeMC <https://github.com/MSedgeMC>`_.
-- :py:meth:`Dataset.drop_isel` and :py:meth:`DataArray.drop_isel` now drop only the
-  specified positions when coordinate labels are duplicated (:issue:`6605`,
-  :pull:`12055`).
-  By `Xiaosheng Han <https://github.com/speakershaha>`_.
 - Resampling along a :py:class:`~xarray.CFTimeIndex` accepts a day-based
   ``offset``, e.g. ``offset="1D"``, again, like resampling along a
   :py:class:`pandas.DatetimeIndex`. Since ``Day`` stopped being a ``Tick``
@@ -179,6 +175,10 @@ Bug Fixes
   ``extract`` and ``extractall``) instead of returning a default
   ``StringDType()`` (:issue:`11785`, :pull:`11978`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- :py:meth:`Dataset.drop_isel` and :py:meth:`DataArray.drop_isel` now drop only the
+  specified positions when coordinate labels are duplicated (:issue:`6605`,
+  :pull:`12055`).
+  By `Xiaosheng Han <https://github.com/speakershaha>`_.
 
 
 Documentation
