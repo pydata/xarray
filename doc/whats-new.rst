@@ -175,6 +175,29 @@ Bug Fixes
   ``extract`` and ``extractall``) instead of returning a default
   ``StringDType()`` (:issue:`11785`, :pull:`11978`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- :py:meth:`Dataset.quantile` no longer adds a ``quantile`` dimension to scalar
+  variables when ``dim`` names specific dimensions, in line with other variables that
+  do not have those dimensions (:issue:`8752`, :pull:`12046`).
+  By `Huy Nguyen <https://github.com/hxyng>`_.
+- :py:func:`open_dataset` and :py:func:`open_dataarray` no longer return data
+  from a replaced file (for example by ``os.replace``) while another dataset
+  from the same path is still open, a regression in v2026.12.0
+  (:issue:`12034`, :pull:`12041`).
+  By `1915rising <https://github.com/1915rising>`_.
+- :py:meth:`Dataset.drop_isel` and :py:meth:`DataArray.drop_isel` now drop only the
+  specified positions when coordinate labels are duplicated (:issue:`6605`,
+  :pull:`12055`).
+  By `Xiaosheng Han <https://github.com/speakershaha>`_.
+- Weighted quantiles now preserve length-one dimensions that are not being
+  reduced. Passing a sequence such as ``q=[0.5]`` also keeps the ``quantile``
+  dimension, consistent with :py:meth:`DataArray.quantile` (:pull:`12058`).
+  By `Hitoshi Okazaki <https://github.com/h0kazaki>`_.
+- :py:func:`open_dataset` with ``chunks`` and the dask tokens of file managers now
+  also use the change time, size, device and inode of a file, so a file replaced
+  by another one that kept its modification time (e.g. copied with ``cp -p`` or
+  ``rsync -t``) no longer shares dask names with the old file (:issue:`12049`,
+  :pull:`12053`).
+  By `Huy Nguyen <https://github.com/hxyng>`_.
 - :py:meth:`DataTree.find_common_ancestor` now returns the right node when the
   argument is an ancestor of the node it is called on, instead of a higher node or
   raising ``NotFoundInTreeError``, and raises ``NotFoundInTreeError`` for nodes of
