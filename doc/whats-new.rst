@@ -179,6 +179,11 @@ Bug Fixes
   variables when ``dim`` names specific dimensions, in line with other variables that
   do not have those dimensions (:issue:`8752`, :pull:`12046`).
   By `Huy Nguyen <https://github.com/hxyng>`_.
+- :py:func:`open_dataset` and :py:func:`open_dataarray` no longer return data
+  from a replaced file (for example by ``os.replace``) while another dataset
+  from the same path is still open, a regression in v2026.12.0
+  (:issue:`12034`, :pull:`12041`).
+  By `1915rising <https://github.com/1915rising>`_.
 
 
 Documentation
