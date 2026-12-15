@@ -13,10 +13,51 @@ limited to only the minimum logic needed to enable the tests here,
 unless otherwise noted.
 """
 
+import operator
+
 import numpy as np
 import pytest
 
 import xarray as xr
+
+# Binary math operators which xarray should guarantee work as expected, for operations
+# involving at least one subclass of DataArray or Dataset. Comprehensive list to guard against
+# some ops failing; when first writing these tests, arithmetic.py had no __rlshift__ and __rrshift__,
+# so those crashed but others were fine.Hard-coded as a sanity check, instead of importing,
+# because generate_ops.py also previously had no __rlshift__ and __rrshift__.
+BINARY_OPERATORS = (
+    # math
+    operator.add,
+    operator.sub,
+    operator.mul,
+    operator.pow,
+    operator.truediv,
+    operator.floordiv,
+    operator.mod,
+    operator.and_,
+    operator.xor,
+    operator.or_,
+    operator.lshift,
+    operator.rshift,
+    # comparisons
+    operator.lt,
+    operator.le,
+    operator.gt,
+    operator.ge,
+    operator.eq,
+    operator.ne,
+)
+
+# Similar to BINARY_OPERATORS, but binary ufuncs instead.
+# Just spot checking a few; this is not intenteded to be a comprehensive list.
+BINARY_UFUNCS_TO_TEST = (
+    np.add,
+    np.subtract,
+    np.multiply,
+    np.divide,
+    np.minimum,
+    np.maximum,
+)
 
 
 class FooBase:
@@ -39,27 +80,13 @@ class FooBase:
             result = FooDataset(result)
         return result
 
-    # Need to override binary operations even if just no-ops with super()'s result;
-    # relevant machinery just checks if they have been overridden at all.
-    # E.g., shadowing __rsub__ ensures that xarr - farr goes to farr.__rsub__(xarr),
-    # instead of xarr.__sub__(farr), so the result can actually be a FooArray.
-    # For dunder methods the machinery comes directly from Python builtin behaviors;
-    # for _binary_op it comes from xarray internals.
-    # Technically forward binary ops (like __sub__) don't need to be overridden,
-    # but it is included here for clearer symmetry with the reverse ops.
-
     def _binary_op(self, other, f, reflexive=False, *args_super, **kw_super):
+        # Overriding _binary_op, even if just a no-op with super()'s result,
+        # tells xarray internals to defer to the subclass's _binary_op,
+        # so the results can keep the more specialized Foo types here.
+        # This automatically accounts for all binary dunder methods like __add__,
+        # __radd__, etc; there's no need to override each one individually.
         return super()._binary_op(other, f, reflexive, *args_super, **kw_super)  # type: ignore[misc]
-
-    def __sub__(self, other):
-        return super().__sub__(other)  # type: ignore[misc]
-
-    def __rsub__(self, other):
-        return super().__rsub__(other)  # type: ignore[misc]
-
-    # A real subclass would probably repeat this for all binary ops,
-    # such as __add__, __radd__, __mul__, __rmul__, ...,
-    # but just doing sub / rsub is sufficient for testing purposes here.
 
 
 # The "type: ignore[misc]" comments in FooArray and FooDataset class definitions
@@ -147,22 +174,24 @@ def _get_operand(name):
 
 
 @pytest.mark.parametrize("left,right,expected_type", _BINARY_OPS_SUBCLASS_CASES)
-def test_binary_ops_can_preserve_subclass_types(left, right, expected_type):
+@pytest.mark.parametrize("op", BINARY_OPERATORS)
+def test_binary_ops_can_preserve_subclass_types(op, left, right, expected_type):
     """Ensure subclasses can preserve subclass typing across binary ops.
 
     Regression test for issue #11829.
     """
     a = _get_operand(left)
     b = _get_operand(right)
-    assert isinstance(a - b, expected_type)
+    assert isinstance(op(a, b), expected_type)
 
 
 @pytest.mark.parametrize("left,right,expected_type", _BINARY_OPS_SUBCLASS_CASES)
-def test_binary_ops_can_preserve_subclass_types_reverse(left, right, expected_type):
-    """Ensure subclasses can preserve subclass typing across ufunc binary ops.
+@pytest.mark.parametrize("ufunc", BINARY_UFUNCS_TO_TEST)
+def test_binary_ufuncs_can_preserve_subclass_types(ufunc, left, right, expected_type):
+    """Ensure subclasses can preserve subclass typing across binary ufuncs.
 
     Regression test for issue #11829.
     """
     a = _get_operand(left)
     b = _get_operand(right)
-    assert isinstance(np.subtract(a, b), expected_type)
+    assert isinstance(ufunc(a, b), expected_type)
