@@ -2952,6 +2952,18 @@ class Dataset(
             math_scores     int64 8B 78
             english_scores  int64 8B 75
 
+        # Lists with one position keep the dimensions
+
+        >>> dataset.isel(student=[1], test=[0])
+        <xarray.Dataset> Size: 68B
+        Dimensions:         (student: 1, test: 1)
+        Coordinates:
+          * student         (student) <U7 28B 'Bob'
+          * test            (test) <U6 24B 'Test 1'
+        Data variables:
+            math_scores     (student, test) int64 8B 78
+            english_scores  (student, test) int64 8B 75
+
         # Indexing with a slice using isel
 
         >>> slice_of_data = dataset.isel(student=slice(0, 2), test=slice(0, 2))
@@ -3140,6 +3152,62 @@ class Dataset(
 
         :doc:`xarray-tutorial:fundamentals/02.1_indexing_Basic`
             Tutorial material on basics of indexing
+
+        Examples
+        --------
+        >>> dataset = xr.Dataset(
+        ...     {
+        ...         "math_scores": (
+        ...             ["student", "test"],
+        ...             [[90, 85, 92], [78, 80, 85], [95, 92, 98]],
+        ...         ),
+        ...         "english_scores": (
+        ...             ["student", "test"],
+        ...             [[88, 90, 92], [75, 82, 79], [93, 96, 91]],
+        ...         ),
+        ...     },
+        ...     coords={
+        ...         "student": ["Alice", "Bob", "Charlie"],
+        ...         "test": ["Test 1", "Test 2", "Test 3"],
+        ...     },
+        ... )
+
+        Selecting a single label drops the dimension and keeps the label as a
+        scalar coordinate:
+
+        >>> dataset.sel(student="Bob")
+        <xarray.Dataset> Size: 148B
+        Dimensions:         (test: 3)
+        Coordinates:
+          * test            (test) <U6 72B 'Test 1' 'Test 2' 'Test 3'
+            student         <U7 28B 'Bob'
+        Data variables:
+            math_scores     (test) int64 24B 78 80 85
+            english_scores  (test) int64 24B 75 82 79
+
+        To keep the dimension, pass a list with one label:
+
+        >>> dataset.sel(student=["Bob"])
+        <xarray.Dataset> Size: 148B
+        Dimensions:         (student: 1, test: 3)
+        Coordinates:
+          * student         (student) <U7 28B 'Bob'
+          * test            (test) <U6 72B 'Test 1' 'Test 2' 'Test 3'
+        Data variables:
+            math_scores     (student, test) int64 24B 78 80 85
+            english_scores  (student, test) int64 24B 75 82 79
+
+        Slices of labels include both ends:
+
+        >>> dataset.sel(student=slice("Alice", "Bob"), test="Test 2")
+        <xarray.Dataset> Size: 112B
+        Dimensions:         (student: 2)
+        Coordinates:
+          * student         (student) <U7 56B 'Alice' 'Bob'
+            test            <U6 24B 'Test 2'
+        Data variables:
+            math_scores     (student) int64 16B 85 80
+            english_scores  (student) int64 16B 90 82
         """
         indexers = either_dict_or_kwargs(indexers, indexers_kwargs, "sel")
         query_results = map_index_queries(
@@ -6441,7 +6509,9 @@ class Dataset(
             ds = ds.loc[{dim: new_index}]
         return ds
 
-    def drop_isel(self, indexers=None, **indexers_kwargs) -> Self:
+    def drop_isel(
+        self, indexers: Mapping[Any, Any] | None = None, **indexers_kwargs: Any
+    ) -> Self:
         """Drop index positions from this Dataset.
 
         Parameters
@@ -6491,19 +6561,12 @@ class Dataset(
         """
         indexers = either_dict_or_kwargs(indexers, indexers_kwargs, "drop_isel")
 
-        ds = self
-        dimension_index = {}
-        for dim, pos_for_dim in indexers.items():
-            # Don't cast to set, as it would harm performance when labels
-            # is a large numpy array
-            if utils.is_scalar(pos_for_dim):
-                pos_for_dim = [pos_for_dim]
-            pos_for_dim = np.asarray(pos_for_dim)
-            index = self.get_index(dim)
-            new_index = index.delete(pos_for_dim)
-            dimension_index[dim] = new_index
-        ds = ds.loc[dimension_index]
-        return ds
+        # Keep positions throughout because coordinate labels may not be unique.
+        remaining = {
+            dim: np.delete(np.arange(self.sizes[dim]), np.asarray(positions))
+            for dim, positions in indexers.items()
+        }
+        return self.isel(remaining)
 
     def drop_dims(
         self,
@@ -8798,10 +8861,14 @@ class Dataset(
 
         q = np.asarray(q, dtype=np.float64)
 
+        # scalar variables have no dimension to reduce over, so they only get a
+        # quantile dimension when reducing over all dimensions
+        reduce_scalars = dim is None or dim is ...
+
         variables = {}
         for name, var in self.variables.items():
             reduce_dims = [d for d in var.dims if d in dims]
-            if reduce_dims or not var.dims:
+            if reduce_dims or (reduce_scalars and not var.dims):
                 if name not in self.coords and (
                     not numeric_only
                     or np.issubdtype(var.dtype, np.number)
