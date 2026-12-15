@@ -175,6 +175,10 @@ Bug Fixes
   ``extract`` and ``extractall``) instead of returning a default
   ``StringDType()`` (:issue:`11785`, :pull:`11978`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- :py:func:`concat` of a timezone-aware datetime variable no longer raises
+  ``ValueError`` from NumPy's ``result_type``; the timezone-aware dtype is
+  preserved in the concatenated variable (:issue:`11248`).
+  By `Lucas Mateo Tabares Franco <https://github.com/iglm>`_.
 
 
 Documentation

@@ -419,6 +419,17 @@ def create_test_data(
                     dtype="int64[pyarrow]",
                 ),
             )
+        # timezone-aware ExtensionArray (GH11248); a non-UTC zone so that
+        # accidentally dropping the timezone changes the values
+        obj["var6"] = (
+            "dim1",
+            pd.date_range(
+                "2000-01-01",
+                periods=dim_sizes[0],
+                tz="Europe/Berlin",
+                unit="ns",
+            ),
+        )
     if dim_sizes == _DEFAULT_TEST_DIM_SIZES:
         numbers_values = np.array([0, 1, 2, 0, 0, 1, 1, 2, 2, 3], dtype="int64")
     else:

@@ -289,6 +289,24 @@ def asarray(data, xp=np, dtype=None):
         return xp.astype(converted, dtype)
 
 
+def _maybe_wrap_extension_array(scalar_or_array):
+    if isinstance(scalar_or_array, pd.api.extensions.ExtensionArray):
+        return PandasExtensionArray(scalar_or_array)
+    if not isinstance(scalar_or_array, PandasExtensionArray) and (
+        is_allowed_extension_array_dtype(getattr(scalar_or_array, "dtype", None))
+    ):
+        # e.g. a PandasIndexingAdapter wrapping a timezone-aware
+        # DatetimeIndex (GH11248): NumPy cannot handle its dtype in
+        # result_type, but the wrapped ExtensionArray can, via
+        # PandasExtensionArray's __array_function__ implementations
+        get_duck_array = getattr(scalar_or_array, "get_duck_array", None)
+        if get_duck_array is not None:
+            duck_array = get_duck_array()
+            if isinstance(duck_array, PandasExtensionArray):
+                return duck_array
+    return scalar_or_array
+
+
 def as_shared_dtype(scalars_or_arrays, xp=None):
     """Cast arrays to a shared dtype using xarray's type promotion rules."""
     # Avoid calling array_type("cupy") repeatidely in the any check
@@ -299,12 +317,7 @@ def as_shared_dtype(scalars_or_arrays, xp=None):
         xp = cp
     elif xp is None:
         xp = get_array_namespace(scalars_or_arrays)
-    scalars_or_arrays = [
-        PandasExtensionArray(s_or_a)
-        if isinstance(s_or_a, pd.api.extensions.ExtensionArray)
-        else s_or_a
-        for s_or_a in scalars_or_arrays
-    ]
+    scalars_or_arrays = [_maybe_wrap_extension_array(x) for x in scalars_or_arrays]
     # Pass arrays directly instead of dtypes to result_type so scalars
     # get handled properly.
     # Note that result_type() safely gets the dtype from dask arrays without

@@ -198,7 +198,9 @@ def test_concat_missing_var() -> None:
     assert_identical(actual, expected)
 
 
-@pytest.mark.parametrize("var", ["var4", pytest.param("var5", marks=requires_pyarrow)])
+@pytest.mark.parametrize(
+    "var", ["var4", pytest.param("var5", marks=requires_pyarrow), "var6"]
+)
 def test_concat_extension_array(var) -> None:
     data1 = create_test_data(use_extension_array=True)
     data2 = create_test_data(use_extension_array=True)
