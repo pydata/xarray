@@ -24,6 +24,27 @@ New Features
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
+- The cftime frequency aliases deprecated in v2023.11.0 (``"Y"`` in
+  v2024.01.1) now raise a ``ValueError``, e.g. in :py:func:`date_range`,
+  ``resample`` and :py:meth:`CFTimeIndex.shift`, as they do in pandas 3. Use the
+  replacements below, also with a multiple or month anchor (e.g. ``"YE-MAY"``
+  instead of ``"A-MAY"``) (:issue:`11721`, :pull:`12013`).
+
+  ===================  ===========
+  Removed              Replacement
+  ===================  ===========
+  ``"A"``, ``"Y"``     ``"YE"``
+  ``"AS"``             ``"YS"``
+  ``"Q"``              ``"QE"``
+  ``"M"``              ``"ME"``
+  ``"H"``              ``"h"``
+  ``"T"``              ``"min"``
+  ``"S"``              ``"s"``
+  ``"L"``              ``"ms"``
+  ``"U"``              ``"us"``
+  ===================  ===========
+
+  By `Akashdeep <https://github.com/akashdeep62992-star>`_.
 - The default for ``phony_dims`` in the h5netcdf backend is now  ``"access"``.
   Pass ``phony_dims=None`` to retain the previous behavior, or ``phony_dims="sort"``
   for netCDF-compatible dimension naming (:issue:`10049`, :pull:`10058`, :pull:`12023`).
@@ -117,6 +138,16 @@ Bug Fixes
   tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
   the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- :py:class:`~xarray.indexes.RangeIndex` now clamps out-of-bounds labels to the
+  nearest coordinate edge when selecting with ``method="nearest"``, like
+  :py:class:`~xarray.indexes.PandasIndex` does, instead of raising ``IndexError``
+  or wrapping negative labels around to the other end of the coordinate
+  (:pull:`12027`).
+  By `MSedgeMC <https://github.com/MSedgeMC>`_.
+- ``.values`` and ``.item()`` of a timezone-aware datetime variable no longer
+  drop the timezone; they return timezone-aware ``Timestamp`` objects, like
+  ``.to_numpy()`` (:issue:`12030`, :pull:`12037`).
+  By `Lucas Mateo Tabares Franco <https://github.com/iglm>`_.
 - String accessor methods on dask arrays no longer truncate their results to a
   single character or to the width of the first chunk. With dask, their string
   results are now variable-width ``StringDType`` strings (objects for bytes),
@@ -136,6 +167,18 @@ Bug Fixes
   specified positions when coordinate labels are duplicated (:issue:`6605`,
   :pull:`12055`).
   By `Xiaosheng Han <https://github.com/speakershaha>`_.
+- Resampling along a :py:class:`~xarray.CFTimeIndex` accepts a day-based
+  ``offset``, e.g. ``offset="1D"``, again, like resampling along a
+  :py:class:`pandas.DatetimeIndex`. Since ``Day`` stopped being a ``Tick``
+  offset (:pull:`10650`) this raised ``ValueError: offset must be a
+  datetime.timedelta object or an offset string that can be converted to a
+  timedelta`` (:pull:`11948`).
+  By `Jyotishman Das <https://github.com/rishi02102017>`_.
+- String accessor methods on ``StringDType`` arrays now keep the ``na_object``
+  of the dtype (e.g. ``cat``, ``+``, ``join``, ``split``, ``partition``,
+  ``extract`` and ``extractall``) instead of returning a default
+  ``StringDType()`` (:issue:`11785`, :pull:`11978`).
+  By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
 
 
 Documentation
@@ -143,6 +186,11 @@ Documentation
 - Note in the docstrings of the weighted reductions and in the user guide that
   the weights are not normalized (:pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Show in the indexing user guide and in the examples of :py:meth:`Dataset.sel`,
+  :py:meth:`Dataset.isel`, :py:meth:`DataArray.sel` and :py:meth:`DataArray.isel`
+  how to select a single label without dropping its dimension
+  (:issue:`3458`, :pull:`12043`).
+  By `KAKRI21 <https://github.com/KAKRI21>`_.
 - Fail the documentation build on references that can't be resolved (Sphinx's
   nitpicky mode) and fix the broken references. Add missing methods to the API
   reference, e.g. :py:meth:`DataArray.cumulative_integrate`,
