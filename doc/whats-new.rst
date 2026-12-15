@@ -163,11 +163,6 @@ Bug Fixes
   datetime coordinate is used on an axis or as ``hue``
   (:issue:`7593`, :pull:`12025`).
   By `MSedgeMC <https://github.com/MSedgeMC>`_.
-- :py:func:`open_dataset` and :py:func:`open_dataarray` no longer return data
-  from a replaced file (for example by ``os.replace``) while another dataset
-  from the same path is still open, a regression in v2026.12.0
-  (:issue:`12034`, :pull:`12041`).
-  By `1915rising <https://github.com/1915rising>`_.
 - Resampling along a :py:class:`~xarray.CFTimeIndex` accepts a day-based
   ``offset``, e.g. ``offset="1D"``, again, like resampling along a
   :py:class:`pandas.DatetimeIndex`. Since ``Day`` stopped being a ``Tick``
@@ -180,6 +175,11 @@ Bug Fixes
   ``extract`` and ``extractall``) instead of returning a default
   ``StringDType()`` (:issue:`11785`, :pull:`11978`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- :py:func:`open_dataset` and :py:func:`open_dataarray` no longer return data
+  from a replaced file (for example by ``os.replace``) while another dataset
+  from the same path is still open, a regression in v2026.12.0
+  (:issue:`12034`, :pull:`12041`).
+  By `1915rising <https://github.com/1915rising>`_.
 
 
 Documentation
