@@ -10402,7 +10402,13 @@ class Dataset(
         *,
         keep: Literal["first", "last", False] = "first",
     ) -> Self:
-        """Return a new Dataset with duplicate dimension values removed.
+        """Return a new Dataset with duplicate values of the indexed
+        coordinates along the dimension removed.
+
+        Positions along a dimension are duplicates when the values of all
+        indexed coordinates along that dimension match. A dimension named
+        explicitly must have at least one index along it, while dimensions
+        without an index are skipped when ``dim`` is `...`.
 
         Parameters
         ----------
@@ -10467,6 +10473,7 @@ class Dataset(
         Data variables:
             temperature  (time) int64 16B 10 16
         """
+        skip_missing_index = dim is ...
         if isinstance(dim, str):
             dims: Iterable = (dim,)
         elif dim is ...:
@@ -10482,28 +10489,32 @@ class Dataset(
                 f"Dimensions {tuple(missing_dims)} not found in data dimensions {tuple(self.dims)}"
             )
 
-        indexes = {
-            dim: ~self._drop_duplicates_index(dim).duplicated(keep=keep)
-            for dim in dims
-        }
+        indexes: dict[Hashable, np.ndarray] = {}
+        for dim in dims:
+            index = self._drop_duplicates_index(dim)
+            if index is None:
+                if skip_missing_index:
+                    # dim=...: skip dimensions with no index along them
+                    continue
+                raise ValueError(
+                    f"Dimension {dim!r} has no index along it, so duplicates "
+                    "cannot be determined. Add an index for a coordinate "
+                    "along this dimension with `set_xindex` first."
+                )
+            indexes[dim] = ~index.duplicated(keep=keep)
         return self.isel(indexes)
 
-    def _drop_duplicates_index(self, dim: Hashable) -> pd.Index:
-        # GH8499: a dimension without its own dimension coordinate falls back
-        # to a RangeIndex in get_index, even when other coordinates along it
-        # carry an index (e.g. set via set_xindex). Use those indexes instead:
-        # an entry is a duplicate only when every indexed coordinate along
-        # the dimension matches an earlier entry.
-        if dim in self._indexes:
-            return self.get_index(dim)
-
+    def _drop_duplicates_index(self, dim: Hashable) -> pd.Index | None:
+        # GH8499: positions are duplicates only when every indexed
+        # coordinate along the dimension matches, including a dimension
+        # coordinate of its own (consistent with sel).
         label_arrays: list[np.ndarray] = []
         for idx, idx_coords in self.xindexes.group_by_index():
             if all(var.dims == (dim,) for var in idx_coords.values()):
                 label_arrays.extend(var.values for var in idx_coords.values())
 
         if not label_arrays:
-            return self.get_index(dim)
+            return None
         if len(label_arrays) == 1:
             return pd.Index(label_arrays[0])
         return pd.MultiIndex.from_arrays(label_arrays)

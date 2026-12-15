@@ -7071,7 +7071,8 @@ class DataArray(
         *,
         keep: Literal["first", "last", False] = "first",
     ) -> Self:
-        """Return a new DataArray with duplicate dimension values removed.
+        """Return a new DataArray with duplicate values of the indexed
+        coordinates along the dimension removed.
 
         Parameters
         ----------
@@ -7130,7 +7131,7 @@ class DataArray(
           * x        (x) int64 32B 0 1 2 3
           * y        (y) int64 40B 0 1 2 3 3
 
-        Drop all duplicate dimension values:
+        Drop all duplicates:
 
         >>> da.drop_duplicates(dim=...)
         <xarray.DataArray (x: 4, y: 4)> Size: 128B

@@ -33,10 +33,10 @@ Deprecations
 Bug Fixes
 ~~~~~~~~~
 - :py:meth:`Dataset.drop_duplicates` and :py:meth:`DataArray.drop_duplicates`
-  now drop duplicates based on the indexed coordinates along a dimension when
-  the dimension itself has no dimension coordinate, e.g. after
-  :py:meth:`Dataset.set_xindex` with a non-dimension coordinate, instead of
-  silently keeping every entry (:issue:`8499`).
+  now determine duplicates from all indexed coordinates along a dimension,
+  including indexes set with :py:meth:`Dataset.set_xindex` on a non-dimension
+  coordinate, and raise when an explicitly named dimension has no index
+  along it instead of silently keeping every entry (:issue:`8499`).
   By `1915rising <https://github.com/1915rising>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``

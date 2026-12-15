@@ -8997,6 +8997,25 @@ class TestDropDuplicates:
         result = ds.drop_duplicates("sample", keep=keep)
         assert_equal(expected, result, check_default_indexes=False)
 
+    def test_drop_duplicates_dimension_and_non_dimension_indexes(self) -> None:
+        # sample=[0, 0, 1] alone would drop the second entry, but the indexed
+        # x=[1, 2, 1] tells the first two positions apart, so nothing drops.
+        ds = xr.Dataset(
+            {"a": ("sample", [0, 1, 2])},
+            coords={"sample": [0, 0, 1], "x": ("sample", [1, 2, 1])},
+        ).set_xindex("x")
+        result = ds.drop_duplicates("sample")
+        assert_equal(ds, result, check_default_indexes=False)
+
+    def test_drop_duplicates_no_index(self) -> None:
+        ds = xr.Dataset(
+            {"a": ("sample", [0, 1, 2])}, coords={"x": ("sample", [1, 1, 2])}
+        )
+        with pytest.raises(ValueError, match="has no index along it"):
+            ds.drop_duplicates("sample")
+        # dim=... skips dimensions with no index along them
+        assert_equal(ds, ds.drop_duplicates(...))
+
     def test_drop_duplicates_multiple_non_dimension_indexes(self) -> None:
         # GH8499: with several indexed coordinates along one dimension, an
         # entry is a duplicate only when all of them match an earlier entry.
