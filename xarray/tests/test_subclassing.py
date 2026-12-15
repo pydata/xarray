@@ -21,10 +21,10 @@ import pytest
 import xarray as xr
 
 # Binary math operators which xarray should guarantee work as expected, for operations
-# involving at least one subclass of DataArray or Dataset. Comprehensive list to guard against
-# some ops failing; when first writing these tests, arithmetic.py had no __rlshift__ and __rrshift__,
-# so those crashed but others were fine.Hard-coded as a sanity check, instead of importing,
-# because generate_ops.py also previously had no __rlshift__ and __rrshift__.
+# involving at least one subclass of DataArray or Dataset.
+# Comprehensive list, hard-coded here to guard against any missing or mishandled ops;
+# when first writing these tests, most ops were fine but __rlshift__ and __rrshift__
+# caused crashes since they were missing in generate_ops.py / arithmetic.py.
 BINARY_OPERATORS = (
     # math
     operator.add,
