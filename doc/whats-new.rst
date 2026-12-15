@@ -20,6 +20,19 @@ New Features
   angle, and their axis labels no longer overlap neighbouring subplots
   (:issue:`7170`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Subclasses of :py:class:`DataArray` / :py:class:`Dataset` can now keep their own type
+  in all binary operations and NumPy ufuncs involving plain xarray DataArrays / Datasets
+  (including cases where this was previously impossible,
+  such as ``xr.Dataset({"v": 1}) - MyDataArray(2)`` and
+  ``np.minimum(xr.DataArray(1), MyDataset({"v": 2}))``), and it is now sufficient for
+  subclasses to override ``_binary_op`` and ``__array_ufunc__``, without also
+  overriding all dunder methods like ``__rsub__`` (:issue:`11829`, :pull:`11985`).
+  ``xarray/tests/test_subclassing.py`` provides a reasonable template for subclasses.
+  By `Sam Evans <https://github.com/Sevans711>`_.
+- Reflected bit shifts, e.g. ``1 << da``, now work for :py:class:`Variable`,
+  :py:class:`DataArray`, :py:class:`Dataset` and :py:class:`DataTree`, instead
+  of raising a ``TypeError`` (:pull:`11985`).
+  By `Sam Evans <https://github.com/Sevans711>`_.
 
 
 Breaking Changes
@@ -49,6 +62,11 @@ Breaking Changes
   Pass ``phony_dims=None`` to retain the previous behavior, or ``phony_dims="sort"``
   for netCDF-compatible dimension naming (:issue:`10049`, :pull:`10058`, :pull:`12023`).
   By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
+- Binary operations between a :py:class:`DataArray` subclass overriding ``_binary_op``
+  and a plain :py:class:`Dataset` (or a subclass which doesn't override ``_binary_op``)
+  now raise a ``TypeError`` if that ``_binary_op`` passes the Dataset to ``DataArray._binary_op``,
+  e.g. via ``super()`` (:issue:`11829`, :pull:`11985`).
+  By `Sam Evans <https://github.com/Sevans711>`_.
 
 
 Deprecations
