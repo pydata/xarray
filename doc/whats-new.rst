@@ -199,6 +199,10 @@ Bug Fixes
   :pull:`12053`).
   By `Huy Nguyen <https://github.com/hxyng>`_.
 
+- Fix ``min``, ``max``, ``mean``, ``std``, ``var`` and ``median`` over all dimensions
+  returning ``float64`` for ``float32`` data when bottleneck is used without numbagg
+  (:issue:`6876`, :pull:`11976`).
+  By `sohailshk <https://github.com/sohailshk>`_.
 
 Documentation
 ~~~~~~~~~~~~~
