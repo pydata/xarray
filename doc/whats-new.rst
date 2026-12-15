@@ -192,6 +192,10 @@ Bug Fixes
   reduced. Passing a sequence such as ``q=[0.5]`` also keeps the ``quantile``
   dimension, consistent with :py:meth:`DataArray.quantile` (:pull:`12058`).
   By `Hitoshi Okazaki <https://github.com/h0kazaki>`_.
+- :py:func:`testing.assert_equal` and the other ``xarray.testing`` assertion
+  functions no longer turn warnings into errors when context-aware warnings are
+  enabled, which is the default in free-threaded Python builds (:pull:`12090`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Documentation
