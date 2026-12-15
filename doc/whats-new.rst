@@ -175,6 +175,10 @@ Bug Fixes
   ``extract`` and ``extractall``) instead of returning a default
   ``StringDType()`` (:issue:`11785`, :pull:`11978`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- :py:meth:`Dataset.quantile` no longer adds a ``quantile`` dimension to scalar
+  variables when ``dim`` names specific dimensions, in line with other variables that
+  do not have those dimensions (:issue:`8752`, :pull:`12046`).
+  By `Huy Nguyen <https://github.com/hxyng>`_.
 
 
 Documentation

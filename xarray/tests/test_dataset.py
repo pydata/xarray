@@ -6968,6 +6968,20 @@ class TestDataset:
         assert "dim3" in ds_quantile.dims
         assert all(d not in ds_quantile.dims for d in dim)
 
+    def test_quantile_scalar_variable(self) -> None:
+        ds = Dataset({"a": ("x", [1.0, 2.0, 3.0]), "b": 5.0})
+        q = [0.25, 0.75]
+
+        # variables without the reduced dimension are left as they are
+        result = ds.quantile(q, dim="x")
+        assert result["b"].dims == ()
+        assert_identical(result["b"], ds["b"])
+        assert result["a"].dims == ("quantile",)
+
+        # reducing over all dimensions still reduces scalar variables
+        result = ds.quantile(q)
+        assert_identical(result["b"], ds["b"].quantile(q))
+
     @pytest.mark.parametrize("compute_backend", ["numbagg", None], indirect=True)
     @pytest.mark.parametrize("skipna", [True, False])
     def test_quantile_skipna(self, skipna, compute_backend) -> None:
