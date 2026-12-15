@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import atexit
+import os
 import threading
 import uuid
 from collections.abc import Callable, Hashable, Iterator, Mapping, MutableMapping
 from contextlib import AbstractContextManager, contextmanager, suppress
 from typing import Any, Literal, cast, override
 
-from xarray.backends.common import _get_mtime
+from xarray.backends.common import _get_file_stamp
 from xarray.backends.locks import acquire
 from xarray.backends.lru_cache import LRUCache
 from xarray.core import utils
@@ -47,6 +48,17 @@ _PIN_LOCK = FILE_CACHE._lock
 REF_COUNTS: dict[Any, int] = {}
 
 _OMIT_MODE = utils.ReprObject("<omitted>")
+
+
+def _file_identity(path: Any) -> tuple[int, int] | None:
+    """(device, inode) of a local path, or None if it cannot be stat'ed."""
+    if not isinstance(path, str) or utils.is_remote_uri(path):
+        return None
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    return (stat.st_dev, stat.st_ino)
 
 
 def _close_cached_file[T: Closable](cache: MutableMapping[Any, T], key: Any) -> None:
@@ -212,8 +224,8 @@ class CachingFileManager[T_File: Closable](FileManager[T_File]):
             # separate files, including after a previous manager closes.
             manager_id = "shared" if share else str(uuid.uuid4())
         self._manager_id = manager_id
-        self._key = self._make_key()
         self._share = share
+        self._key = self._make_key()
         self._joined = False
 
         # ref_counts[self._key] stores the number of managers that have not
@@ -250,6 +262,9 @@ class CachingFileManager[T_File: Closable](FileManager[T_File]):
             "a" if self._mode == "w" else self._mode,
             tuple(sorted(self._kwargs.items())),
             self._manager_id,
+            # A shared manager must not hand out a handle opened for a file
+            # that has since been replaced at the same path (GH12034).
+            _file_identity(self._args[0]) if self._share and self._args else None,
         )
         return _HashedSequence(value)
 
@@ -448,9 +463,9 @@ class CachingFileManager[T_File: Closable](FileManager[T_File]):
 
         if type(self) is not CachingFileManager or self._mode != "r":
             return uuid.uuid4().hex
-        mtime = _get_mtime(self._args[0]) if self._args else None
+        stamp = _get_file_stamp(self._args[0]) if self._args else None
         return normalize_token(
-            (type(self), self._opener, self._args, self._mode, self._kwargs, mtime)
+            (type(self), self._opener, self._args, self._mode, self._kwargs, stamp)
         )
 
     def __repr__(self) -> str:
