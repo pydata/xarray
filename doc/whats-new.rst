@@ -228,6 +228,11 @@ Bug Fixes
   and boolean data is promoted to ``float64`` before neighbouring samples are
   added (:issue:`12031`, :pull:`12036`).
   By `1915rising <https://github.com/1915rising>`_.
+- Selecting a scalar ``NaT`` from a coordinate backed by a timezone-naive
+  :py:class:`pandas.DatetimeIndex` or a :py:class:`pandas.TimedeltaIndex` now
+  keeps the coordinate's dtype and unit instead of returning ``datetime64[ns]``
+  (:pull:`12004`).
+  By `Ooi Pin Jun <https://github.com/pinjun99>`_.
 
 
 Documentation
