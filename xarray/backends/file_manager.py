@@ -8,7 +8,7 @@ from collections.abc import Callable, Hashable, Iterator, Mapping, MutableMappin
 from contextlib import AbstractContextManager, contextmanager, suppress
 from typing import Any, Literal, cast, override
 
-from xarray.backends.common import _get_mtime
+from xarray.backends.common import _get_file_stamp
 from xarray.backends.locks import acquire
 from xarray.backends.lru_cache import LRUCache
 from xarray.core import utils
@@ -463,9 +463,9 @@ class CachingFileManager[T_File: Closable](FileManager[T_File]):
 
         if type(self) is not CachingFileManager or self._mode != "r":
             return uuid.uuid4().hex
-        mtime = _get_mtime(self._args[0]) if self._args else None
+        stamp = _get_file_stamp(self._args[0]) if self._args else None
         return normalize_token(
-            (type(self), self._opener, self._args, self._mode, self._kwargs, mtime)
+            (type(self), self._opener, self._args, self._mode, self._kwargs, stamp)
         )
 
     def __repr__(self) -> str:
