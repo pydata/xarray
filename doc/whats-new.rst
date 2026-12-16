@@ -198,6 +198,10 @@ Bug Fixes
   ``rsync -t``) no longer shares dask names with the old file (:issue:`12049`,
   :pull:`12053`).
   By `Huy Nguyen <https://github.com/hxyng>`_.
+- :py:meth:`Dataset.to_netcdf` and :py:meth:`DataArray.to_netcdf` now allow
+  ``"h5netcdf"`` as a default write engine when ``format="NETCDF4_CLASSIC"``,
+  matching ``format="NETCDF4"`` (:issue:`12096`, :pull:`12097`).
+  By `Simran Gupta <https://github.com/vib3withsimran>`_.
 
 
 Documentation
