@@ -190,7 +190,7 @@ def group_indexers_by_index(
 def map_index_queries(
     obj: T_Xarray,
     indexers: Mapping[Any, Any],
-    method=None,
+    method: str | None = None,
     tolerance: int | float | Iterable[int | float] | None = None,
     **indexers_kwargs: Any,
 ) -> IndexSelResult:
@@ -222,11 +222,17 @@ def map_index_queries(
     # drop dimension coordinates found in dimension indexers
     # (also drop multi-index if any)
     # (.sel() already ensures alignment)
+    # coordinates of the indexer that are not dimension coordinates, e.g. levels
+    # of a multi-index, are handled like in ``isel``
     for k, v in merged.dim_indexers.items():
         if isinstance(v, DataArray):
-            if k in v._indexes:
+            if k in v.dims and k in v._indexes:
                 v = v.reset_index(k)
-            drop_coords = [name for name in v._coords if name in merged.dim_indexers]
+            drop_coords = [
+                name
+                for name in v.dims
+                if name in v._coords and name in merged.dim_indexers
+            ]
             merged.dim_indexers[k] = v.drop_vars(drop_coords)
 
     return merged
