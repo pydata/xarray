@@ -199,6 +199,8 @@ Bug Fixes
   :pull:`12053`).
   By `Huy Nguyen <https://github.com/hxyng>`_.
 
+- Preserve missing values as ``NaT`` when standard-calendar times are decoded
+  through ``cftime`` into NumPy datetimes (:issue:`11988`).
 
 Documentation
 ~~~~~~~~~~~~~
