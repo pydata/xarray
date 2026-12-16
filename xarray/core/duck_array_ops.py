@@ -23,10 +23,10 @@ from numpy import (
     take,
     unravel_index,  # noqa: F401
 )
+from numpy.lib.array_utils import normalize_axis_index
 
 from xarray.compat import dask_array_compat, dask_array_ops
 from xarray.compat.array_api_compat import get_array_namespace
-from xarray.compat.npcompat import HAS_STRING_DTYPE
 from xarray.core import dtypes, nputils
 from xarray.core.extension_array import (
     PandasExtensionArray,
@@ -41,17 +41,6 @@ from xarray.core.utils import (
 )
 from xarray.namedarray.parallelcompat import get_chunked_array_type
 from xarray.namedarray.pycompat import array_type, is_chunked_array
-
-# remove once numpy 2.0 is the oldest supported version
-if module_available("numpy", minversion="2.0.0.dev0"):
-    from numpy.lib.array_utils import (  # type: ignore[import-not-found,unused-ignore]
-        normalize_axis_index,
-    )
-else:
-    from numpy.core.multiarray import (  # type: ignore[attr-defined,no-redef,unused-ignore]
-        normalize_axis_index,
-    )
-
 
 dask_available = module_available("dask")
 
@@ -92,11 +81,20 @@ def _dask_or_eager_func(
 
     def f(*args, **kwargs):
         if dask_available and any(is_duck_dask_array(a) for a in args):
-            mod = (
-                import_module(dask_module)
-                if isinstance(dask_module, str)
-                else dask_module
-            )
+            chunkmanager = get_chunked_array_type(*args)
+            mod = chunkmanager.array_api
+            if not hasattr(mod, name):
+                from xarray.namedarray.daskmanager import DaskManager
+
+                if not isinstance(chunkmanager, DaskManager):
+                    raise NotImplementedError(
+                        f"{name!r} is not available on the active dask chunk manager"
+                    )
+                mod = (
+                    import_module(dask_module)
+                    if isinstance(dask_module, str)
+                    else dask_module
+                )
             wrapped = getattr(mod, name)
             for kwarg in numpy_only_kwargs:
                 kwargs.pop(kwarg, None)
@@ -112,7 +110,10 @@ def _dask_or_eager_func(
 def fail_on_dask_array_input(values, msg=None, func_name=None):
     if is_duck_dask_array(values):
         if msg is None:
-            msg = "%r is not yet a valid method on dask arrays"
+            msg = (
+                "%r is not yet a valid method on dask arrays. Load the data into "
+                "memory first, e.g. with '.compute()' or '.load()'."
+            )
         if func_name is None:
             func_name = inspect.stack()[1][3]
         raise NotImplementedError(msg % func_name)
@@ -156,7 +157,7 @@ around: Callable = round
 
 
 def isna(data: Any) -> bool:
-    """Checks if data is literally np.nan or pd.NA.
+    """Check if data is literally np.nan or pd.NA.
 
     Parameters
     ----------
@@ -180,7 +181,7 @@ def isnull(data):
         # note: must check timedelta64 before integers, because currently
         # timedelta64 inherits from np.integer
         return isnat(data)
-    elif HAS_STRING_DTYPE and isinstance(scalar_type, np.dtypes.StringDType):
+    elif isinstance(scalar_type, np.dtypes.StringDType):
         # na is settable, but it defaults to an empty string
         na_object = getattr(scalar_type, "na_object", "")
         if isna(na_object):
@@ -320,10 +321,11 @@ def broadcast_to(array, shape):
 
 def lazy_array_equiv(arr1, arr2):
     """Like array_equal, but doesn't actually compare values.
+
     Returns True when arr1, arr2 identical or their dask tokens are equal.
     Returns False when shapes are not equal.
-    Returns None when equality cannot determined: one or both of arr1, arr2 are numpy arrays;
-    or their dask tokens are not equal
+    Returns None when equality cannot be determined: one or both of arr1, arr2 are
+    numpy arrays; or their dask tokens are not equal.
     """
     if arr1 is arr2:
         return True
@@ -343,7 +345,7 @@ def lazy_array_equiv(arr1, arr2):
 
 
 def allclose_or_equiv(arr1, arr2, rtol=1e-5, atol=1e-8):
-    """Like np.allclose, but also allows values to be NaN in both arrays"""
+    """Like np.allclose, but also allows values to be NaN in both arrays."""
     arr1 = asarray(arr1)
     arr2 = asarray(arr2)
 
@@ -359,7 +361,7 @@ def allclose_or_equiv(arr1, arr2, rtol=1e-5, atol=1e-8):
 
 
 def array_equiv(arr1, arr2):
-    """Like np.array_equal, but also allows values to be NaN in both arrays"""
+    """Like np.array_equal, but also allows values to be NaN in both arrays."""
     arr1 = asarray(arr1)
     arr2 = asarray(arr2)
     lazy_equiv = lazy_array_equiv(arr1, arr2)
@@ -373,9 +375,7 @@ def array_equiv(arr1, arr2):
 
 
 def array_notnull_equiv(arr1, arr2):
-    """Like np.array_equal, but also allows values to be NaN in either or both
-    arrays
-    """
+    """Like np.array_equal, but also allows NaN values in either or both arrays."""
     arr1 = asarray(arr1)
     arr2 = asarray(arr2)
     lazy_equiv = lazy_array_equiv(arr1, arr2)
@@ -389,7 +389,7 @@ def array_notnull_equiv(arr1, arr2):
 
 
 def count(data, axis=None):
-    """Count the number of non-NA in this array along the given axis or axes"""
+    """Count the number of non-NA in this array along the given axis or axes."""
     xp = get_array_namespace(data)
     return xp.sum(xp.logical_not(isnull(data)), axis=axis)
 
@@ -405,7 +405,7 @@ def sum_where(data, axis=None, dtype=None, where=None):
 
 
 def where(condition, x, y):
-    """Three argument where() with better dtype promotion rules."""
+    """Choose elements from ``x`` or ``y`` with better dtype promotion rules."""
     xp = get_array_namespace(condition, x, y)
 
     dtype = xp.bool_ if hasattr(xp, "bool_") else xp.bool
@@ -443,7 +443,7 @@ def clip(data, min=None, max=None):
 
 
 def concatenate(arrays, axis=0):
-    """concatenate() with better dtype promotion rules."""
+    """Concatenate arrays with better dtype promotion rules."""
     # TODO: `concat` is the xp compliant name, but fallback to concatenate for
     # older numpy and for cupy
     xp = get_array_namespace(*arrays)
@@ -454,7 +454,7 @@ def concatenate(arrays, axis=0):
 
 
 def stack(arrays, axis=0):
-    """stack() with better dtype promotion rules."""
+    """Stack arrays with better dtype promotion rules."""
     xp = get_array_namespace(arrays[0])
     return xp.stack(as_shared_dtype(arrays, xp=xp), axis=axis)
 
@@ -468,9 +468,12 @@ def ravel(array):
     return reshape(array, (-1,))
 
 
-def transpose(array, axes=None):
+def permute_dims(array, axes):
     xp = get_array_namespace(array)
-    return xp.transpose(array, axes)
+    if hasattr(xp, "permute_dims"):
+        return xp.permute_dims(array, tuple(axes))
+    # fall back for namespaces that predate the Array API name
+    return xp.transpose(array, tuple(axes))
 
 
 def moveaxis(array, source, destination):
@@ -529,6 +532,18 @@ def _create_nan_agg_method(name, coerce_strings=False, invariant_0d=False):
 
             nanname = "nan" + name
             func = getattr(nanops, nanname)
+        elif name in ["min", "max"] and dtypes.is_object(values.dtype):
+            # numpy's min/max of object arrays give order-dependent results
+            # when NaN is present, so compute ignoring nulls and then mask
+            # every slice that contains a null
+            from xarray.computation import nanops
+
+            nanfunc = getattr(nanops, "nan" + name)
+
+            def func(values, axis=None, **kwargs):
+                result = nanfunc(values, axis=axis, **kwargs)
+                return where_method(result, ~array_any(isnull(values), axis=axis))
+
         else:
             if name in ["sum", "prod"]:
                 kwargs.pop("min_count", None)
@@ -568,8 +583,7 @@ std = _create_nan_agg_method("std")
 std.numeric_only = True
 var = _create_nan_agg_method("var")
 var.numeric_only = True
-median = _create_nan_agg_method("median", invariant_0d=True)
-median.numeric_only = True
+_median = _create_nan_agg_method("median", invariant_0d=True)
 prod = _create_nan_agg_method("prod", invariant_0d=True)
 prod.numeric_only = True
 prod.available_min_count = True
@@ -618,7 +632,9 @@ def _datetime_nanreduce(array, func):
 
 def datetime_to_numeric(array, offset=None, datetime_unit=None, dtype=float):
     """Convert an array containing datetime-like data to numerical values.
+
     Convert the datetime array to a timedelta relative to an offset.
+
     Parameters
     ----------
     array : array-like
@@ -631,10 +647,12 @@ def datetime_to_numeric(array, offset=None, datetime_unit=None, dtype=float):
         conversions are not allowed due to non-linear relationships between units.
     dtype : dtype
         Output dtype.
+
     Returns
     -------
     array
         Numerical representation of datetime object relative to an offset.
+
     Notes
     -----
     Some datetime unit conversions won't work, for example from days to years, even
@@ -755,29 +773,66 @@ def py_timedelta_to_float(array, datetime_unit):
     return conversion_factor * array
 
 
-def mean(array, axis=None, skipna=None, **kwargs):
-    """inhouse mean that can handle np.datetime64 or cftime.datetime
-    dtypes"""
+def _timelike_reduce(
+    func: Callable[..., Any],
+    array: Any,
+    axis: int | tuple[int, ...] | None = None,
+    skipna: bool | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Reduce datetime64 or timedelta64 data with a float reduction ``func``.
+
+    numpy can't add datetimes, and adding timedeltas can overflow. Instead apply
+    ``func`` to the float distances to the minimum along the reduced axes. Taking
+    the minimum exactly on the int64 ticks and per slice keeps the distances small,
+    so they stay exact as floats, and dask doesn't need a pass over the whole array.
+    The distances are computed as uint64, which holds the full datetime64 range.
+    """
+    nat = isnull(array)
+    ticks = astype(array, np.int64)
+    offset = where(nat, np.iinfo(np.int64).max, ticks).min(axis=axis, keepdims=True)
+    # int64 subtraction wraps around, but the true distance fits in uint64
+    distances = astype(where(nat, offset, ticks) - offset, np.uint64)
+    distances = where(nat, np.nan, astype(distances, float))
+    result = func(distances, axis=axis, skipna=skipna, **kwargs)
+    # floats can round up to 2**64, which doesn't fit into uint64 anymore
+    limit = np.nextafter(2.0**64, 0)
+    result = where(result > limit, limit, result)
+    # the sum wraps around too, to the correct ticks of a valid datetime
+    offset = astype(offset.reshape(result.shape), np.uint64)
+    missing = isnull(result)  # all-NaT slices or skipna=False
+    result = astype(offset + astype(where(missing, 0, result), np.uint64), np.int64)
+    return astype(where(missing, np.iinfo(np.int64).min, result), array.dtype)
+
+
+def median(
+    array: Any,
+    axis: int | tuple[int, ...] | None = None,
+    skipna: bool | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Inhouse median that can handle np.datetime64 and np.timedelta64 dtypes."""
+    array = asarray(array)
+    if dtypes.is_datetime_like(array.dtype):
+        return _timelike_reduce(_median, array, axis=axis, skipna=skipna, **kwargs)
+    return _median(array, axis=axis, skipna=skipna, **kwargs)
+
+
+median.numeric_only = True  # type: ignore[attr-defined]
+
+
+def mean(
+    array: Any,
+    axis: int | tuple[int, ...] | None = None,
+    skipna: bool | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Inhouse mean that can handle np.datetime64, np.timedelta64 or cftime.datetime dtypes."""
     from xarray.core.common import _contains_cftime_datetimes
 
     array = asarray(array)
     if dtypes.is_datetime_like(array.dtype):
-        dmin = _datetime_nanreduce(array, min).astype("datetime64[Y]").astype(int)
-        dmax = _datetime_nanreduce(array, max).astype("datetime64[Y]").astype(int)
-        offset = (
-            np.array((dmin + dmax) // 2).astype("datetime64[Y]").astype(array.dtype)
-        )
-        # From version 2025.01.2 xarray uses np.datetime64[unit], where unit
-        # is one of "s", "ms", "us", "ns".
-        # To not have to worry about the resolution, we just convert the output
-        # to "timedelta64" (without unit) and let the dtype of offset take precedence.
-        # This is fully backwards compatible with datetime64[ns].
-        return (
-            _mean(
-                datetime_to_numeric(array, offset), axis=axis, skipna=skipna, **kwargs
-            ).astype("timedelta64")
-            + offset
-        )
+        return _timelike_reduce(_mean, array, axis=axis, skipna=skipna, **kwargs)
     elif _contains_cftime_datetimes(array):
         offset = min(array)
         timedeltas = datetime_to_numeric(array, offset, datetime_unit="us")
@@ -820,7 +875,7 @@ def cumsum(array, axis=None, **kwargs):
 
 
 def first(values, axis, skipna=None):
-    """Return the first non-NA elements in this array along the given axis"""
+    """Return the first non-NA elements in this array along the given axis."""
     if (skipna or skipna is None) and not (
         dtypes.isdtype(values.dtype, "signed integer") or dtypes.is_string(values.dtype)
     ):
@@ -834,7 +889,7 @@ def first(values, axis, skipna=None):
 
 
 def last(values, axis, skipna=None):
-    """Return the last non-NA elements in this array along the given axis"""
+    """Return the last non-NA elements in this array along the given axis."""
     if (skipna or skipna is None) and not (
         dtypes.isdtype(values.dtype, "signed integer") or dtypes.is_string(values.dtype)
     ):
@@ -861,10 +916,7 @@ def least_squares(lhs, rhs, rcond=None, skipna=False):
 
 
 def _push(array, n: int | None = None, axis: int = -1):
-    """
-    Use either bottleneck or numbagg depending on options & what's available
-    """
-
+    """Use either bottleneck or numbagg depending on options & what's available."""
     if not OPTIONS["use_bottleneck"] and not OPTIONS["use_numbagg"]:
         raise RuntimeError(
             "ffill & bfill requires bottleneck or numbagg to be enabled."

@@ -1,3 +1,5 @@
+from typing import override
+
 """xarray specific universal functions."""
 
 import textwrap
@@ -11,7 +13,6 @@ from xarray.core.groupby import GroupBy
 
 def _walk_array_namespaces(obj, namespaces):
     if isinstance(obj, xr.DataTree):
-        # TODO: DataTree doesn't actually support ufuncs yet
         for node in obj.subtree:
             _walk_array_namespaces(node.dataset, namespaces)
     elif isinstance(obj, xr.Dataset):
@@ -52,13 +53,16 @@ class _ufunc_wrapper(ABC):
     def __call__(self, *args, **kwargs):
         raise NotImplementedError
 
-    def _create_doc(self):
-        doc = getattr(np, self.__name__).__doc__
+    def _create_doc(self) -> None:
+        np_func = getattr(np, self.__name__)
+        doc = np_func.__doc__
         doc = _remove_unused_reference_labels(
             _skip_signature(_dedent(doc), self.__name__)
         )
         self.__doc__ = (
-            f"xarray specific variant of :py:func:`numpy.{self.__name__}`. "
+            # link aliases like numpy.abs to the documented name (numpy.absolute)
+            f"xarray specific variant of :py:func:`numpy.{self.__name__} "
+            f"<numpy.{getattr(np_func, '__name__', self.__name__)}>`. "
             "Handles xarray objects by dispatching to the appropriate "
             "function for the underlying array type.\n\n"
             f"Documentation from numpy:\n\n{doc}"
@@ -68,6 +72,7 @@ class _ufunc_wrapper(ABC):
 class _unary_ufunc(_ufunc_wrapper):
     """Wrapper for dispatching unary ufuncs."""
 
+    @override
     def __call__(self, x, /, **kwargs):
         xp = get_array_namespace(x)
         func = getattr(xp, self.__name__)
@@ -77,6 +82,7 @@ class _unary_ufunc(_ufunc_wrapper):
 class _binary_ufunc(_ufunc_wrapper):
     """Wrapper for dispatching binary ufuncs."""
 
+    @override
     def __call__(self, x, y, /, **kwargs):
         xp = get_array_namespace(x, y)
         func = getattr(xp, self.__name__)

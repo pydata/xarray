@@ -1,6 +1,6 @@
 import math
 from collections.abc import Hashable, Mapping
-from typing import Any
+from typing import Any, override
 
 import numpy as np
 import pandas as pd
@@ -9,13 +9,14 @@ from xarray.core import duck_array_ops
 from xarray.core.coordinate_transform import CoordinateTransform
 from xarray.core.dataarray import DataArray
 from xarray.core.indexes import CoordinateTransformIndex, Index, PandasIndex
-from xarray.core.indexing import IndexSelResult
+from xarray.core.indexing import IndexSelResult, normalize_array
 from xarray.core.variable import Variable
 
 
 class RangeCoordinateTransform(CoordinateTransform):
-    """1-dimensional coordinate transform representing a simple bounded interval
-    with evenly spaced, floating-point values.
+    """1-dimensional coordinate transform representing a simple bounded interval.
+
+    The interval has evenly spaced, floating-point values.
     """
 
     start: float
@@ -65,16 +66,19 @@ class RangeCoordinateTransform(CoordinateTransform):
             # For empty arrays, default to 1.0
             return 1.0
 
+    @override
     def forward(self, dim_positions: dict[str, Any]) -> dict[Hashable, Any]:
         positions = dim_positions[self.dim]
         labels = self.start + positions * self.step
         return {self.coord_name: labels}
 
+    @override
     def reverse(self, coord_labels: dict[Hashable, Any]) -> dict[str, Any]:
         labels = coord_labels[self.coord_name]
         positions = (labels - self.start) / self.step
         return {self.dim: positions}
 
+    @override
     def equals(
         self,
         other: CoordinateTransform,
@@ -142,8 +146,9 @@ class RangeCoordinateTransform(CoordinateTransform):
 
 
 class RangeIndex(CoordinateTransformIndex):
-    """Xarray index implementing a simple bounded 1-dimension interval with
-    evenly spaced, monotonic floating-point values.
+    """Xarray index implementing a simple bounded 1-dimension interval.
+
+    The interval has evenly spaced, monotonic floating-point values.
 
     This index is memory-saving, i.e., the values of its associated coordinate
     variable are not materialized in memory.
@@ -164,6 +169,7 @@ class RangeIndex(CoordinateTransformIndex):
     def __init__(self, transform: RangeCoordinateTransform):
         super().__init__(transform)
 
+    @override
     def equals(
         self,
         other: "Index",
@@ -279,7 +285,7 @@ class RangeIndex(CoordinateTransformIndex):
         if coord_name is None:
             coord_name = dim
 
-        size = math.ceil((stop - start) / step)
+        size = max(0, math.ceil((stop - start) / step))
 
         # Snap ``stop`` to ``start + size * step`` and keep the exact ``step`` so
         # that the materialized values match ``numpy.arange`` even when ``step``
@@ -304,8 +310,7 @@ class RangeIndex(CoordinateTransformIndex):
         dim: str,
         dtype: Any = None,
     ) -> "RangeIndex":
-        """Create a new RangeIndex from given start / stop values and number of
-        values.
+        """Create a new RangeIndex from given start / stop values and number of values.
 
         Parameters
         ----------
@@ -344,10 +349,13 @@ class RangeIndex(CoordinateTransformIndex):
             x        RangeIndex (start=0, stop=1.25, step=0.25)
 
         """
+        if num < 0:
+            raise ValueError(f"Number of samples, {num}, must be non-negative.")
+
         if coord_name is None:
             coord_name = dim
 
-        if endpoint:
+        if endpoint and num > 1:
             stop += (stop - start) / (num - 1)
 
         transform = RangeCoordinateTransform(
@@ -357,6 +365,7 @@ class RangeIndex(CoordinateTransformIndex):
         return cls(transform)
 
     @classmethod
+    @override
     def from_variables(
         cls,
         variables: Mapping[Any, Variable],
@@ -396,6 +405,7 @@ class RangeIndex(CoordinateTransformIndex):
     def size(self) -> int:
         return self.transform.dim_size[self.dim]
 
+    @override
     def isel(
         self, indexers: Mapping[Any, int | slice | np.ndarray | Variable]
     ) -> Index | None:
@@ -408,9 +418,12 @@ class RangeIndex(CoordinateTransformIndex):
         ) == 0:
             return None
         else:
-            values = self.transform.forward({self.dim: np.asarray(idxer)})[
-                self.coord_name
-            ]
+            positions = np.asarray(idxer)
+            if positions.dtype.kind == "b":
+                # boolean mask -> integer positions
+                positions = np.flatnonzero(positions)
+            positions = normalize_array(positions, self.size)
+            values = self.transform.forward({self.dim: positions})[self.coord_name]
             if isinstance(idxer, Variable):
                 new_dim = idxer.dims[0]
             else:
@@ -418,6 +431,7 @@ class RangeIndex(CoordinateTransformIndex):
             pd_index = pd.Index(values, name=self.coord_name)
             return PandasIndex(pd_index, new_dim, coord_dtype=values.dtype)
 
+    @override
     def sel(
         self, labels: dict[Any, Any], method=None, tolerance=None
     ) -> IndexSelResult:
@@ -466,10 +480,12 @@ class RangeIndex(CoordinateTransformIndex):
 
         return result
 
+    @override
     def to_pandas_index(self) -> pd.Index:
         values = self.transform.generate_coords()
         return pd.Index(values[self.dim])
 
+    @override
     def _repr_inline_(self, max_width) -> str:
         params_fmt = (
             f"start={self.start:.3g}, stop={self.stop:.3g}, step={self.step:.3g}"

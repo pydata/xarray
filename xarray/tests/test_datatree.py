@@ -18,6 +18,7 @@ from xarray.tests import (
     assert_array_equal,
     create_test_data,
     requires_dask,
+    requires_dask_array,
     source_ndarray,
 )
 
@@ -122,6 +123,15 @@ class TestNames:
         mary = DataTree(children={"Sue": sue})
         assert mary.children["Sue"].name == "Sue"
 
+    def test_child_names_cannot_contain_slashes(self) -> None:
+        with pytest.raises(ValueError, match="cannot contain forward slashes"):
+            DataTree(children={"folder/data": DataTree()})
+
+        tree = DataTree(children={"a": DataTree()})
+        with pytest.raises(ValueError, match="cannot contain forward slashes"):
+            tree.children = {"folder/data": DataTree()}
+        assert list(tree.children) == ["a"]
+
     def test_dataset_containing_slashes(self) -> None:
         xda: xr.DataArray = xr.DataArray(
             [[1, 2]],
@@ -210,6 +220,17 @@ class TestStoreDatasets:
 
         with pytest.raises(TypeError):
             john.dataset = "junk"  # type: ignore[assignment]
+
+    def test_ds_deprecated(self) -> None:
+        john = DataTree(name="john", dataset=xr.Dataset({"a": 0}))
+        with pytest.warns(FutureWarning, match=r"DataTree\.ds is deprecated"):
+            actual = john.ds
+        assert_identical(actual, john.dataset)
+
+        dat = xr.Dataset({"a": 1})
+        with pytest.warns(FutureWarning, match=r"DataTree\.ds is deprecated"):
+            john.ds = dat  # type: ignore[assignment,unused-ignore]
+        assert_identical(john.to_dataset(), dat)
 
     def test_has_data(self) -> None:
         john = DataTree(name="john", dataset=xr.Dataset({"a": 0}))
@@ -336,6 +357,13 @@ class TestGetItem:
         with pytest.raises(KeyError):
             results["pressure"]
 
+    def test_getitem_path_past_variable(self) -> None:
+        dt = DataTree.from_dict({"/results": xr.Dataset({"temp": ("x", [0, 50])})})
+        with pytest.raises(KeyError):
+            dt["results/temp/x"]
+        with pytest.raises(KeyError):
+            dt["results/temp/.."]
+
     @pytest.mark.xfail(reason="Should be deprecated in favour of .subset")
     def test_getitem_multiple_data_variables(self) -> None:
         data = xr.Dataset({"temp": [0, 50], "p": [5, 8, 7]})
@@ -349,6 +377,61 @@ class TestGetItem:
         data = xr.Dataset({"temp": [0, 50]})
         results = DataTree(name="results", dataset=data)
         assert_identical(results[{"temp": 1}], data[{"temp": 1}])  # type: ignore[index]
+
+
+class TestContains:
+    @pytest.fixture
+    def tree(self) -> DataTree:
+        return DataTree.from_dict(
+            {
+                "/": xr.Dataset(coords={"x": [1, 2]}),
+                "/a/b": xr.Dataset({"v": ("x", [0, 1])}),
+                "/c": None,
+            }
+        )
+
+    @pytest.mark.parametrize(
+        "key",
+        ["a", "c", "x", "a/b", "/a/b", "./a", "a/", "a//b", "c/../a", "a/b/v", "a/x"],
+    )
+    def test_contains_path(self, tree: DataTree, key: str) -> None:
+        assert key in tree
+        tree[key]
+
+    @pytest.mark.parametrize("key", [".", "/", ""])
+    def test_contains_self(self, tree: DataTree, key: str) -> None:
+        assert key in tree
+        assert tree[key] is tree
+
+    @pytest.mark.parametrize(
+        "key", ["b", "v", "a/v", "zz/q", "..", "nope/..", "a/b/v/x", "a/b/v/.."]
+    )
+    def test_not_contains_path(self, tree: DataTree, key: str) -> None:
+        assert key not in tree
+        with pytest.raises(KeyError):
+            tree[key]
+
+    def test_contains_double_leading_slash(self, tree: DataTree) -> None:
+        # "//" is a separate root in POSIX, but means "/" in a tree like "///"
+        assert "//a" in tree
+        assert tree["//a"] is tree["/a"]
+        assert "//" in tree
+        assert tree["//"] is tree
+        assert "//zz" not in tree
+
+    def test_contains_relative_to_child(self, tree: DataTree) -> None:
+        b = tree["a/b"]
+        for key in ["v", "x", "..", "../..", "../b", "/a", "/c"]:
+            assert key in b
+        assert "../../.." not in b
+
+    def test_contains_non_string_keys(self) -> None:
+        tree = DataTree(xr.Dataset({0: ("x", [1]), ("a", "b"): ("x", [2])}))
+        assert 0 in tree
+        assert ("a", "b") in tree
+        assert 1 not in tree
+        with pytest.raises(TypeError):
+            ["x"] in tree  # noqa: B015
 
 
 class TestUpdate:
@@ -1331,7 +1414,7 @@ class TestRepr:
         tree_dict = {}
         for f in range(number_of_files):
             for g in range(number_of_groups):
-                tree_dict[f"file_{f}/group_{g}"] = Dataset({"g": f * g})
+                tree_dict[f"file_{f}/group_{g}"] = Dataset({"g": np.int64(f * g)})
 
         tree = DataTree.from_dict(tree_dict)
         with xr.set_options(display_max_children=3):
@@ -1444,8 +1527,8 @@ class TestRepr:
         stations = xr.DataArray(
             data=np.array(list("abcdef"), dtype="<U1"), dims="station"
         )
-        lon = [-100, -80, -60]
-        lat = [10, 20, 30]
+        lon = np.array([-100, -80, -60], dtype=np.int64)
+        lat = np.array([10, 20, 30], dtype=np.int64)
         # Set up fake data
         wind_speed = xr.DataArray(np.ones((2, 6)) * 2, dims=("time", "station"))
         pressure = xr.DataArray(np.ones((2, 6)) * 3, dims=("time", "station"))
@@ -2720,13 +2803,21 @@ class TestDask:
         )
         original_chunksizes = tree.chunksizes
         original_hlg_depths = {
-            node.path: len(node.dataset.__dask_graph__().layers)
+            node.path: (
+                len(graph.layers)
+                if hasattr((graph := node.dataset.__dask_graph__()), "layers")
+                else None
+            )
             for node in tree.subtree
         }
 
         actual = tree.persist()
         actual_hlg_depths = {
-            node.path: len(node.dataset.__dask_graph__().layers)
+            node.path: (
+                len(graph.layers)
+                if hasattr((graph := node.dataset.__dask_graph__()), "layers")
+                else None
+            )
             for node in actual.subtree
         }
 
@@ -2736,12 +2827,14 @@ class TestDask:
         assert tree.chunksizes == original_chunksizes, (
             "original chunksizes were modified"
         )
-        assert all(d == 1 for d in actual_hlg_depths.values()), (
-            "unexpected dask graph depth"
-        )
-        assert all(d == 2 for d in original_hlg_depths.values()), (
-            "original dask graph was modified"
-        )
+        if all(d is not None for d in actual_hlg_depths.values()):
+            assert all(d == 1 for d in actual_hlg_depths.values()), (
+                "unexpected dask graph depth"
+            )
+        if all(d is not None for d in original_hlg_depths.values()):
+            assert all(d == 2 for d in original_hlg_depths.values()), (
+                "original dask graph was modified"
+            )
 
     def test_chunk(self):
         ds1 = xr.Dataset({"a": ("x", np.arange(10))})
@@ -2767,10 +2860,294 @@ class TestDask:
         assert actual.chunksizes == expected.chunksizes
 
         with pytest.raises(TypeError, match="invalid type"):
-            tree.chunk(None)
+            tree.chunk(None)  # type: ignore[arg-type]
 
         with pytest.raises(TypeError, match="invalid type"):
-            tree.chunk((1, 2))
+            tree.chunk((1, 2))  # type: ignore[arg-type]
 
         with pytest.raises(ValueError, match="not found in data dimensions"):
             tree.chunk({"u": 2})
+
+    @pytest.mark.parametrize("chunks", ["auto", 5, "20B"])
+    def test_chunk_single_spec(self, chunks: str | int) -> None:
+        ds1 = xr.Dataset({"a": ("x", np.arange(10))})
+        ds2 = xr.Dataset({"b": ("y", np.arange(6))})
+
+        tree = xr.DataTree.from_dict({"/": ds1, "/group1": ds2})
+        actual = tree.chunk(chunks)
+
+        expected = xr.DataTree.from_dict(
+            {"/": ds1.chunk(chunks), "/group1": ds2.chunk(chunks)}
+        )
+
+        assert_identical(actual, expected)
+        assert actual.chunksizes == expected.chunksizes
+        assert set(actual.chunksizes["/"]) == {"x"}
+        assert set(actual.chunksizes["/group1"]) == {"y"}
+
+    @staticmethod
+    def _chunked_tree(name: str = "root") -> xr.DataTree:
+        return xr.DataTree.from_dict(
+            {
+                "/": xr.Dataset({"a": ("x", np.arange(10))}).chunk({"x": 5}),
+                "/group1": xr.Dataset({"b": ("y", np.arange(6))}).chunk({"y": 3}),
+            },
+            name=name,
+        )
+
+    def test_dask_collection_protocol(self) -> None:
+        import dask
+
+        tree = self._chunked_tree()
+        expected = xr.DataTree.from_dict(
+            {
+                "/": xr.Dataset({"a": ("x", np.arange(10))}),
+                "/group1": xr.Dataset({"b": ("y", np.arange(6))}),
+            },
+            name="root",
+        )
+        original_chunksizes = tree.chunksizes
+
+        assert dask.is_dask_collection(tree)
+
+        computed = dask.compute(tree)[0]
+        assert_identical(computed, expected)
+        assert computed.chunksizes == {node.path: {} for node in computed.subtree}
+
+        persisted = dask.persist(tree)[0]
+        assert persisted.chunksizes == original_chunksizes
+        assert_identical(persisted.compute(), expected)
+
+        optimized = dask.optimize(tree)[0]
+        assert_identical(optimized.compute(), expected)
+
+        assert tree.chunksizes == original_chunksizes, "original tree was modified"
+
+    def test_dask_compute_and_persist_subtree(self) -> None:
+        import dask
+
+        tree = xr.DataTree.from_dict(
+            {
+                "/": xr.Dataset(coords={"x": np.arange(3)}),
+                "/a": xr.Dataset({"v": ("x", np.arange(3.0))}).chunk({"x": 2}),
+                "/a/b": xr.Dataset({"w": ("x", np.arange(3.0))}).chunk({"x": 2}),
+            }
+        )
+        sub = tree["a"]
+        expected = sub.compute()
+
+        computed = dask.compute(sub)[0]
+        assert_identical(computed, expected)
+        assert list(computed.children) == ["b"]
+        assert "x" in computed.coords
+
+        persisted = dask.persist(sub)[0]
+        assert_identical(persisted.compute(), expected)
+
+    def test_dask_tokenize(self) -> None:
+        from dask.base import tokenize
+
+        tree = self._chunked_tree()
+
+        assert tokenize(tree) == tokenize(self._chunked_tree())
+        assert tokenize(tree) != tokenize(
+            xr.DataTree.from_dict(
+                {
+                    "/": xr.Dataset({"a": ("x", np.arange(10) + 1)}).chunk({"x": 5}),
+                    "/group1": xr.Dataset({"b": ("y", np.arange(6))}).chunk({"y": 3}),
+                },
+                name="root",
+            )
+        )
+        assert tokenize(tree) != tokenize(
+            xr.DataTree.from_dict(
+                {
+                    "/": xr.Dataset({"a": ("x", np.arange(10))}).chunk({"x": 5}),
+                    "/group1": xr.Dataset({"b": ("y", np.arange(6))}).chunk({"y": 3}),
+                    "/group2": xr.Dataset(),
+                },
+                name="root",
+            )
+        )
+        assert tokenize(tree) != tokenize(self._chunked_tree(name="other"))
+
+    def test_dask_preserves_root_name(self) -> None:
+        import dask
+
+        tree = self._chunked_tree(name="root")
+
+        assert dask.compute(tree)[0].name == "root"
+        assert dask.persist(tree)[0].name == "root"
+        assert dask.optimize(tree)[0].name == "root"
+
+    def test_dask_mixed_nodes(self) -> None:
+        import dask
+
+        tree = xr.DataTree.from_dict(
+            {
+                "/": xr.Dataset({"a": ("x", np.arange(3))}),
+                "/group1": xr.Dataset({"b": ("y", np.arange(4))}).chunk({"y": 2}),
+            },
+            name="root",
+        )
+
+        actual = dask.compute(tree)[0]
+
+        assert_identical(
+            actual,
+            xr.DataTree.from_dict(
+                {
+                    "/": xr.Dataset({"a": ("x", np.arange(3))}),
+                    "/group1": xr.Dataset({"b": ("y", np.arange(4))}),
+                },
+                name="root",
+            ),
+        )
+        assert isinstance(actual[""].a.data, np.ndarray)
+        assert isinstance(actual["group1"].b.data, np.ndarray)
+
+    def test_dask_child_only(self) -> None:
+        import dask
+
+        tree = xr.DataTree.from_dict(
+            {
+                "/": xr.Dataset(),
+                "/group1": xr.Dataset({"b": ("y", np.arange(4))}).chunk({"y": 2}),
+            },
+            name="root",
+        )
+
+        actual = dask.compute(tree)[0]
+
+        assert_identical(actual[""].to_dataset(inherit=False), xr.Dataset())
+        assert isinstance(actual["group1"].b.data, np.ndarray)
+        assert tree.children["group1"].to_dataset(inherit=False).chunksizes == {
+            "y": (2, 2)
+        }
+
+    def test_dask_no_chunked_data(self) -> None:
+        import dask
+
+        tree = xr.DataTree.from_dict(
+            {"/": xr.Dataset({"a": ("x", np.arange(3))})}, name="root"
+        )
+
+        assert not dask.is_dask_collection(tree)
+        assert dask.compute(tree)[0] is tree
+        assert dask.persist(tree)[0] is tree
+
+    def test_dask_empty_tree(self) -> None:
+        import dask
+
+        tree = xr.DataTree()
+
+        assert tree.__dask_graph__() is None
+        assert not dask.is_dask_collection(tree)
+        assert dask.compute(tree)[0] is tree
+
+    def test_dask_does_not_copy_inherited_coordinates(self) -> None:
+        import dask
+
+        tree = xr.DataTree.from_dict(
+            {
+                "/": xr.Dataset(coords={"x": ("x", np.arange(4))}).chunk({"x": 2}),
+                "/group1": xr.Dataset({"a": ("x", np.arange(4))}).chunk({"x": 2}),
+            }
+        )
+
+        actual = dask.compute(tree)[0]
+        child = actual["group1"].to_dataset(inherit=False)
+
+        assert "x" not in child.variables
+        assert list(child.coords) == []
+        np.testing.assert_array_equal(actual["group1"].dataset["x"], np.arange(4))
+
+    def test_dask_preserves_closers(self) -> None:
+        import dask
+
+        closed = []
+        tree = self._chunked_tree()
+        tree.set_close(lambda: closed.append("/"))
+        tree["group1"].set_close(lambda: closed.append("/group1"))
+
+        computed = dask.compute(tree)[0]
+        assert closed == []
+        computed.close()
+        assert closed == ["/", "/group1"]
+
+        closed.clear()
+        persisted = dask.persist(tree)[0]
+        assert closed == []
+        persisted.close()
+        assert closed == ["/", "/group1"]
+
+        closed.clear()
+        tree.close()
+        assert closed == ["/", "/group1"]
+
+    @requires_dask_array
+    def test_dask_expr_protocol(self) -> None:
+        import dask
+        import dask.array as da
+
+        dask_array = pytest.importorskip("dask_array")
+        dask_expr = pytest.importorskip("dask._expr")
+        if not hasattr(dask_expr, "CompositeExpr"):
+            pytest.skip("requires Dask composite expressions")
+
+        def chunked(mod):
+            return xr.DataTree.from_dict(
+                {
+                    "/": xr.Dataset({"a": ("x", mod.arange(6, chunks=(3,)) + 1)}),
+                    "/group1": xr.Dataset({"b": ("y", mod.arange(4, chunks=(2,)) + 2)}),
+                },
+                name="root",
+            )
+
+        tree = chunked(dask_array)
+        expected = xr.DataTree.from_dict(
+            {
+                "/": xr.Dataset({"a": ("x", np.arange(6) + 1)}),
+                "/group1": xr.Dataset({"b": ("y", np.arange(4) + 2)}),
+            },
+            name="root",
+        )
+
+        assert isinstance(dask.base.collections_to_expr(tree), dask_expr.CompositeExpr)
+        assert_identical(dask.compute(tree, scheduler="single-threaded")[0], expected)
+
+        persisted = dask.persist(tree, scheduler="single-threaded")[0]
+        assert persisted[""].a.data.__class__ is dask_array.Array
+        assert_identical(persisted.compute(), expected)
+
+        optimized = dask.optimize(tree)[0]
+        assert optimized[""].a.data.__class__ is dask_array.Array
+        assert_identical(optimized.compute(), expected)
+
+        mixed = xr.DataTree.from_dict(
+            {
+                "/": xr.Dataset(
+                    {
+                        "a": ("x", dask_array.arange(3, chunks=(1,))),
+                        "b": ("x", np.arange(3)),
+                    }
+                ),
+                "/group1": xr.Dataset({"c": ("y", dask_array.arange(3, chunks=(1,)))}),
+            }
+        )
+        assert mixed.__dask_exprs__() is not None
+
+        legacy_mixed = xr.DataTree.from_dict(
+            {
+                "/": xr.Dataset(
+                    {
+                        "a": ("x", dask_array.arange(3, chunks=(1,))),
+                        "b": ("x", da.arange(3, chunks=(1,))),
+                    }
+                )
+            }
+        )
+        assert legacy_mixed.__dask_exprs__() is None
+        assert isinstance(
+            dask.base.collections_to_expr(legacy_mixed), dask_expr.HLGExpr
+        )

@@ -57,15 +57,117 @@ def dtype(request):
 
 @requires_dask
 def test_dask() -> None:
-    import dask.array as da
-
-    arr = da.from_array(["a", "b", "c"], chunks=-1)
-    xarr = xr.DataArray(arr)
+    xarr = xr.DataArray(["a", "b", "c"]).chunk()
 
     result = xarr.str.len().compute()
     expected = xr.DataArray([1, 1, 1])
     assert result.dtype == expected.dtype
     assert_equal(result, expected)
+
+
+@requires_dask
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda s: s.strip(), id="strip"),
+        pytest.param(lambda s: s.rstrip(" c"), id="rstrip"),
+        pytest.param(lambda s: s.center(9, "*"), id="center"),
+        pytest.param(lambda s: s.zfill(6), id="zfill"),
+        pytest.param(lambda s: s.replace("b", "BB", regex=False), id="replace"),
+        pytest.param(lambda s: s.repeat(2), id="repeat"),
+        pytest.param(lambda s: s.find("b", 1), id="find"),
+        pytest.param(lambda s: s.contains("b", regex=False), id="contains"),
+        pytest.param(lambda s: s.upper(), id="upper"),
+        pytest.param(lambda s: s.title(), id="title"),
+        pytest.param(lambda s: s.replace("b", "BB", regex=True), id="replace-regex"),
+        pytest.param(lambda s: s.slice(1, None, 2), id="slice"),
+        pytest.param(lambda s: s.slice_replace(1, 2, "XYZ"), id="slice_replace"),
+        pytest.param(lambda s: s.get(1), id="get"),
+        pytest.param(lambda s: s.get(9, default="none"), id="get-default"),
+        pytest.param(lambda s: s + "xyz", id="add"),
+        pytest.param(lambda s: s.cat("xyz", "u", sep="--"), id="cat"),
+        pytest.param(lambda s: s.pad(12, fillchar="*"), id="pad"),
+        pytest.param(lambda s: s.partition(dim="p", sep="l"), id="partition"),
+        pytest.param(lambda s: s.extract(r"(\w)(\w+)", dim="g"), id="extract"),
+        pytest.param(lambda s: s.split(dim="p", maxsplit=1), id="split"),
+        pytest.param(lambda s: s.rsplit(dim="p"), id="rsplit"),
+        pytest.param(
+            lambda s: s.extractall(r"(\w)", group_dim="g", match_dim="m"),
+            id="extractall",
+        ),
+    ],
+)
+@pytest.mark.parametrize("chunks", [1, 2])
+def test_dask_string_results(
+    dtype: type[np.str_ | np.bytes_], func: Callable, chunks: int
+) -> None:
+    # results used to be truncated to the width of the first chunk, or even a
+    # single character with dask
+    values = xr.DataArray(["ab", "  abc ", "Hello World", ""], dims="x").astype(dtype)
+
+    expected = func(values.str)
+    lazy = func(values.chunk(x=chunks).str)
+    result = lazy.compute()
+
+    assert_equal(result, expected)
+    assert result.dtype == lazy.dtype
+
+
+@requires_dask
+@pytest.mark.parametrize("pattern_type", ["numpy", "dask", "labeled", "chunked"])
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda s, pat: s.extract(pat, dim=None), id="extract-single"),
+        pytest.param(lambda s, pat: s.extract(pat, dim="g"), id="extract"),
+        pytest.param(
+            lambda s, pat: s.extractall(pat, group_dim="g", match_dim="m"),
+            id="extractall",
+        ),
+    ],
+)
+def test_dask_extract_pattern_array(
+    dtype: type[np.str_ | np.bytes_], pattern_type: str, func: Callable
+) -> None:
+    values = xr.DataArray(["", "ab_abc_abcd", "xyz"], dims="x").astype(dtype)
+    patterns = xr.DataArray([r"([a-z]+)", r"(\w+?)_", r"(\w)"], dims="p").astype(dtype)
+    pat = {
+        "numpy": patterns.values,
+        "dask": patterns.chunk(p=2).data,
+        "labeled": patterns,
+        "chunked": patterns.chunk(p=1),
+    }[pattern_type]
+    # unlabeled patterns broadcast against the last dimension
+    raw = pattern_type in {"numpy", "dask"}
+    expected = func(values.str, patterns.values if raw else patterns)
+
+    actual = func(values.chunk(x=2).str, pat)
+
+    assert_identical(actual.compute(), expected)
+
+
+@pytest.mark.parametrize(
+    "patterns",
+    [
+        pytest.param([r"(a)(bc)", r"(abc)"], id="more_groups_first"),
+        pytest.param([r"(abc)", r"(a)(bc)"], id="fewer_groups_first"),
+    ],
+)
+def test_extract_mixed_group_counts(patterns: list[str], use_dask: bool) -> None:
+    # the results of patterns with fewer groups are padded with empty strings
+    values = xr.DataArray(["abc"], dims="x")
+    pat = xr.DataArray(patterns, dims="p")
+    groups = {r"(a)(bc)": ["a", "bc"], r"(abc)": ["abc", ""]}
+    expected = xr.DataArray([[groups[p] for p in patterns]], dims=("x", "p", "g"))
+    if use_dask:
+        values = values.chunk()
+        pat = pat.chunk(p=1)
+
+    actual = values.str.extract(pat, dim="g")
+    assert_identical(actual.compute(), expected)
+
+    actual = values.str.extractall(pat, group_dim="m", match_dim="g")
+    assert_identical(actual.compute(), expected.expand_dims(m=1, axis=2))
 
 
 def test_count(dtype) -> None:
@@ -380,6 +482,74 @@ def test_replace(dtype) -> None:
     expected = xr.DataArray(
         ["A", "B", "C", "XX-XX ba", "XX-XX ca", "", "XX-XX BA", "XX-XX ", "XX-XX t"]
     ).astype(dtype)
+    assert result.dtype == expected.dtype
+    assert_equal(result, expected)
+
+
+def test_replace_n_zero(dtype) -> None:
+    # ``n=0`` means "make no replacements", for regex and literal patterns alike
+    values = xr.DataArray(["fooBAD__barBAD"], dims=["x"]).astype(dtype)
+
+    result = values.str.replace("BAD[_]*", "", n=0)
+    assert result.dtype == values.dtype
+    assert_equal(result, values)
+
+    result = values.str.replace("BAD", "", n=0, regex=False)
+    assert result.dtype == values.dtype
+    assert_equal(result, values)
+
+    # ``n`` is broadcast, so a single zero must not spill over to its neighbours
+    n = xr.DataArray([0, 1, -1], dims=["y"])
+    result = values.str.replace("BAD[_]*", "", n=n)
+    expected = xr.DataArray(
+        [["fooBAD__barBAD", "foobarBAD", "foobar"]], dims=["x", "y"]
+    ).astype(dtype)
+    assert result.dtype == expected.dtype
+    assert_equal(result, expected)
+
+
+def test_replace_literal_case_insensitive(dtype) -> None:
+    values = xr.DataArray(["fooBAD.bad__barbAd"], dims=["x"]).astype(dtype)
+
+    result = values.str.replace("bad", "X", case=False, regex=False)
+    expected = xr.DataArray(["fooX.X__barX"], dims=["x"]).astype(dtype)
+    assert result.dtype == expected.dtype
+    assert_equal(result, expected)
+
+    # the pattern is literal, and the replacement is not a regex template
+    result = values.str.replace("D.B", r"", n=1, case=False, regex=False)
+    expected = xr.DataArray([r"fooBAad__barbAd"], dims=["x"]).astype(dtype)
+    assert result.dtype == expected.dtype
+    assert_equal(result, expected)
+
+    result = values.str.replace("bad", "X", n=2, case=False, regex=False)
+    expected = xr.DataArray(["fooX.X__barbAd"], dims=["x"]).astype(dtype)
+    assert_equal(result, expected)
+
+    result = values.str.replace("bad", "X", n=0, case=False, regex=False)
+    assert_equal(result, values)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        pytest.param(np.array(["Foo", "xYz", "fOO.oo"], dtype=object), id="object"),
+        pytest.param(
+            np.array(["Foo", "xYz", "fOO.oo"], dtype=np.dtypes.StringDType()),
+            id="StringDType",
+        ),
+    ],
+)
+def test_case_insensitive_literal_non_unicode_dtype(values) -> None:
+    da = xr.DataArray(values, dims=["x"])
+
+    result = da.str.contains("o.", case=False, regex=False)
+    assert_equal(result, xr.DataArray([False, False, True], dims=["x"]))
+
+    result = da.str.replace("o", "_", case=False, regex=False)
+    expected = xr.DataArray(
+        np.array(["F__", "xYz", "f__.__"], dtype=values.dtype), dims=["x"]
+    )
     assert result.dtype == expected.dtype
     assert_equal(result, expected)
 
@@ -761,6 +931,29 @@ def test_extract_single_nocase(dtype) -> None:
     assert_equal(res_str_dim, targ_dim)
     assert_equal(res_re_none, targ_none)
     assert_equal(res_re_dim, targ_dim)
+
+
+@pytest.mark.parametrize("string_dtype", ["T", "U", "S"])
+@pytest.mark.parametrize("compiled", [False, True])
+def test_extract_multi_string_dtypes(string_dtype, compiled) -> None:
+    value = xr.DataArray(
+        np.array(["!", "alpha_1234", "beta"], dtype=string_dtype), dims="X"
+    )
+    pattern_str = r"([a-z]+)(?:_(\d+))?"
+    pattern = (
+        re.compile(pattern_str.encode() if string_dtype == "S" else pattern_str)
+        if compiled
+        else pattern_str
+    )
+    expected = xr.DataArray(
+        np.array([["", ""], ["alpha", "1234"], ["beta", ""]], dtype=string_dtype),
+        dims=["X", "group"],
+    )
+
+    result = value.str.extract(pattern, dim="group")
+
+    assert result.dtype == expected.dtype
+    assert_equal(result, expected)
 
 
 def test_extract_multi_case(dtype) -> None:
@@ -1947,8 +2140,7 @@ def test_index(dtype) -> None:
     assert_equal(result_0, expected)
     assert_equal(result_1, expected)
 
-    matchtype = "subsection" if dtype == np.bytes_ else "substring"
-    with pytest.raises(ValueError, match=f"{matchtype} not found"):
+    with pytest.raises(ValueError, match="substring not found"):
         s.str.index("DE")
 
 
@@ -2156,6 +2348,21 @@ def test_zfill_broadcast(dtype) -> None:
     expected = xr.DataArray(["0001", "00022", "aaa", "333", "00045678"]).astype(dtype)
     assert result.dtype == expected.dtype
     assert_equal(result, expected)
+
+
+def test_zfill_sign(dtype) -> None:
+    # like str.zfill, the zeros go after a leading sign
+    values = xr.DataArray(["-12", "+7", "-", "5-"]).astype(dtype)
+    expected = xr.DataArray(["-012", "+007", "-000", "005-"]).astype(dtype)
+
+    result = values.str.zfill(4)
+    assert result.dtype == expected.dtype
+    assert_equal(result, expected)
+
+    # object arrays use the elementwise path
+    result = values.astype(np.object_).str.zfill(4)
+    assert result.dtype == np.object_
+    assert_equal(result, expected.astype(np.object_))
 
 
 def test_slice(dtype) -> None:
@@ -3703,3 +3910,114 @@ def test_mod_broadcast_multi() -> None:
 
     assert res.dtype == expected.dtype
     assert_equal(res, expected)
+
+
+@pytest.mark.parametrize(
+    "method, kwargs",
+    [
+        ("center", {"width": 7}),
+        ("ljust", {"width": 6, "fillchar": "."}),
+        ("rjust", {"width": 6}),
+        ("zfill", {"width": 5}),
+        ("pad", {"width": 6, "side": "both", "fillchar": "*"}),
+        ("split", {"dim": "s", "sep": "-"}),
+        ("rsplit", {"dim": "s", "sep": "-", "maxsplit": 1}),
+        ("partition", {"dim": "s", "sep": "-"}),
+        ("rpartition", {"dim": "s", "sep": "-"}),
+    ],
+)
+def test_object_dtype(method: str, kwargs: dict) -> None:
+    # object arrays of str (e.g. from pandas or netCDF variable-length strings)
+    # give the same result as fixed-width str arrays
+    values = ["a-b c", "xy z", "", "ÄÖ-ü-"]
+    obj = xr.DataArray(np.array(values, dtype=np.object_), dims="X")
+    fixed = xr.DataArray(np.array(values, dtype=np.str_), dims="X")
+
+    result = getattr(obj.str, method)(**kwargs)
+    expected = getattr(fixed.str, method)(**kwargs)
+
+    assert result.dtype == np.object_
+    assert_equal(result, expected.astype(np.object_))
+
+
+def test_format_object_dtype() -> None:
+    values = xr.DataArray(np.array(["{}-{}", "{}!"], dtype=np.object_), dims="X")
+    expected = xr.DataArray(np.array(["a-b", "a!"], dtype=np.object_), dims="X")
+
+    result = values.str.format("a", "b")
+
+    assert result.dtype == np.object_
+    assert_equal(result, expected)
+
+
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        pytest.param(np.dtypes.StringDType(), id="default"),
+        pytest.param(np.dtypes.StringDType(na_object=np.nan), id="na_object=nan"),
+        pytest.param(np.dtypes.StringDType(na_object=None), id="na_object=None"),
+    ],
+)
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda da: da.str + "z", id="add"),
+        pytest.param(lambda da: da.str.cat(da, sep="-"), id="cat"),
+        pytest.param(lambda da: da.str.join("x", sep="-"), id="join"),
+        pytest.param(lambda da: da.str.split(dim="p", sep="_"), id="split"),
+        pytest.param(lambda da: da.str.rsplit(dim="p", sep="_"), id="rsplit"),
+        pytest.param(lambda da: da.str.partition(dim="p", sep="_"), id="partition"),
+        pytest.param(lambda da: da.str.rpartition(dim="p", sep="_"), id="rpartition"),
+        pytest.param(lambda da: da.str.extract(r"(.)_(.)", dim="g"), id="extract"),
+        pytest.param(
+            lambda da: da.str.extractall(r"(.)", group_dim="g", match_dim="m"),
+            id="extractall",
+        ),
+    ],
+)
+def test_stringdtype_result_keeps_na_object(dtype: np.dtype, func: Callable) -> None:
+    # GH11785: casting the result with astype("T") dropped the na_object
+    da = xr.DataArray(np.array(["a_b", "cd_e"], dtype=dtype), dims="x")
+    expected = func(xr.DataArray(["a_b", "cd_e"], dims="x"))
+
+    result = func(da)
+
+    assert result.dtype == dtype
+    assert result.values.tolist() == expected.values.tolist()
+
+
+@pytest.mark.parametrize(
+    "obj_dtype",
+    [
+        pytest.param(np.str_, id="str"),
+        pytest.param(np.dtypes.StringDType(), id="StringDType"),
+    ],
+)
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda da, other: da.str.contains(other), id="contains"),
+        pytest.param(lambda da, other: da.str.cat(other, sep="-"), id="cat"),
+        pytest.param(lambda da, other: da.str + other, id="add"),
+        pytest.param(lambda da, other: da.str.replace("a", other), id="replace"),
+        pytest.param(lambda da, other: da.str.startswith(other), id="startswith"),
+    ],
+)
+def test_stringdtype_argument(obj_dtype: np.dtype | type, func: Callable) -> None:
+    # GH11785: StringDType arguments can't be cast to "U" with astype("U")
+    values = xr.DataArray(["abc", "a_b"], dims="x")
+    other = xr.DataArray(["a", "_"], dims="x")
+
+    result = func(values.astype(obj_dtype), other.astype(np.dtypes.StringDType()))
+    expected = func(values, other)
+    assert result.values.tolist() == expected.values.tolist()
+
+
+def test_stringdtype_argument_missing_value_not_stringified() -> None:
+    # GH11785: missing values must not silently become "nan"
+    values = xr.DataArray(["abc", "a_b"], dims="x")
+    other = xr.DataArray(
+        np.array(["a", None], dtype=np.dtypes.StringDType(na_object=None)), dims="x"
+    )
+    with pytest.raises((TypeError, ValueError)):
+        values.str + other

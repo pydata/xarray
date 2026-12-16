@@ -39,6 +39,19 @@ def test_range_index_arange(args, kwargs) -> None:
     assert_equal(actual, expected, check_default_indexes=False)
 
 
+@pytest.mark.parametrize(
+    ("start", "stop", "step"),
+    [(0.0, 3.0, -1.0), (3.0, 0.0, 1.0)],
+)
+def test_range_index_arange_empty(start, stop, step) -> None:
+    index = RangeIndex.arange(start, stop, step, dim="x")
+    coords = xr.Coordinates.from_xindex(index)
+
+    assert index.size == np.arange(start, stop, step).size == 0
+    assert coords.sizes == {"x": 0}
+    assert xr.DataArray([], dims="x", coords=coords).sizes == {"x": 0}
+
+
 def test_range_index_arange_error() -> None:
     with pytest.raises(TypeError, match=r".*requires stop to be specified"):
         RangeIndex.arange(dim="x")
@@ -93,6 +106,16 @@ def test_range_index_linspace() -> None:
     assert index.start == 0.0
     assert index.stop == 1.1
     assert index.step == 0.1
+
+    index = RangeIndex.linspace(0.0, 1.0, num=1, dim="x")
+    actual = xr.Coordinates.from_xindex(index)
+    expected = xr.Coordinates({"x": np.linspace(0.0, 1.0, num=1)})
+    assert_equal(actual, expected, check_default_indexes=False)
+
+
+def test_range_index_linspace_negative_num() -> None:
+    with pytest.raises(ValueError, match="must be non-negative"):
+        RangeIndex.linspace(0.0, 1.0, num=-1, dim="x")
 
 
 def test_range_index_dtype() -> None:
@@ -177,6 +200,45 @@ def test_range_index_isel() -> None:
     # fancy indexing with n-d Variable
     actual = ds.isel(x=xr.Variable(("u", "v"), [[0, 0], [2, 2]]))
     expected = xr.Dataset(coords={"x": (("u", "v"), [[0.0, 0.0], [0.2, 0.2]])})
+    assert_identical(actual, expected)
+
+
+def test_range_index_isel_negative_positions() -> None:
+    ds = create_dataset_arange(0.0, 5.0, 1.0)
+    ds["v"] = ("x", np.arange(5) * 10)
+
+    actual = ds.isel(x=[-1, -2])
+    expected = xr.Dataset({"v": ("x", [40, 30])}, coords={"x": [4.0, 3.0]})
+    assert_identical(actual, expected)
+    assert isinstance(actual.xindexes["x"], PandasIndex)
+
+
+def test_range_index_isel_negative_positions_new_dim() -> None:
+    ds = create_dataset_arange(0.0, 5.0, 1.0)
+    ds["v"] = ("x", np.arange(5) * 10)
+
+    actual = ds.isel(x=xr.Variable("y", [-1, 0]))
+    expected = xr.Dataset(
+        {"v": ("y", [40, 0])}, coords={"x": ("y", [4.0, 0.0])}
+    ).set_xindex("x")
+    assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
+
+
+@pytest.mark.parametrize(
+    "mask",
+    [
+        pytest.param(np.array([False, True, False, True, True]), id="numpy"),
+        pytest.param(
+            xr.DataArray([False, True, False, True, True], dims="x"), id="DataArray"
+        ),
+    ],
+)
+def test_range_index_isel_boolean_mask(mask: np.ndarray | xr.DataArray) -> None:
+    ds = create_dataset_arange(0.0, 5.0, 1.0)
+    ds["v"] = ("x", np.arange(5) * 10)
+
+    actual = ds.isel(x=mask)
+    expected = xr.Dataset({"v": ("x", [10, 30, 40])}, coords={"x": [1.0, 3.0, 4.0]})
     assert_identical(actual, expected)
 
 
@@ -276,6 +338,26 @@ def test_range_index_sel() -> None:
 
     with pytest.raises(ValueError, match=r"RangeIndex doesn't support.*tolerance"):
         ds.sel(x=0.1, method="nearest", tolerance=1e-3)
+
+
+def test_range_index_sel_nearest_out_of_bounds() -> None:
+    ds = create_dataset_arange(0.0, 1.0, 0.1)
+
+    # Labels past the coordinate bounds select the nearest edge, like they do
+    # with a PandasIndex, instead of raising IndexError.
+    actual = ds.sel(x=1.6, method="nearest")
+    expected = ds.isel(x=-1)
+    assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
+
+    # Negative labels must not wrap around to the other end of the coordinate.
+    actual = ds.sel(x=-0.4, method="nearest")
+    expected = ds.isel(x=0)
+    assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
+
+    # Same for array labels.
+    actual = ds.sel(x=[-0.4, 0.42, 1.6], method="nearest")
+    expected = ds.isel(x=[0, 4, 9])
+    assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
 
 
 def test_range_index_to_pandas_index() -> None:

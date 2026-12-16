@@ -141,6 +141,7 @@ Computation
    DataArray.quantile
    DataArray.differentiate
    DataArray.integrate
+   DataArray.cumulative_integrate
    DataArray.polyfit
    DataArray.map_blocks
    DataArray.curvefit
@@ -258,6 +259,12 @@ String manipulation
 Datetimelike properties
 -----------------------
 
+.. autosummary::
+   :toctree: ../generated/
+   :template: autosummary/accessor.rst
+
+   DataArray.dt
+
 **Datetime properties**:
 
 .. autosummary::
@@ -272,8 +279,10 @@ Datetimelike properties
    DataArray.dt.second
    DataArray.dt.microsecond
    DataArray.dt.nanosecond
+   DataArray.dt.day_of_week
    DataArray.dt.dayofweek
    DataArray.dt.weekday
+   DataArray.dt.day_of_year
    DataArray.dt.dayofyear
    DataArray.dt.quarter
    DataArray.dt.days_in_month

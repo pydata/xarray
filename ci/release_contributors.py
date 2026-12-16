@@ -18,6 +18,10 @@ ignored = [
             "no-reply@anthropic.com",
         ],
     },
+    {"name": "OpenAI"},
+    {"name": "OpenAI Codex", "email": ["codex@openai.com", "noreply@openai.com"]},
+    {"name": "Codex", "email": ["codex@openai.com", "noreply@openai.com"]},
+    {"name": "Cursor Agent", "email": ["cursoragent@cursor.com"]},
 ]
 
 

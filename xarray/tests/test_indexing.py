@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from xarray import DataArray, Dataset, Variable, concat
+from xarray.backends import BackendArray
 from xarray.core import indexing, nputils
 from xarray.core.indexes import PandasIndex, PandasMultiIndex
 from xarray.core.types import T_Xarray
@@ -16,9 +17,13 @@ from xarray.tests import (
     ReturnItem,
     assert_array_equal,
     assert_identical,
+    dask_array_api,
+    dask_array_type,
+    has_dask,
     raise_if_dask_computes,
     requires_dask,
     requires_pandas_3,
+    requires_sparse,
 )
 from xarray.tests.arrays import DuckArrayWrapper
 
@@ -301,6 +306,7 @@ class TestLazyArray:
             (slice(None), 4, slice(0, 4, 1)),
             (slice(1, -3), 7, slice(1, 4, 1)),
             (slice(None, None, -1), 8, slice(7, None, -1)),
+            (slice(-4, None, -1), 3, slice(0, 0, 1)),
             (np.array([-1, 3, -2]), 5, np.array([4, 3, 3])),
         ),
     )
@@ -534,6 +540,7 @@ class TestLazyArray:
         x = indexing.NumpyIndexingAdapter(original)
         lazy = indexing.LazilyIndexedArray(x)
 
+        indexer: indexing.ExplicitIndexer
         if indexer_class is indexing.BasicIndexer:
             indexer = indexer_class(key)
             lazy[indexer] = value
@@ -810,9 +817,16 @@ def get_indexers(
 
 @pytest.mark.parametrize("size", [100, 99])
 @pytest.mark.parametrize(
-    "sl", [slice(1, -1, 1), slice(None, -1, 2), slice(-1, 1, -1), slice(-1, 1, -2)]
+    "sl",
+    [
+        slice(1, -1, 1),
+        slice(None, -1, 2),
+        slice(-1, 1, -1),
+        slice(-1, 1, -2),
+        slice(1, 1, -1),
+    ],
 )
-def test_decompose_slice(size, sl) -> None:
+def test_decompose_slice(size: int, sl: slice) -> None:
     x = np.arange(size)
     slice1, slice2 = indexing._decompose_slice(sl, size)
     expected = x[sl]
@@ -885,6 +899,52 @@ def test_decompose_indexers(shape, indexer_mode, indexing_support) -> None:
         np.testing.assert_array_equal(expected, array)
 
 
+@pytest.mark.parametrize("shape", [(10, 5), (10, 5, 8)])
+@pytest.mark.parametrize("empty_axis", ["first", "last"])
+@pytest.mark.parametrize(
+    "indexing_support",
+    [
+        indexing.IndexingSupport.BASIC,
+        indexing.IndexingSupport.OUTER,
+        indexing.IndexingSupport.OUTER_1VECTOR,
+        indexing.IndexingSupport.VECTORIZED,
+    ],
+)
+def test_decompose_indexer_empty_ndarray(shape, empty_axis, indexing_support) -> None:
+    # An empty indexer array must be decomposable for backends that do not
+    # support full vectorized indexing. The empty array is turned into an empty
+    # slice, which keeps the dimension, so the in-memory indexer needs a
+    # matching entry for it.
+    # See https://github.com/pydata/xarray/issues/11625
+    # and https://github.com/pydata/xarray/issues/9075
+    data = np.random.randn(*shape)
+    key = [np.arange(s)[::-1] for s in shape]
+    key[0 if empty_axis == "first" else -1] = np.array([], dtype=np.int64)
+    indexer = indexing.OuterIndexer(tuple(key))
+
+    expected = indexing.NumpyIndexingAdapter(data).oindex[indexer]
+    backend_ind, np_ind = indexing.decompose_indexer(indexer, shape, indexing_support)
+    indexing_adapter = indexing.NumpyIndexingAdapter(data)
+
+    if isinstance(backend_ind, indexing.VectorizedIndexer):
+        array = indexing_adapter.vindex[backend_ind]
+    elif isinstance(backend_ind, indexing.OuterIndexer):
+        array = indexing_adapter.oindex[backend_ind]
+    else:
+        array = indexing_adapter[backend_ind]
+
+    if len(np_ind.tuple) > 0:
+        array_indexing_adapter = indexing.NumpyIndexingAdapter(array)
+        if isinstance(np_ind, indexing.VectorizedIndexer):
+            array = array_indexing_adapter.vindex[np_ind]
+        elif isinstance(np_ind, indexing.OuterIndexer):
+            array = array_indexing_adapter.oindex[np_ind]
+        else:
+            array = array_indexing_adapter[np_ind]
+
+    assert_array_equal(expected, array)
+
+
 def test_implicit_indexing_adapter() -> None:
     array = np.arange(10, dtype=np.int64)
     implicit = indexing.ImplicitToExplicitIndexingAdapter(
@@ -900,6 +960,14 @@ def test_implicit_indexing_adapter_copy_on_write() -> None:
         indexing.CopyOnWriteArray(array)
     )
     assert isinstance(implicit[:], indexing.ImplicitToExplicitIndexingAdapter)
+
+
+def test_implicit_indexing_adapter_duck_array() -> None:
+    array = DuckArrayWrapper(array=np.arange(10))
+    implicit = indexing.ImplicitToExplicitIndexingAdapter(
+        indexing.ArrayApiIndexingAdapter(array), indexing.BasicIndexer
+    )
+    np.testing.assert_array_equal(np.asarray(implicit), np.arange(10))
 
 
 def test_outer_indexer_consistency_with_broadcast_indexes_vectorized() -> None:
@@ -939,6 +1007,20 @@ def test_outer_indexer_consistency_with_broadcast_indexes_vectorized() -> None:
         np.testing.assert_array_equal(actual_data, expected_data)
 
 
+def test_outer_to_vectorized_indexer_0d_duck_array() -> None:
+    # GH8820: a 0d non-numpy duck array should be treated like an integer
+    original = np.arange(24).reshape(4, 6)
+    outer_index = indexing.OuterIndexer(
+        (DuckArrayWrapper(np.array(2)), np.array([0, 2]))  # type: ignore[arg-type]
+    )
+    actual = indexing._outer_to_vectorized_indexer(outer_index, original.shape)
+    assert isinstance(actual.tuple[0], DuckArrayWrapper)
+    key = tuple(
+        k.to_numpy() if isinstance(k, DuckArrayWrapper) else k for k in actual.tuple
+    )
+    np.testing.assert_array_equal(original[key], original[2, [0, 2]])
+
+
 def test_create_mask_outer_indexer() -> None:
     indexer = indexing.OuterIndexer((np.array([0, -1, 2]),))
     expected = np.array([False, True, False])
@@ -975,8 +1057,9 @@ def test_create_mask_basic_indexer() -> None:
     np.testing.assert_array_equal(False, actual)
 
 
+@requires_dask
 def test_create_mask_dask() -> None:
-    da = pytest.importorskip("dask.array")
+    da = dask_array_api
 
     indexer = indexing.OuterIndexer((1, slice(2), np.array([0, -1, 2])))
     expected = np.array(2 * [[False, True, False]])
@@ -993,7 +1076,7 @@ def test_create_mask_dask() -> None:
     actual = indexing.create_mask(
         indexer_vec, (5, 2), da.empty((3, 2), chunks=((3,), (2,)))
     )
-    assert isinstance(actual, da.Array)
+    assert isinstance(actual, dask_array_type)
     np.testing.assert_array_equal(expected, actual)
 
     with pytest.raises(ValueError):
@@ -1041,11 +1124,10 @@ class ArrayWithNamespaceAndArrayFunction:
 
 
 def as_dask_array(arr, chunks):
-    try:
-        import dask.array as da
-    except ImportError:
+    if not has_dask:
         return None
 
+    da = dask_array_api
     return da.from_array(arr, chunks=chunks)
 
 
@@ -1090,6 +1172,24 @@ def test_as_indexable(array, expected_type):
     assert isinstance(actual, expected_type)
 
 
+@requires_sparse
+@pytest.mark.parametrize(
+    "key",
+    [
+        pytest.param(np.array([1, 2]), id="vector"),
+        pytest.param(np.array([[0, 2], [3, 1]]), id="multidimensional"),
+    ],
+)
+def test_pandas_indexing_sparse_indexer(key: np.ndarray) -> None:
+    import sparse
+
+    labels = np.array([10, 20, 30, 40])
+    adapter = indexing.PandasIndexingAdapter(pd.Index(labels))
+    indexer = indexing.VectorizedIndexer((sparse.COO.from_numpy(key),))
+    actual = adapter.vindex[indexer]
+    assert_array_equal(np.asarray(actual), labels[key])
+
+
 def test_indexing_1d_object_array() -> None:
     items = (np.arange(3), np.arange(6))
     arr = DataArray(np.array(items, dtype=object))
@@ -1105,30 +1205,30 @@ def test_indexing_1d_object_array() -> None:
 
 @requires_dask
 def test_indexing_dask_array() -> None:
-    import dask.array
+    da = dask_array_api
 
-    da = DataArray(
+    data = DataArray(
         np.ones(10 * 3 * 3).reshape((10, 3, 3)),
         dims=("time", "x", "y"),
     ).chunk(dict(time=-1, x=1, y=1))
     with raise_if_dask_computes():
-        actual = da.isel(time=dask.array.from_array([9], chunks=(1,)))
-    expected = da.isel(time=[9])
+        actual = data.isel(time=da.from_array([9], chunks=(1,)))
+    expected = data.isel(time=[9])
     assert_identical(actual, expected)
 
 
 @requires_dask
 def test_indexing_dask_array_scalar() -> None:
     # GH4276
-    import dask.array
+    da = dask_array_api
 
-    a = dask.array.from_array(np.linspace(0.0, 1.0))
-    da = DataArray(a, dims="x")
-    x_selector = da.argmax(dim=...)
+    a = da.from_array(np.linspace(0.0, 1.0))
+    data = DataArray(a, dims="x")
+    x_selector = data.argmax(dim=...)
     assert not isinstance(x_selector, DataArray)
     with raise_if_dask_computes():
-        actual = da.isel(x_selector)
-    expected = da.isel(x=-1)
+        actual = data.isel(x_selector)
+    expected = data.isel(x=-1)
     assert_identical(actual, expected)
 
 
@@ -1166,7 +1266,7 @@ def test_vectorized_indexing_dask_array() -> None:
 @requires_dask
 def test_advanced_indexing_dask_array() -> None:
     # GH4663
-    import dask.array as da
+    da = dask_array_api
 
     ds = Dataset(
         dict(
@@ -1185,7 +1285,7 @@ def test_advanced_indexing_dask_array() -> None:
 
 
 def test_backend_indexing_non_numpy() -> None:
-    """This model indexing of a Zarr store that reads to GPU memory."""
+    """Model indexing of a Zarr store that reads to GPU memory."""
     array = DuckArrayWrapper(np.array([1, 2, 3]))
     indexed = indexing.explicit_indexing_adapter(
         indexing.BasicIndexer((slice(1),)),
@@ -1194,6 +1294,39 @@ def test_backend_indexing_non_numpy() -> None:
         raw_indexing_method=array.__getitem__,
     )
     np.testing.assert_array_equal(indexed.array, np.array([1]))
+
+
+@pytest.mark.parametrize(
+    "keys",
+    [
+        (slice(1, 1, -1),),
+        (slice(-4, None, -1),),
+        (slice(1, 3, -1),),
+        (slice(None, -1, -1),),
+        # Reversing an empty negative-step selection stays empty, as in NumPy.
+        (slice(1, 1, -1), slice(None, None, -1)),
+    ],
+)
+def test_lazily_indexed_empty_negative_step_slice(keys: tuple[slice, ...]) -> None:
+    data = np.arange(3.0)
+
+    class BasicBackendArray(BackendArray):
+        shape = data.shape
+        dtype = data.dtype
+
+        def __getitem__(self, key: indexing.ExplicitIndexer) -> np.ndarray:
+            return indexing.explicit_indexing_adapter(
+                key, self.shape, indexing.IndexingSupport.BASIC, data.__getitem__
+            )
+
+    variable = Variable("x", indexing.LazilyIndexedArray(BasicBackendArray()))
+    expected = data
+    actual = variable
+    for key in keys:
+        expected = expected[key]
+        actual = actual.isel(x=key)
+    actual = actual.load()
+    assert_array_equal(actual.values, expected)
 
 
 @requires_pandas_3

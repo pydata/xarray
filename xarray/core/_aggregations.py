@@ -42,8 +42,7 @@ class DataTreeAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``count`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``count`` along some dimension(s).
 
         Parameters
         ----------
@@ -121,8 +120,7 @@ class DataTreeAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``all`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``all`` along some dimension(s).
 
         Parameters
         ----------
@@ -205,8 +203,7 @@ class DataTreeAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``any`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``any`` along some dimension(s).
 
         Parameters
         ----------
@@ -290,8 +287,7 @@ class DataTreeAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``max`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``max`` (i.e., maximum) along some dimension(s).
 
         Parameters
         ----------
@@ -385,8 +381,7 @@ class DataTreeAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``min`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``min`` (i.e., minimum) along some dimension(s).
 
         Parameters
         ----------
@@ -480,8 +475,7 @@ class DataTreeAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``mean`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``mean`` along some dimension(s).
 
         Parameters
         ----------
@@ -519,7 +513,7 @@ class DataTreeAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -580,8 +574,7 @@ class DataTreeAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``prod`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``prod`` (i.e., product) along some dimension(s).
 
         Parameters
         ----------
@@ -625,7 +618,7 @@ class DataTreeAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -696,8 +689,7 @@ class DataTreeAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``sum`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``sum`` along some dimension(s).
 
         Parameters
         ----------
@@ -741,7 +733,7 @@ class DataTreeAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -812,8 +804,7 @@ class DataTreeAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``std`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
 
         Parameters
         ----------
@@ -854,7 +845,7 @@ class DataTreeAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -925,8 +916,7 @@ class DataTreeAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``var`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``var`` (i.e., variance) along some dimension(s).
 
         Parameters
         ----------
@@ -967,7 +957,7 @@ class DataTreeAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -1037,8 +1027,7 @@ class DataTreeAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``median`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``median`` along some dimension(s).
 
         Parameters
         ----------
@@ -1076,7 +1065,7 @@ class DataTreeAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -1136,8 +1125,7 @@ class DataTreeAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``cumsum`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
 
         Parameters
         ----------
@@ -1170,13 +1158,12 @@ class DataTreeAggregations:
         dask.array.cumsum
         Dataset.cumsum
         DataArray.cumsum
-        DataTree.cumulative
         :ref:`agg`
             User guide on reduction or aggregation operations.
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Note that the methods on the ``cumulative`` method are more performant (with numbagg installed)
         and better supported. ``cumsum`` and ``cumprod`` may be deprecated
@@ -1246,8 +1233,7 @@ class DataTreeAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``cumprod`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
 
         Parameters
         ----------
@@ -1280,13 +1266,12 @@ class DataTreeAggregations:
         dask.array.cumprod
         Dataset.cumprod
         DataArray.cumprod
-        DataTree.cumulative
         :ref:`agg`
             User guide on reduction or aggregation operations.
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Note that the methods on the ``cumulative`` method are more performant (with numbagg installed)
         and better supported. ``cumsum`` and ``cumprod`` may be deprecated
@@ -1382,8 +1367,7 @@ class DatasetAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``count`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``count`` along some dimension(s).
 
         Parameters
         ----------
@@ -1455,8 +1439,7 @@ class DatasetAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``all`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``all`` along some dimension(s).
 
         Parameters
         ----------
@@ -1528,8 +1511,7 @@ class DatasetAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``any`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``any`` along some dimension(s).
 
         Parameters
         ----------
@@ -1602,8 +1584,7 @@ class DatasetAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``max`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``max`` (i.e., maximum) along some dimension(s).
 
         Parameters
         ----------
@@ -1690,8 +1671,7 @@ class DatasetAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``min`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``min`` (i.e., minimum) along some dimension(s).
 
         Parameters
         ----------
@@ -1778,8 +1758,7 @@ class DatasetAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``mean`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``mean`` along some dimension(s).
 
         Parameters
         ----------
@@ -1813,6 +1792,10 @@ class DatasetAggregations:
         DataArray.mean
         :ref:`agg`
             User guide on reduction or aggregation operations.
+
+        Notes
+        -----
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -1867,8 +1850,7 @@ class DatasetAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``prod`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``prod`` (i.e., product) along some dimension(s).
 
         Parameters
         ----------
@@ -1911,7 +1893,7 @@ class DatasetAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -1975,8 +1957,7 @@ class DatasetAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``sum`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``sum`` along some dimension(s).
 
         Parameters
         ----------
@@ -2019,7 +2000,7 @@ class DatasetAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -2083,8 +2064,7 @@ class DatasetAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``std`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
 
         Parameters
         ----------
@@ -2124,7 +2104,7 @@ class DatasetAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -2188,8 +2168,7 @@ class DatasetAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``var`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``var`` (i.e., variance) along some dimension(s).
 
         Parameters
         ----------
@@ -2229,7 +2208,7 @@ class DatasetAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -2292,8 +2271,7 @@ class DatasetAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``median`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``median`` along some dimension(s).
 
         Parameters
         ----------
@@ -2330,7 +2308,7 @@ class DatasetAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -2384,8 +2362,7 @@ class DatasetAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``cumsum`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
 
         Parameters
         ----------
@@ -2423,7 +2400,7 @@ class DatasetAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Note that the methods on the ``cumulative`` method are more performant (with numbagg installed)
         and better supported. ``cumsum`` and ``cumprod`` may be deprecated
@@ -2487,8 +2464,7 @@ class DatasetAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``cumprod`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
 
         Parameters
         ----------
@@ -2526,7 +2502,7 @@ class DatasetAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Note that the methods on the ``cumulative`` method are more performant (with numbagg installed)
         and better supported. ``cumsum`` and ``cumprod`` may be deprecated
@@ -2605,8 +2581,7 @@ class DataArrayAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``count`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``count`` along some dimension(s).
 
         Parameters
         ----------
@@ -2672,8 +2647,7 @@ class DataArrayAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``all`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``all`` along some dimension(s).
 
         Parameters
         ----------
@@ -2739,8 +2713,7 @@ class DataArrayAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``any`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``any`` along some dimension(s).
 
         Parameters
         ----------
@@ -2807,8 +2780,7 @@ class DataArrayAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``max`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``max`` (i.e., maximum) along some dimension(s).
 
         Parameters
         ----------
@@ -2887,8 +2859,7 @@ class DataArrayAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``min`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``min`` (i.e., minimum) along some dimension(s).
 
         Parameters
         ----------
@@ -2967,8 +2938,7 @@ class DataArrayAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``mean`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``mean`` along some dimension(s).
 
         Parameters
         ----------
@@ -3002,6 +2972,10 @@ class DataArrayAggregations:
         Dataset.mean
         :ref:`agg`
             User guide on reduction or aggregation operations.
+
+        Notes
+        -----
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -3048,8 +3022,7 @@ class DataArrayAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``prod`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``prod`` (i.e., product) along some dimension(s).
 
         Parameters
         ----------
@@ -3092,7 +3065,7 @@ class DataArrayAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -3146,8 +3119,7 @@ class DataArrayAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``sum`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``sum`` along some dimension(s).
 
         Parameters
         ----------
@@ -3190,7 +3162,7 @@ class DataArrayAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -3244,8 +3216,7 @@ class DataArrayAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``std`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
 
         Parameters
         ----------
@@ -3285,7 +3256,7 @@ class DataArrayAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -3339,8 +3310,7 @@ class DataArrayAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``var`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``var`` (i.e., variance) along some dimension(s).
 
         Parameters
         ----------
@@ -3380,7 +3350,7 @@ class DataArrayAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -3433,8 +3403,7 @@ class DataArrayAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``median`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``median`` along some dimension(s).
 
         Parameters
         ----------
@@ -3471,7 +3440,7 @@ class DataArrayAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -3517,8 +3486,7 @@ class DataArrayAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``cumsum`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
 
         Parameters
         ----------
@@ -3556,7 +3524,7 @@ class DataArrayAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Note that the methods on the ``cumulative`` method are more performant (with numbagg installed)
         and better supported. ``cumsum`` and ``cumprod`` may be deprecated
@@ -3612,8 +3580,7 @@ class DataArrayAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``cumprod`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
 
         Parameters
         ----------
@@ -3651,7 +3618,7 @@ class DataArrayAggregations:
 
         Notes
         -----
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Note that the methods on the ``cumulative`` method are more performant (with numbagg installed)
         and better supported. ``cumsum`` and ``cumprod`` may be deprecated
@@ -3740,8 +3707,7 @@ class DatasetGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``count`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``count`` along some dimension(s).
 
         Parameters
         ----------
@@ -3837,8 +3803,7 @@ class DatasetGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``all`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``all`` along some dimension(s).
 
         Parameters
         ----------
@@ -3934,8 +3899,7 @@ class DatasetGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``any`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``any`` along some dimension(s).
 
         Parameters
         ----------
@@ -4032,8 +3996,7 @@ class DatasetGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``max`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``max`` (i.e., maximum) along some dimension(s).
 
         Parameters
         ----------
@@ -4147,8 +4110,7 @@ class DatasetGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``min`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``min`` (i.e., minimum) along some dimension(s).
 
         Parameters
         ----------
@@ -4262,8 +4224,7 @@ class DatasetGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``mean`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``mean`` along some dimension(s).
 
         Parameters
         ----------
@@ -4305,6 +4266,8 @@ class DatasetGroupByAggregations:
         especially with dask arrays. Xarray will use flox by default if installed.
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
+
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -4378,8 +4341,7 @@ class DatasetGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``prod`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``prod`` (i.e., product) along some dimension(s).
 
         Parameters
         ----------
@@ -4428,7 +4390,7 @@ class DatasetGroupByAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -4514,8 +4476,7 @@ class DatasetGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``sum`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``sum`` along some dimension(s).
 
         Parameters
         ----------
@@ -4564,7 +4525,7 @@ class DatasetGroupByAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -4650,8 +4611,7 @@ class DatasetGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``std`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
 
         Parameters
         ----------
@@ -4697,7 +4657,7 @@ class DatasetGroupByAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -4783,8 +4743,7 @@ class DatasetGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``var`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``var`` (i.e., variance) along some dimension(s).
 
         Parameters
         ----------
@@ -4830,7 +4789,7 @@ class DatasetGroupByAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -4915,8 +4874,7 @@ class DatasetGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``median`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``median`` along some dimension(s).
 
         Parameters
         ----------
@@ -4959,7 +4917,7 @@ class DatasetGroupByAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -4999,15 +4957,31 @@ class DatasetGroupByAggregations:
         Data variables:
             da       (labels) float64 24B nan 2.0 1.5
         """
-        out = self.reduce(
-            duck_array_ops.median,
-            dim=dim,
-            skipna=skipna,
-            numeric_only=True,
-            keep_attrs=keep_attrs,
-            **kwargs,
-        )
-        return out
+        if (
+            flox_available
+            and OPTIONS["use_flox"]
+            and contains_only_chunked_or_numpy(self._obj)
+        ):
+            kwargs.setdefault("method", "blockwise")
+            return self._flox_reduce(
+                func="median",
+                dim=dim,
+                skipna=skipna,
+                numeric_only=True,
+                # fill_value=fill_value,
+                keep_attrs=keep_attrs,
+                **kwargs,
+            )
+        else:
+            out = self.reduce(
+                duck_array_ops.median,
+                dim=dim,
+                skipna=skipna,
+                numeric_only=True,
+                keep_attrs=keep_attrs,
+                **kwargs,
+            )
+            return out
 
     def cumsum(
         self,
@@ -5017,8 +4991,7 @@ class DatasetGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``cumsum`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
 
         Parameters
         ----------
@@ -5062,7 +5035,7 @@ class DatasetGroupByAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Note that the methods on the ``cumulative`` method are more performant (with numbagg installed)
         and better supported. ``cumsum`` and ``cumprod`` may be deprecated
@@ -5142,8 +5115,7 @@ class DatasetGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``cumprod`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
 
         Parameters
         ----------
@@ -5187,7 +5159,7 @@ class DatasetGroupByAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Note that the methods on the ``cumulative`` method are more performant (with numbagg installed)
         and better supported. ``cumsum`` and ``cumprod`` may be deprecated
@@ -5284,8 +5256,7 @@ class DatasetResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``count`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``count`` along some dimension(s).
 
         Parameters
         ----------
@@ -5381,8 +5352,7 @@ class DatasetResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``all`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``all`` along some dimension(s).
 
         Parameters
         ----------
@@ -5478,8 +5448,7 @@ class DatasetResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``any`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``any`` along some dimension(s).
 
         Parameters
         ----------
@@ -5576,8 +5545,7 @@ class DatasetResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``max`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``max`` (i.e., maximum) along some dimension(s).
 
         Parameters
         ----------
@@ -5691,8 +5659,7 @@ class DatasetResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``min`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``min`` (i.e., minimum) along some dimension(s).
 
         Parameters
         ----------
@@ -5806,8 +5773,7 @@ class DatasetResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``mean`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``mean`` along some dimension(s).
 
         Parameters
         ----------
@@ -5849,6 +5815,8 @@ class DatasetResampleAggregations:
         especially with dask arrays. Xarray will use flox by default if installed.
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
+
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -5922,8 +5890,7 @@ class DatasetResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``prod`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``prod`` (i.e., product) along some dimension(s).
 
         Parameters
         ----------
@@ -5972,7 +5939,7 @@ class DatasetResampleAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -6058,8 +6025,7 @@ class DatasetResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``sum`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``sum`` along some dimension(s).
 
         Parameters
         ----------
@@ -6108,7 +6074,7 @@ class DatasetResampleAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -6194,8 +6160,7 @@ class DatasetResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``std`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
 
         Parameters
         ----------
@@ -6241,7 +6206,7 @@ class DatasetResampleAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -6327,8 +6292,7 @@ class DatasetResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``var`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``var`` (i.e., variance) along some dimension(s).
 
         Parameters
         ----------
@@ -6374,7 +6338,7 @@ class DatasetResampleAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -6459,8 +6423,7 @@ class DatasetResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``median`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``median`` along some dimension(s).
 
         Parameters
         ----------
@@ -6503,7 +6466,7 @@ class DatasetResampleAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -6543,15 +6506,31 @@ class DatasetResampleAggregations:
         Data variables:
             da       (time) float64 24B 1.0 2.0 nan
         """
-        out = self.reduce(
-            duck_array_ops.median,
-            dim=dim,
-            skipna=skipna,
-            numeric_only=True,
-            keep_attrs=keep_attrs,
-            **kwargs,
-        )
-        return out
+        if (
+            flox_available
+            and OPTIONS["use_flox"]
+            and contains_only_chunked_or_numpy(self._obj)
+        ):
+            kwargs.setdefault("method", "blockwise")
+            return self._flox_reduce(
+                func="median",
+                dim=dim,
+                skipna=skipna,
+                numeric_only=True,
+                # fill_value=fill_value,
+                keep_attrs=keep_attrs,
+                **kwargs,
+            )
+        else:
+            out = self.reduce(
+                duck_array_ops.median,
+                dim=dim,
+                skipna=skipna,
+                numeric_only=True,
+                keep_attrs=keep_attrs,
+                **kwargs,
+            )
+            return out
 
     def cumsum(
         self,
@@ -6561,8 +6540,7 @@ class DatasetResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``cumsum`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
 
         Parameters
         ----------
@@ -6606,7 +6584,7 @@ class DatasetResampleAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Note that the methods on the ``cumulative`` method are more performant (with numbagg installed)
         and better supported. ``cumsum`` and ``cumprod`` may be deprecated
@@ -6686,8 +6664,7 @@ class DatasetResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``cumprod`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
 
         Parameters
         ----------
@@ -6731,7 +6708,7 @@ class DatasetResampleAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Note that the methods on the ``cumulative`` method are more performant (with numbagg installed)
         and better supported. ``cumsum`` and ``cumprod`` may be deprecated
@@ -6828,8 +6805,7 @@ class DataArrayGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``count`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``count`` along some dimension(s).
 
         Parameters
         ----------
@@ -6918,8 +6894,7 @@ class DataArrayGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``all`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``all`` along some dimension(s).
 
         Parameters
         ----------
@@ -7008,8 +6983,7 @@ class DataArrayGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``any`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``any`` along some dimension(s).
 
         Parameters
         ----------
@@ -7099,8 +7073,7 @@ class DataArrayGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``max`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``max`` (i.e., maximum) along some dimension(s).
 
         Parameters
         ----------
@@ -7205,8 +7178,7 @@ class DataArrayGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``min`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``min`` (i.e., minimum) along some dimension(s).
 
         Parameters
         ----------
@@ -7311,8 +7283,7 @@ class DataArrayGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``mean`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``mean`` along some dimension(s).
 
         Parameters
         ----------
@@ -7354,6 +7325,8 @@ class DataArrayGroupByAggregations:
         especially with dask arrays. Xarray will use flox by default if installed.
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
+
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -7418,8 +7391,7 @@ class DataArrayGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``prod`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``prod`` (i.e., product) along some dimension(s).
 
         Parameters
         ----------
@@ -7468,7 +7440,7 @@ class DataArrayGroupByAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -7543,8 +7515,7 @@ class DataArrayGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``sum`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``sum`` along some dimension(s).
 
         Parameters
         ----------
@@ -7593,7 +7564,7 @@ class DataArrayGroupByAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -7668,8 +7639,7 @@ class DataArrayGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``std`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
 
         Parameters
         ----------
@@ -7715,7 +7685,7 @@ class DataArrayGroupByAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -7790,8 +7760,7 @@ class DataArrayGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``var`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``var`` (i.e., variance) along some dimension(s).
 
         Parameters
         ----------
@@ -7837,7 +7806,7 @@ class DataArrayGroupByAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -7911,8 +7880,7 @@ class DataArrayGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``median`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``median`` along some dimension(s).
 
         Parameters
         ----------
@@ -7955,7 +7923,7 @@ class DataArrayGroupByAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -7988,14 +7956,29 @@ class DataArrayGroupByAggregations:
         Coordinates:
           * labels   (labels) object 24B 'a' 'b' 'c'
         """
-        out = self.reduce(
-            duck_array_ops.median,
-            dim=dim,
-            skipna=skipna,
-            keep_attrs=keep_attrs,
-            **kwargs,
-        )
-        return out
+        if (
+            flox_available
+            and OPTIONS["use_flox"]
+            and contains_only_chunked_or_numpy(self._obj)
+        ):
+            kwargs.setdefault("method", "blockwise")
+            return self._flox_reduce(
+                func="median",
+                dim=dim,
+                skipna=skipna,
+                # fill_value=fill_value,
+                keep_attrs=keep_attrs,
+                **kwargs,
+            )
+        else:
+            out = self.reduce(
+                duck_array_ops.median,
+                dim=dim,
+                skipna=skipna,
+                keep_attrs=keep_attrs,
+                **kwargs,
+            )
+            return out
 
     def cumsum(
         self,
@@ -8005,8 +7988,7 @@ class DataArrayGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``cumsum`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
 
         Parameters
         ----------
@@ -8050,7 +8032,7 @@ class DataArrayGroupByAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Note that the methods on the ``cumulative`` method are more performant (with numbagg installed)
         and better supported. ``cumsum`` and ``cumprod`` may be deprecated
@@ -8121,8 +8103,7 @@ class DataArrayGroupByAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``cumprod`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
 
         Parameters
         ----------
@@ -8166,7 +8147,7 @@ class DataArrayGroupByAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Note that the methods on the ``cumulative`` method are more performant (with numbagg installed)
         and better supported. ``cumsum`` and ``cumprod`` may be deprecated
@@ -8255,8 +8236,7 @@ class DataArrayResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``count`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``count`` along some dimension(s).
 
         Parameters
         ----------
@@ -8345,8 +8325,7 @@ class DataArrayResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``all`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``all`` along some dimension(s).
 
         Parameters
         ----------
@@ -8435,8 +8414,7 @@ class DataArrayResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``any`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``any`` along some dimension(s).
 
         Parameters
         ----------
@@ -8526,8 +8504,7 @@ class DataArrayResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``max`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``max`` (i.e., maximum) along some dimension(s).
 
         Parameters
         ----------
@@ -8632,8 +8609,7 @@ class DataArrayResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``min`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``min`` (i.e., minimum) along some dimension(s).
 
         Parameters
         ----------
@@ -8738,8 +8714,7 @@ class DataArrayResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``mean`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``mean`` along some dimension(s).
 
         Parameters
         ----------
@@ -8781,6 +8756,8 @@ class DataArrayResampleAggregations:
         especially with dask arrays. Xarray will use flox by default if installed.
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
+
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -8845,8 +8822,7 @@ class DataArrayResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``prod`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``prod`` (i.e., product) along some dimension(s).
 
         Parameters
         ----------
@@ -8895,7 +8871,7 @@ class DataArrayResampleAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -8970,8 +8946,7 @@ class DataArrayResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``sum`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``sum`` along some dimension(s).
 
         Parameters
         ----------
@@ -9020,7 +8995,7 @@ class DataArrayResampleAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -9095,8 +9070,7 @@ class DataArrayResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``std`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
 
         Parameters
         ----------
@@ -9142,7 +9116,7 @@ class DataArrayResampleAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -9217,8 +9191,7 @@ class DataArrayResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``var`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``var`` (i.e., variance) along some dimension(s).
 
         Parameters
         ----------
@@ -9264,7 +9237,7 @@ class DataArrayResampleAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -9338,8 +9311,7 @@ class DataArrayResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``median`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``median`` along some dimension(s).
 
         Parameters
         ----------
@@ -9382,7 +9354,7 @@ class DataArrayResampleAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Examples
         --------
@@ -9415,14 +9387,29 @@ class DataArrayResampleAggregations:
         Coordinates:
           * time     (time) datetime64[us] 24B 2001-01-31 2001-04-30 2001-07-31
         """
-        out = self.reduce(
-            duck_array_ops.median,
-            dim=dim,
-            skipna=skipna,
-            keep_attrs=keep_attrs,
-            **kwargs,
-        )
-        return out
+        if (
+            flox_available
+            and OPTIONS["use_flox"]
+            and contains_only_chunked_or_numpy(self._obj)
+        ):
+            kwargs.setdefault("method", "blockwise")
+            return self._flox_reduce(
+                func="median",
+                dim=dim,
+                skipna=skipna,
+                # fill_value=fill_value,
+                keep_attrs=keep_attrs,
+                **kwargs,
+            )
+        else:
+            out = self.reduce(
+                duck_array_ops.median,
+                dim=dim,
+                skipna=skipna,
+                keep_attrs=keep_attrs,
+                **kwargs,
+            )
+            return out
 
     def cumsum(
         self,
@@ -9432,8 +9419,7 @@ class DataArrayResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``cumsum`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
 
         Parameters
         ----------
@@ -9477,7 +9463,7 @@ class DataArrayResampleAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Note that the methods on the ``cumulative`` method are more performant (with numbagg installed)
         and better supported. ``cumsum`` and ``cumprod`` may be deprecated
@@ -9548,8 +9534,7 @@ class DataArrayResampleAggregations:
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``cumprod`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
 
         Parameters
         ----------
@@ -9593,7 +9578,7 @@ class DataArrayResampleAggregations:
         Pass flox-specific keyword arguments in ``**kwargs``.
         See the `flox documentation <https://flox.readthedocs.io>`_ for more.
 
-        Non-numeric variables will be removed prior to reducing.
+        Non-numeric variables will be removed prior to reducing. datetime64 and timedelta64 dtypes are treated as numeric for aggregation operations.
 
         Note that the methods on the ``cumulative`` method are more performant (with numbagg installed)
         and better supported. ``cumsum`` and ``cumprod`` may be deprecated
