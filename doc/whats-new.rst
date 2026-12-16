@@ -20,6 +20,11 @@ New Features
   angle, and their axis labels no longer overlap neighbouring subplots
   (:issue:`7170`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:class:`DataTree` can now be indexed with a :py:class:`pathlib.PurePosixPath`
+  as well as a string, e.g. ``tree[PurePosixPath("a") / "b"]``, in ``__getitem__``,
+  ``__setitem__`` and ``in``. Concrete filesystem paths (:py:class:`pathlib.Path`)
+  are not supported (:issue:`9253`).
+  By `barust-a <https://github.com/barust-a>`_.
 
 
 Breaking Changes
