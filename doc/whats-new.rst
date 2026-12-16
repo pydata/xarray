@@ -138,6 +138,12 @@ Bug Fixes
   tuple indexer, e.g. ``da[("b", [0, 1, 0]),] += 1``, now works like indexing with
   the same key, instead of raising a ``ValueError`` from NumPy (:issue:`10387`, :pull:`11892`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- :py:class:`~xarray.indexes.RangeIndex` now clamps out-of-bounds labels to the
+  nearest coordinate edge when selecting with ``method="nearest"``, like
+  :py:class:`~xarray.indexes.PandasIndex` does, instead of raising ``IndexError``
+  or wrapping negative labels around to the other end of the coordinate
+  (:pull:`12027`).
+  By `MSedgeMC <https://github.com/MSedgeMC>`_.
 - ``.values`` and ``.item()`` of a timezone-aware datetime variable no longer
   drop the timezone; they return timezone-aware ``Timestamp`` objects, like
   ``.to_numpy()`` (:issue:`12030`, :pull:`12037`).
@@ -169,6 +175,41 @@ Bug Fixes
   dimensions, which also fixes weighted quantiles with an empty unreduced
   dimension (:pull:`12060`).
   By `Samarth Sharma <https://github.com/samarth-7-cpu>`_.
+- String accessor methods on ``StringDType`` arrays now keep the ``na_object``
+  of the dtype (e.g. ``cat``, ``+``, ``join``, ``split``, ``partition``,
+  ``extract`` and ``extractall``) instead of returning a default
+  ``StringDType()`` (:issue:`11785`, :pull:`11978`).
+  By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- :py:meth:`Dataset.quantile` no longer adds a ``quantile`` dimension to scalar
+  variables when ``dim`` names specific dimensions, in line with other variables that
+  do not have those dimensions (:issue:`8752`, :pull:`12046`).
+  By `Huy Nguyen <https://github.com/hxyng>`_.
+- :py:func:`open_dataset` and :py:func:`open_dataarray` no longer return data
+  from a replaced file (for example by ``os.replace``) while another dataset
+  from the same path is still open, a regression in v2026.12.0
+  (:issue:`12034`, :pull:`12041`).
+  By `1915rising <https://github.com/1915rising>`_.
+- :py:meth:`Dataset.drop_isel` and :py:meth:`DataArray.drop_isel` now drop only the
+  specified positions when coordinate labels are duplicated (:issue:`6605`,
+  :pull:`12055`).
+  By `Xiaosheng Han <https://github.com/speakershaha>`_.
+- Weighted quantiles now preserve length-one dimensions that are not being
+  reduced. Passing a sequence such as ``q=[0.5]`` also keeps the ``quantile``
+  dimension, consistent with :py:meth:`DataArray.quantile` (:pull:`12058`).
+  By `Hitoshi Okazaki <https://github.com/h0kazaki>`_.
+- :py:func:`open_dataset` with ``chunks`` and the dask tokens of file managers now
+  also use the change time, size, device and inode of a file, so a file replaced
+  by another one that kept its modification time (e.g. copied with ``cp -p`` or
+  ``rsync -t``) no longer shares dask names with the old file (:issue:`12049`,
+  :pull:`12053`).
+  By `Huy Nguyen <https://github.com/hxyng>`_.
+- Fix ``DataArray.str.split``, ``DataArray.str.rsplit`` and
+  ``DataArray.str.extractall`` on Dask arrays. ``DataArray.str.extract`` and
+  ``DataArray.str.extractall`` now also work with unlabeled arrays of patterns,
+  with array-valued patterns on Dask arrays, and with patterns that have
+  different numbers of capture groups, whose missing groups are empty
+  (:issue:`12050`, :pull:`12051`).
+  By `mayoka0 <https://github.com/mayoka0>`_.
 
 
 Documentation
@@ -187,6 +228,14 @@ Documentation
   :py:meth:`DataTree.prune` and :py:meth:`computation.rolling_exp.RollingExp.std`. The pages of
   :py:attr:`DataArray.str` and :py:attr:`DataArray.dt` now show their
   docstrings instead of the one of ``typing``'s generic alias (:pull:`12014`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+
+
+Performance
+~~~~~~~~~~~
+- :py:func:`apply_ufunc` with ``vectorize`` set to a list of dimensions, and
+  vectorized :py:meth:`DataArray.interp`, loop over these dimensions with less
+  overhead, as fast as ``vectorize=True`` (:pull:`12061`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 

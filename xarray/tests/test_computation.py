@@ -2176,6 +2176,18 @@ def test_equally_weighted_cov_corr() -> None:
 
 
 @requires_dask
+def test_apply_dask_parallelized_numpy_object_array() -> None:
+    # dask can't choose automatic chunks for numpy object arrays
+    data_array = xr.DataArray([1.0, 2.0], dims="x").chunk()
+    objects = xr.DataArray(np.array(["a", None], dtype=object), dims="x")
+
+    actual = apply_ufunc(
+        lambda x, y: x, data_array, objects, dask="parallelized", output_dtypes=[float]
+    )
+    assert_identical(actual.compute(), data_array.compute())
+
+
+@requires_dask
 def test_vectorize_dask_new_output_dims() -> None:
     # regression test for GH3574
     # run vectorization in dask.array.gufunc by using `dask='parallelized'`
