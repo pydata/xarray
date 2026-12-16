@@ -300,7 +300,7 @@ Bug Fixes
 - Grouping with :py:class:`~xarray.groupers.UniqueGrouper` and ``labels`` that
   don't all occur in the data no longer fails when iterating, in ``map``, or in
   reductions without flox; the missing labels become empty groups, as with flox
-  (:pull:`PRNUM`).
+  (:pull:`12100`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
 
 
