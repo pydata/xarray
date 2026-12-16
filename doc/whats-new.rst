@@ -199,6 +199,8 @@ Bug Fixes
   :pull:`12053`).
   By `Huy Nguyen <https://github.com/hxyng>`_.
 
+- Preserve standard-calendar dates outside the NumPy range when infinite time
+  offsets are present, including in chunked arrays (:issue:`11988`).
 
 Documentation
 ~~~~~~~~~~~~~

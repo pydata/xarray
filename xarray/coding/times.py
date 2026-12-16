@@ -425,6 +425,30 @@ def _decode_cf_datetime_as(num_dates, *, dtype: np.dtype, **kwargs) -> np.ndarra
     return result
 
 
+def _decode_cf_datetime_chunk(
+    num_dates: np.ndarray, *, dtype: np.dtype, **kwargs
+) -> np.ndarray:
+    """Keep the sampled date representation consistent across chunks."""
+    result = decode_cf_datetime(num_dates, **kwargs)
+    if result.dtype.kind == dtype.kind:
+        return result
+    if dtype.kind == "O":
+        # Casting a datetime64[ns] array to object produces integers. Decode
+        # from the original offsets and leave NaT positions missing.
+        valid = ~np.isnat(result)
+        dates = np.full(result.shape, None, dtype=object)
+        if valid.any():
+            kwargs["use_cftime"] = True
+            dates[valid] = decode_cf_datetime(to_numpy(num_dates)[valid], **kwargs)
+        return dates
+
+    raise ValueError(
+        f"time values with units {kwargs['units']!r} decode to "
+        f"{result.dtype}, not to {dtype} as inferred from data. "
+        "Set use_cftime or time_unit to match the stored values."
+    )
+
+
 def _decode_datetime_with_cftime(
     num_dates: np.ndarray, units: str, calendar: str
 ) -> np.ndarray:
@@ -619,12 +643,23 @@ def decode_cf_datetime(
                 flat_num_dates, units, calendar, time_unit
             )
         except (KeyError, OutOfBoundsDatetime, OutOfBoundsTimedelta, OverflowError):
-            dates = _decode_datetime_with_cftime(
-                flat_num_dates.astype(float), units, calendar
-            )
+            cftime_offsets = flat_num_dates.astype(float)
+            dates = _decode_datetime_with_cftime(cftime_offsets, units, calendar)
+            standard_calendar = _is_standard_calendar(calendar)
+            range_dates = dates
+            range_offsets = flat_num_dates
+            valid = None
+            # cftime masks infinities, but nanargmin/nanargmax include them.
+            if standard_calendar and np.isinf(cftime_offsets).any():
+                finite = np.isfinite(cftime_offsets)
+                if finite.any():
+                    valid = finite
+                    range_dates = dates[valid]
+                    range_offsets = range_offsets[valid]
+
             # retrieve cftype
-            dates_min = dates[np.nanargmin(num_dates)]
-            dates_max = dates[np.nanargmax(num_dates)]
+            dates_min = range_dates[np.nanargmin(range_offsets)]
+            dates_max = range_dates[np.nanargmax(range_offsets)]
             cftype = type(dates_min)
             # create first day of gregorian calendar in current cf calendar type
             border = cftype(1582, 10, 15)
@@ -634,7 +669,7 @@ def decode_cf_datetime(
             upper = cftype(2262, 4, 11, 23, 47, 16, 854775)
 
             if dates_min < border:
-                if _is_standard_calendar(calendar):
+                if standard_calendar:
                     emit_user_level_warning(
                         "Unable to decode time axis into full "
                         "numpy.datetime64 objects, continuing using "
@@ -652,8 +687,13 @@ def decode_cf_datetime(
                     "'time_unit' or specify 'use_cftime=True'.",
                     SerializationWarning,
                 )
-            elif _is_standard_calendar(calendar):
-                dates = cftime_to_nptime(dates, time_unit=time_unit)
+            elif standard_calendar:
+                converted = cftime_to_nptime(range_dates, time_unit=time_unit)
+                if valid is None:
+                    dates = converted
+                else:
+                    dates = np.full(dates.shape, np.datetime64("NaT", time_unit))
+                    dates[valid] = converted
     elif use_cftime:
         dates = _decode_datetime_with_cftime(flat_num_dates, units, calendar)
     else:
@@ -1551,11 +1591,16 @@ class CFDatetimeCoder(VariableCoder):
                 dtype = _decode_cf_datetime_dtype_from_metadata(
                     units, calendar, self.use_cftime, self.time_unit
                 )
+            chunked_decode = None
             if dtype is None:
                 dtype = _decode_cf_datetime_dtype(
                     data, units, calendar, self.use_cftime, self.time_unit
                 )
                 decode = decode_cf_datetime
+                if self.use_cftime is None and (
+                    calendar is None or _is_standard_calendar(calendar)
+                ):
+                    chunked_decode = partial(_decode_cf_datetime_chunk, dtype=dtype)
             else:
                 # nothing was read, so check every decoded chunk against the
                 # inferred dtype instead of letting it be cast silently
@@ -1567,7 +1612,14 @@ class CFDatetimeCoder(VariableCoder):
                 use_cftime=self.use_cftime,
                 time_unit=self.time_unit,
             )
-            data = lazy_elemwise_func(data, transform, dtype)
+            chunked_transform = (
+                partial(chunked_decode, **transform.keywords)
+                if chunked_decode is not None
+                else None
+            )
+            data = lazy_elemwise_func(
+                data, transform, dtype, chunked_func=chunked_transform
+            )
 
             return Variable(dims, data, attrs, encoding, fastpath=True)
         else:

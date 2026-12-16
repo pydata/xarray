@@ -615,6 +615,10 @@ class ExplicitlyIndexed:
     def get_duck_array(self):
         return self.array
 
+    def _prepare_for_chunking(self) -> Self:
+        """Return a source suitable for reading as independent chunks."""
+        return self
+
 
 class ExplicitlyIndexedNDArrayMixin(NDArrayMixin, ExplicitlyIndexed):
     __slots__ = ()
@@ -751,6 +755,11 @@ class LazilyIndexedArray(ExplicitlyIndexedNDArrayMixin):
                 shape += (k.size,)
         self._shape = shape
 
+    @override
+    def _prepare_for_chunking(self) -> Self:
+        array = self.array._prepare_for_chunking()
+        return self if array is self.array else type(self)(array, self.key)
+
     def _updated_key(self, new_key: ExplicitIndexer) -> BasicIndexer | OuterIndexer:
         iter_new_key = iter(expanded_indexer(new_key.tuple, self.ndim))
 
@@ -859,6 +868,11 @@ class LazilyVectorizedIndexedArray(ExplicitlyIndexedNDArrayMixin):
         self.array = as_indexable(array)
 
     @override
+    def _prepare_for_chunking(self) -> Self:
+        array = self.array._prepare_for_chunking()
+        return self if array is self.array else type(self)(array, self.key)
+
+    @override
     @property
     def shape(self) -> Shape:
         return np.broadcast(*self.key.tuple).shape
@@ -945,6 +959,11 @@ class CopyOnWriteArray(ExplicitlyIndexedNDArrayMixin):
         self.array = as_indexable(array)
         self._copied = False
 
+    @override
+    def _prepare_for_chunking(self) -> Self:
+        array = self.array._prepare_for_chunking()
+        return self if array is self.array else type(self)(array)
+
     def _ensure_copied(self):
         if not self._copied:
             self.array = as_indexable(np.array(self.array))
@@ -1002,6 +1021,11 @@ class MemoryCachedArray(ExplicitlyIndexedNDArrayMixin):
 
     def __init__(self, array):
         self.array = _wrap_numpy_scalars(as_indexable(array))
+
+    @override
+    def _prepare_for_chunking(self) -> Self:
+        array = self.array._prepare_for_chunking()
+        return self if array is self.array else type(self)(array)
 
     @override
     def get_duck_array(self):
