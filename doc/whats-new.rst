@@ -242,6 +242,11 @@ Bug Fixes
   functions no longer turn warnings into errors when context-aware warnings are
   enabled, which is the default in free-threaded Python builds (:pull:`12090`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:class:`~xarray.indexes.RangeIndex` equality now compares the first and last
+  values with a tolerance of a few ulps instead of :py:func:`numpy.isclose` with
+  its default tolerances, so :py:func:`align` no longer treats differently spaced
+  ranges as equal (:issue:`12047`, :pull:`12048`).
+  By `mayoka0 <https://github.com/mayoka0>`_.
 
 
 Documentation
