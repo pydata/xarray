@@ -428,7 +428,7 @@ Bug Fixes
 - Grouping with :py:class:`~xarray.groupers.UniqueGrouper` and ``labels`` that
   don't all occur in the data no longer fails when iterating, in ``map``, or in
   reductions without flox; the missing labels become empty groups, as with flox
-  (:pull:`PRNUM`).
+  (:pull:`12100`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
 - Fix :py:meth:`~xarray.core.groupby.DataArrayGroupBy.first` and
   :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
@@ -446,6 +446,12 @@ Bug Fixes
 - Fix decoding empty time arrays with non-standard calendars such as ``noleap``
   and ``360_day`` (:pull:`12244`).
   By `Ishan Shaurya Jaiswal <https://github.com/no-hup>`_.
+- Grouping with :py:class:`~xarray.groupers.UniqueGrouper` and ``labels`` that
+  don't all occur in the data no longer fails when iterating, in ``map``, or in
+  reductions without flox; the missing labels become empty groups, as with
+  :py:class:`~xarray.groupers.BinGrouper`, so e.g. ``count`` now returns NaN for
+  them also with flox (:pull:`12100`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
 
 
 Documentation
