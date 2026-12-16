@@ -170,6 +170,11 @@ Bug Fixes
   datetime.timedelta object or an offset string that can be converted to a
   timedelta`` (:pull:`11948`).
   By `Jyotishman Das <https://github.com/rishi02102017>`_.
+- :py:func:`apply_ufunc` with ``vectorize=True`` no longer raises when a
+  broadcast dimension has length zero and the function returns new output core
+  dimensions, which also fixes weighted quantiles with an empty unreduced
+  dimension (:pull:`12060`).
+  By `Samarth Sharma <https://github.com/samarth-7-cpu>`_.
 - String accessor methods on ``StringDType`` arrays now keep the ``na_object``
   of the dtype (e.g. ``cat``, ``+``, ``join``, ``split``, ``partition``,
   ``extract`` and ``extractall``) instead of returning a default
