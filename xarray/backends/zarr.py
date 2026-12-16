@@ -1704,7 +1704,7 @@ def open_zarr(
     if from_array_kwargs is None:
         from_array_kwargs = {}
 
-    if chunks is _default:
+    if isinstance(chunks, Default):
         try:
             guess_chunkmanager(
                 chunked_array_type

@@ -3,6 +3,12 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
+    '.github/workflows/array-api-tests.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'prefix-dev/setup-pixi@v0.11.3'
+        - 'xarray-contrib/ci-trigger@v1.2.1'
+        - 'xarray-contrib/pixi-lock@v0.1.1'
     '.github/workflows/benchmarks-comment.yml': []
     '.github/workflows/benchmarks-last-release.yml':
         - 'actions/checkout@v7.0.1'

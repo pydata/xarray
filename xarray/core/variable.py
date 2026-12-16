@@ -28,7 +28,10 @@ import xarray as xr  # only for Dataset and DataArray
 from xarray.compat.array_api_compat import to_like_array
 from xarray.compat.pdcompat import pandas_infers_string_dtype
 from xarray.computation import ops
-from xarray.computation.arithmetic import VariableArithmetic
+from xarray.computation.arithmetic import (
+    VariableArithmetic,
+    VariablePermissiveApi,
+)
 from xarray.core import common, dtypes, duck_array_ops, indexing, nputils, utils
 from xarray.core.common import AbstractArray
 from xarray.core.extension_array import PandasExtensionArray
@@ -451,6 +454,9 @@ def _as_array_or_item(data):
 # and the setters would make Variable invariant. Hence the explicitly covariant
 # TypeVar with `Generic`.
 class Variable(
+    # keep VariablePermissiveApi first: its members take precedence over the
+    # array API ones NamedArray defines, see its docstring
+    VariablePermissiveApi[ShapeType_co, DType_co, DimType_co],
     NamedArray[ShapeType_co, DType_co, DimType_co],
     AbstractArray[DimType_co],
     VariableArithmetic[ShapeType_co, DType_co, DimType_co],
@@ -661,7 +667,7 @@ class Variable(
         dims_ = copy.copy(self._dims) if dims is _default else dims
 
         attrs_: AttrsLike
-        if attrs is _default:
+        if isinstance(attrs, Default):
             attrs_ = None if self._attrs is None else self._attrs.copy()
         else:
             attrs_ = attrs
