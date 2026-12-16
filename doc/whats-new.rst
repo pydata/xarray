@@ -238,6 +238,10 @@ Bug Fixes
   keeps the coordinate's dtype and unit instead of returning ``datetime64[ns]``
   (:pull:`12004`).
   By `Ooi Pin Jun <https://github.com/pinjun99>`_.
+- :py:func:`testing.assert_equal` and the other ``xarray.testing`` assertion
+  functions no longer turn warnings into errors when context-aware warnings are
+  enabled, which is the default in free-threaded Python builds (:pull:`12090`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Documentation
