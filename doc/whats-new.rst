@@ -224,6 +224,13 @@ Documentation
   :py:attr:`DataArray.str` and :py:attr:`DataArray.dt` now show their
   docstrings instead of the one of ``typing``'s generic alias (:pull:`12014`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- The API docs of rolling, coarsen and weighted objects take the types of
+  parameters and return values from the type hints instead of the docstrings.
+  The type aliases used in type hints are listed on a new Typing page, starting
+  with ``xarray.typing.Dims``. The docs of the reductions of
+  :py:class:`~computation.weighted.DataArrayWeighted` no longer say that they
+  return a :py:class:`Dataset` (:pull:`12052`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Performance

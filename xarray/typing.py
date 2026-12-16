@@ -8,6 +8,7 @@ from xarray.computation.rolling import (
 from xarray.computation.weighted import DataArrayWeighted, DatasetWeighted, Weighted
 from xarray.core.groupby import DataArrayGroupBy
 from xarray.core.resample import DataArrayResample
+from xarray.core.types import Dims
 
 __all__ = [
     "DataArrayCoarsen",
@@ -17,5 +18,6 @@ __all__ = [
     "DataArrayWeighted",
     "DatasetRolling",
     "DatasetWeighted",
+    "Dims",
     "Weighted",
 ]

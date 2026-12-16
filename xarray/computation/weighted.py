@@ -25,26 +25,26 @@ QUANTILE_METHODS = Literal[
 ]
 
 _WEIGHTED_REDUCE_DOCSTRING_TEMPLATE = """
-    Reduce this {cls}'s data by a weighted ``{fcn}`` along some dimension(s).
+    Reduce this object's data by a weighted ``{fcn}`` along some dimension(s).
 
     Parameters
     ----------
-    dim : Hashable or Iterable of Hashable, optional
+    dim
         Dimension(s) over which to apply the weighted ``{fcn}``.
-    skipna : bool or None, optional
+    skipna
         If True, skip missing values (as marked by NaN). By default, only
         skips missing values for float dtypes; other dtypes either do not
         have a sentinel missing value (int) or skipna=True has not been
         implemented (object, datetime64 or timedelta64).
-    keep_attrs : bool or None, optional
+    keep_attrs
         If True, the attributes (``attrs``) will be copied from the original
         object to the new one.  If False (default), the new object will be
         returned without attributes.
 
     Returns
     -------
-    reduced : {cls}
-        New {cls} object with weighted ``{fcn}`` applied to its data and
+    reduced
+        New object with weighted ``{fcn}`` applied to its data and
         the indicated dimension(s) removed.
 
     Notes
@@ -64,21 +64,21 @@ _SUM_OF_WEIGHTS_DOCSTRING = """
 
     Parameters
     ----------
-    dim : str or sequence of str, optional
+    dim
         Dimension(s) over which to sum the weights.
-    keep_attrs : bool, optional
+    keep_attrs
         If True, the attributes (``attrs``) will be copied from the original
         object to the new one.  If False (default), the new object will be
         returned without attributes.
 
     Returns
     -------
-    reduced : {cls}
-        New {cls} object with the sum of the weights over the given dimension.
+    reduced
+        New object with the sum of the weights over the given dimension.
     """
 
-_WEIGHTED_QUANTILE_DOCSTRING_TEMPLATE = """
-    Apply a weighted ``quantile`` to this {cls}'s data along some dimension(s).
+_WEIGHTED_QUANTILE_DOCSTRING = """
+    Apply a weighted ``quantile`` to this object's data along some dimension(s).
 
     Weights are interpreted as *sampling weights* (or probability weights) and
     describe how a sample is scaled to the whole population [1]_. There are
@@ -95,24 +95,24 @@ _WEIGHTED_QUANTILE_DOCSTRING_TEMPLATE = """
 
     Parameters
     ----------
-    q : float or sequence of float
+    q
         Quantile to compute, which must be between 0 and 1 inclusive.
-    dim : str or sequence of str, optional
+    dim
         Dimension(s) over which to apply the weighted ``quantile``.
-    skipna : bool, optional
+    skipna
         If True, skip missing values (as marked by NaN). By default, only
         skips missing values for float dtypes; other dtypes either do not
         have a sentinel missing value (int) or skipna=True has not been
         implemented (object, datetime64 or timedelta64).
-    keep_attrs : bool, optional
+    keep_attrs
         If True, the attributes (``attrs``) will be copied from the original
         object to the new one.  If False (default), the new object will be
         returned without attributes.
 
     Returns
     -------
-    quantiles : {cls}
-        New {cls} object with weighted ``quantile`` applied to its data and
+    quantiles
+        New object with weighted ``quantile`` applied to its data and
         the indicated dimension(s) removed.
 
     See Also
@@ -161,9 +161,9 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
 
         Parameters
         ----------
-        obj : DataArray or Dataset
+        obj
             Object over which the weighted reduction operation is applied.
-        weights : DataArray
+        weights
             An array of weights associated with the values in the obj.
             Each value in the obj contributes to the reduction operation
             according to its associated weight.
@@ -667,31 +667,30 @@ class DatasetWeighted(Weighted["Dataset"]):
         return result
 
 
-def _inject_docstring(cls, cls_name):
-    cls.sum_of_weights.__doc__ = _SUM_OF_WEIGHTS_DOCSTRING.format(cls=cls_name)
+def _inject_docstring(cls: type[Weighted]) -> None:
+    # the methods are defined on Weighted, so their docstrings are shared by
+    # DataArrayWeighted and DatasetWeighted
+    cls.sum_of_weights.__doc__ = _SUM_OF_WEIGHTS_DOCSTRING
 
-    cls.sum.__doc__ = _WEIGHTED_REDUCE_DOCSTRING_TEMPLATE.format(
-        cls=cls_name, fcn="sum", on_zero="0"
-    )
+    cls.sum.__doc__ = _WEIGHTED_REDUCE_DOCSTRING_TEMPLATE.format(fcn="sum", on_zero="0")
 
     cls.mean.__doc__ = _WEIGHTED_REDUCE_DOCSTRING_TEMPLATE.format(
-        cls=cls_name, fcn="mean", on_zero="NaN"
+        fcn="mean", on_zero="NaN"
     )
 
     cls.sum_of_squares.__doc__ = _WEIGHTED_REDUCE_DOCSTRING_TEMPLATE.format(
-        cls=cls_name, fcn="sum_of_squares", on_zero="0"
+        fcn="sum_of_squares", on_zero="0"
     )
 
     cls.var.__doc__ = _WEIGHTED_REDUCE_DOCSTRING_TEMPLATE.format(
-        cls=cls_name, fcn="var", on_zero="NaN"
+        fcn="var", on_zero="NaN"
     )
 
     cls.std.__doc__ = _WEIGHTED_REDUCE_DOCSTRING_TEMPLATE.format(
-        cls=cls_name, fcn="std", on_zero="NaN"
+        fcn="std", on_zero="NaN"
     )
 
-    cls.quantile.__doc__ = _WEIGHTED_QUANTILE_DOCSTRING_TEMPLATE.format(cls=cls_name)
+    cls.quantile.__doc__ = _WEIGHTED_QUANTILE_DOCSTRING
 
 
-_inject_docstring(DataArrayWeighted, "DataArray")
-_inject_docstring(DatasetWeighted, "Dataset")
+_inject_docstring(Weighted)

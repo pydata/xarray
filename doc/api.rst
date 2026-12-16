@@ -36,5 +36,6 @@ See also: :ref:`public-api` and :ref:`api-stability`.
    api/testing
    api/backends
    api/exceptions
+   api/typing
    api/advanced
    api/deprecated

@@ -3,7 +3,7 @@ from __future__ import annotations
 import functools
 import itertools
 import math
-from collections.abc import Callable, Hashable, Iterator, Mapping
+from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
@@ -37,16 +37,16 @@ Reduce this object's data windows by applying `{name}` along its dimension.
 
 Parameters
 ----------
-keep_attrs : bool, default: None
+keep_attrs
     If True, the attributes (``attrs``) will be copied from the original
     object to the new one. If False, the new object will be returned
     without attributes. If None uses the global default.
-**kwargs : dict
+**kwargs
     Additional keyword arguments passed on to `{name}`.
 
 Returns
 -------
-reduced : same type as caller
+reduced
     New object with `{name}` applied along its rolling dimension.
 """
 
@@ -56,17 +56,17 @@ Reduce this object's data by applying `{name}` along some dimension(s).
 Parameters
 ----------
 {skip_na_docs}{min_count_docs}
-keep_attrs : bool, optional
+keep_attrs
     If True, the attributes (`attrs`) will be copied from the original
     object to the new one.  If False (default), the new object will be
     returned without attributes.
-**kwargs : dict
+**kwargs
     Additional keyword arguments passed on to the appropriate array
     function for calculating `{name}` on this object's data.
 
 Returns
 -------
-reduced : same type as caller
+reduced
     New object with `{name}` applied to its data and the
     indicated dimension(s) removed.
 """
@@ -118,16 +118,16 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
 
         Parameters
         ----------
-        obj : Dataset or DataArray
+        obj
             Object to window.
-        windows : mapping of hashable to int
+        windows
             A mapping from the name of the dimension to create the rolling
             window along (e.g. `time`) to the size of the moving window.
-        min_periods : int or None, default: None
+        min_periods
             Minimum number of observations in window required to have a value
             (otherwise result is NA). The default, None, is equivalent to
             setting min_periods equal to the size of the window.
-        center : bool or dict-like Hashable to bool, default: False
+        center
             Set the labels at the center of the window. If dict-like, set this
             property per rolling dimension.
         """
@@ -205,7 +205,7 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
         else:
             numbagg_move_func = None
 
-        def method(self, keep_attrs=None, **kwargs):
+        def method(self, keep_attrs: bool | None = None, **kwargs: Any) -> T_Xarray:
             keep_attrs = self._get_keep_attrs(keep_attrs)
             if "keepdims" in kwargs:
                 emit_user_level_warning(
@@ -314,16 +314,16 @@ class DataArrayRolling(Rolling["DataArray"]):
 
         Parameters
         ----------
-        obj : DataArray
+        obj
             Object to window.
-        windows : mapping of hashable to int
+        windows
             A mapping from the name of the dimension to create the rolling
             window along (e.g. `time`) to the size of the moving window.
-        min_periods : int, default: None
+        min_periods
             Minimum number of observations in window required to have a value
             (otherwise result is NA). The default, None, is equivalent to
             setting min_periods equal to the size of the window.
-        center : bool, default: False
+        center
             Set the labels at the center of the window. The default, False,
             sets the labels at the right edge of the window.
 
@@ -375,26 +375,26 @@ class DataArrayRolling(Rolling["DataArray"]):
 
         Parameters
         ----------
-        window_dim : Hashable or dict-like to Hashable, optional
+        window_dim
             A mapping from dimension name to the new window dimension names.
-        stride : int or mapping of int, default: 1
+        stride
             Size of stride for the rolling window.
-        fill_value : default: dtypes.NA
+        fill_value
             Filling value to match the dimension size.
-        keep_attrs : bool, default: None
+        keep_attrs
             If True, the attributes (``attrs``) will be copied from the original
             object to the new one. If False, the new object will be returned
             without attributes. If None uses the global default.
-        sliding_window_view_kwargs : Mapping
+        sliding_window_view_kwargs
             Keyword arguments that should be passed to the underlying array type's
             ``sliding_window_view`` function.
-        **window_dim_kwargs : Hashable, optional
+        **window_dim_kwargs
             The keyword arguments form of ``window_dim`` {dim: new_name, ...}.
 
         Returns
         -------
-        DataArray
-            a view of the original array. By default, the returned array is not writeable.
+        windowed
+            A view of the original array. By default, the returned array is not writeable.
             For numpy arrays, one can pass ``writeable=True`` in ``sliding_window_view_kwargs``.
 
         See Also
@@ -522,23 +522,23 @@ class DataArrayRolling(Rolling["DataArray"]):
 
         Parameters
         ----------
-        func : callable
+        func
             Function which can be called in the form
             `func(x, **kwargs)` to return the result of collapsing an
             np.ndarray over the rolling dimension.
-        keep_attrs : bool, default: None
+        keep_attrs
             If True, the attributes (``attrs``) will be copied from the original
             object to the new one. If False, the new object will be returned
             without attributes. If None uses the global default.
         sliding_window_view_kwargs
             Keyword arguments that should be passed to the underlying array type's
             ``sliding_window_view`` function.
-        **kwargs : dict
+        **kwargs
             Additional keyword arguments passed on to `func`.
 
         Returns
         -------
-        reduced : DataArray
+        reduced
             Array with summarized data.
 
         See Also
@@ -893,16 +893,16 @@ class DatasetRolling(Rolling["Dataset"]):
 
         Parameters
         ----------
-        obj : Dataset
+        obj
             Object to window.
-        windows : mapping of hashable to int
+        windows
             A mapping from the name of the dimension to create the rolling
             window along (e.g. `time`) to the size of the moving window.
-        min_periods : int, default: None
+        min_periods
             Minimum number of observations in window required to have a value
             (otherwise result is NA). The default, None, is equivalent to
             setting min_periods equal to the size of the window.
-        center : bool or mapping of hashable to bool, default: False
+        center
             Set the labels at the center of the window. The default, False,
             sets the labels at the right edge of the window.
 
@@ -958,23 +958,23 @@ class DatasetRolling(Rolling["Dataset"]):
 
         Parameters
         ----------
-        func : callable
+        func
             Function which can be called in the form
             `func(x, **kwargs)` to return the result of collapsing an
             np.ndarray over the rolling dimension.
-        keep_attrs : bool, default: None
+        keep_attrs
             If True, the attributes (``attrs``) will be copied from the original
             object to the new one. If False, the new object will be returned
             without attributes. If None uses the global default.
-        sliding_window_view_kwargs : Mapping
+        sliding_window_view_kwargs
             Keyword arguments that should be passed to the underlying array type's
             ``sliding_window_view`` function.
-        **kwargs : dict
+        **kwargs
             Additional keyword arguments passed on to `func`.
 
         Returns
         -------
-        reduced : DataArray
+        reduced
             Array with summarized data.
 
         See Also
@@ -1040,22 +1040,22 @@ class DatasetRolling(Rolling["Dataset"]):
 
         Parameters
         ----------
-        window_dim : str or mapping, optional
+        window_dim
             A mapping from dimension name to the new window dimension names.
             Just a string can be used for 1d-rolling.
-        stride : int, optional
+        stride
             size of stride for the rolling window.
-        fill_value : Any, default: dtypes.NA
+        fill_value
             Filling value to match the dimension size.
         sliding_window_view_kwargs
             Keyword arguments that should be passed to the underlying array type's
             ``sliding_window_view`` function.
-        **window_dim_kwargs : {dim: new_name, ...}, optional
+        **window_dim_kwargs
             The keyword arguments form of ``window_dim``.
 
         Returns
         -------
-        Dataset
+        windowed
             Dataset with views of the original arrays. By default, the returned arrays are not writeable.
             For numpy arrays, one can pass ``writeable=True`` in ``sliding_window_view_kwargs``.
 
@@ -1157,17 +1157,17 @@ class Coarsen[T_Xarray: (DataArray, Dataset)]:
 
         Parameters
         ----------
-        obj : Dataset or DataArray
+        obj
             Object to window.
-        windows : mapping of hashable to int
+        windows
             A mapping from the name of the dimension to create the rolling
             window along (e.g. `time`) to the size of the moving window.
-        boundary : {"exact", "trim", "pad"}
+        boundary
             If 'exact', a ValueError will be raised if dimension size is not a
             multiple of window size. If 'trim', the excess indexes are trimmed.
             If 'pad', NA will be padded.
-        side : 'left' or 'right' or mapping from dimension to 'left' or 'right'
-        coord_func : function (name) or mapping from coordinate name to function (name).
+        side
+        coord_func
 
         """
         self.obj = obj
@@ -1220,7 +1220,7 @@ class Coarsen[T_Xarray: (DataArray, Dataset)]:
         skip_na_docs = _SKIPNA_DOCSTRING if include_skipna else ""
         min_count_docs = _MINCOUNT_DOCSTRING if available_min_count else ""
 
-        def method(self, keep_attrs: bool | None = None, **kwargs) -> T_Xarray:
+        def method(self, keep_attrs: bool | None = None, **kwargs: Any) -> T_Xarray:
             return self._reduce_method(
                 func,
                 include_skipna=include_skipna,
@@ -1249,9 +1249,9 @@ class Coarsen[T_Xarray: (DataArray, Dataset)]:
 
     def construct(
         self,
-        window_dim=None,
-        keep_attrs=None,
-        **window_dim_kwargs,
+        window_dim: Mapping[Any, Sequence[Hashable]] | None = None,
+        keep_attrs: bool | None = None,
+        **window_dim_kwargs: Sequence[Hashable],
     ) -> T_Xarray:
         """Convert this Coarsen object to a DataArray or Dataset.
 
@@ -1259,18 +1259,19 @@ class Coarsen[T_Xarray: (DataArray, Dataset)]:
 
         Parameters
         ----------
-        window_dim: mapping
+        window_dim
             A mapping from existing dimension name to new dimension names.
             The size of the second dimension will be the length of the
             coarsening window.
-        keep_attrs: bool, optional
+        keep_attrs
             Preserve attributes if True
-        **window_dim_kwargs : {dim: new_name, ...}
+        **window_dim_kwargs
             The keyword arguments form of ``window_dim``.
 
         Returns
         -------
-        Dataset or DataArray with reshaped dimensions
+        reshaped
+            The object with reshaped dimensions.
 
         See Also
         --------
@@ -1367,7 +1368,7 @@ class DataArrayCoarsen(Coarsen["DataArray"]):
             kwargs["skipna"] = None
 
         def wrapped_func(
-            self: DataArrayCoarsen, keep_attrs: bool | None = None, **kwargs
+            self: DataArrayCoarsen, keep_attrs: bool | None = None, **kwargs: Any
         ) -> DataArray:
             from xarray.core.dataarray import DataArray
 
@@ -1397,27 +1398,27 @@ class DataArrayCoarsen(Coarsen["DataArray"]):
         return wrapped_func
 
     def reduce(
-        self, func: Callable, keep_attrs: bool | None = None, **kwargs
+        self, func: Callable, keep_attrs: bool | None = None, **kwargs: Any
     ) -> DataArray:
         """Reduce the items in this group by applying `func` along some dimension(s).
 
         Parameters
         ----------
-        func : callable
+        func
             Function which can be called in the form `func(x, axis, **kwargs)`
             to return the result of collapsing an np.ndarray over the coarsening
             dimensions.  It must be possible to provide the `axis` argument
             with a tuple of integers.
-        keep_attrs : bool, default: None
+        keep_attrs
             If True, the attributes (``attrs``) will be copied from the original
             object to the new one. If False, the new object will be returned
             without attributes. If None uses the global default.
-        **kwargs : dict
+        **kwargs
             Additional keyword arguments passed on to `func`.
 
         Returns
         -------
-        reduced : DataArray
+        reduced
             Array with summarized data.
 
         Examples
@@ -1449,7 +1450,7 @@ class DatasetCoarsen(Coarsen["Dataset"]):
             kwargs["skipna"] = None
 
         def wrapped_func(
-            self: DatasetCoarsen, keep_attrs: bool | None = None, **kwargs
+            self: DatasetCoarsen, keep_attrs: bool | None = None, **kwargs: Any
         ) -> Dataset:
             from xarray.core.dataset import Dataset
 
@@ -1487,26 +1488,28 @@ class DatasetCoarsen(Coarsen["Dataset"]):
 
         return wrapped_func
 
-    def reduce(self, func: Callable, keep_attrs=None, **kwargs) -> Dataset:
+    def reduce(
+        self, func: Callable, keep_attrs: bool | None = None, **kwargs: Any
+    ) -> Dataset:
         """Reduce the items in this group by applying `func` along some dimension(s).
 
         Parameters
         ----------
-        func : callable
+        func
             Function which can be called in the form `func(x, axis, **kwargs)`
             to return the result of collapsing an np.ndarray over the coarsening
             dimensions.  It must be possible to provide the `axis` argument with
             a tuple of integers.
-        keep_attrs : bool, default: None
+        keep_attrs
             If True, the attributes (``attrs``) will be copied from the original
             object to the new one. If False, the new object will be returned
             without attributes. If None uses the global default.
-        **kwargs : dict
+        **kwargs
             Additional keyword arguments passed on to `func`.
 
         Returns
         -------
-        reduced : Dataset
+        reduced
             Arrays with summarized data.
         """
         wrapped_func = self._reduce_method(func)
