@@ -772,11 +772,11 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
 
     @staticmethod
     def preserve_chunks(
-        chunks: tuple[T_ChunkDim, ...],
+        chunks: tuple[T_ChunkDim, ...] | None,
         shape: tuple[int, ...],
         target: int,
         typesize: int,
-        previous_chunks: tuple[int, ...] | NormalizedChunks,
+        previous_chunks: tuple[int, ...] | NormalizedChunks | None,
     ) -> tuple[T_ChunkDim, ...]:
         """Determine optimal chunks close to target size without splitting previous_chunks.
 
@@ -832,6 +832,11 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         ... )
         (256, (128, 256, 256, 512), 1)
         """
+        if previous_chunks is None:
+            return [None if c == "preserve" else c for c in chunks]
+        if shape is None:
+            return previous_chunks
+
         new_chunks = [*previous_chunks]
         preserve_dims = [c == "preserve" for c in chunks]
         max_chunks = np.array(shape)
