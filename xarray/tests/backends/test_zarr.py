@@ -1157,6 +1157,38 @@ class ZarrBase(CFEncodedBase):
             assert_equal(ds1, original)
 
     @requires_dask
+    def test_chunk_encoding_minus_one(self) -> None:
+        # regression test for GH7672: a chunk size of -1 in the encoding
+        # means "the full dimension size" and must be resolved before the
+        # chunk alignment checks, otherwise multiple dask chunks are
+        # written to a single zarr chunk and data is silently corrupted.
+        original = xr.Dataset({"a": ("x", np.arange(6.0))}).chunk({"x": 3})
+
+        # -1 resolves to the full size (6), which overlaps the dask
+        # chunks (3, 3), so the safe_chunks check must reject it
+        with pytest.raises(ValueError, match="would overlap multiple Dask chunks"):
+            with self.roundtrip(
+                original, save_kwargs={"encoding": {"a": {"chunks": -1}}}
+            ):
+                pass
+
+        # with align_chunks=True the same encoding writes correct data
+        with self.roundtrip(
+            original,
+            save_kwargs={"encoding": {"a": {"chunks": -1}}, "align_chunks": True},
+        ) as ds1:
+            assert_equal(ds1, original)
+            assert ds1["a"].encoding["chunks"] == (6,)
+
+        # a -1 entry in a tuple is resolved per dimension
+        original2 = xr.Dataset({"a": (("x", "y"), np.arange(6.0).reshape(2, 3))})
+        with self.roundtrip(
+            original2, save_kwargs={"encoding": {"a": {"chunks": (2, -1)}}}
+        ) as ds2:
+            assert_equal(ds2, original2)
+            assert ds2["a"].encoding["chunks"] == (2, 3)
+
+    @requires_dask
     def test_chunk_encoding_with_larger_dask_chunks(self) -> None:
         original = xr.Dataset({"a": ("x", [1, 2, 3, 4])}).chunk({"x": 2})
 
