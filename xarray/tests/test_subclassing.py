@@ -195,3 +195,73 @@ def test_binary_ufuncs_can_preserve_subclass_types(ufunc, left, right, expected_
     a = _get_operand(left)
     b = _get_operand(right)
     assert isinstance(ufunc(a, b), expected_type)
+
+
+class RaddFooArray(FooArray):
+    """Subclass of FooArray which overrides __radd__."""
+
+    __slots__ = ()
+
+    def __radd__(self, other):
+        return super().__radd__(other + 100)
+
+
+class RaddFooDataset(FooDataset):
+    """Subclass of FooDataset which overrides __radd__."""
+
+    __slots__ = ()
+
+    def __radd__(self, other):
+        return super().__radd__(other + 200)
+
+
+_BINARY_OPS_OVERRIDDEN_RADD_CASES = [
+    # (left, right, expected_result_type, expected_value)
+    # (expected value from inputs, plus an extra 100 if rarr; 200 if rds.
+    # input values are: xarr:1, xds:7, rarr:30, rds:80)
+    ("xarr", "rarr", RaddFooArray, 131),
+    ("xds", "rds", RaddFooDataset, 287),
+    ("xarr", "rds", RaddFooDataset, 281),
+    # The xds, rarr case doesn't upcast to RaddFooDataset because
+    # RaddFooArray didn't override FooArray's logic for upcasting to FooDataset.
+    # (A more realistic extension would do so; FooArray could also be more subclass-friendly
+    # by adding a class attribute like dataset_cls=FooDataset, so that the override could
+    # just be for RaddFooArray to set dataset_cls=RaddFooDataset.
+    # But, that isn't necessary just for xarray testing purposes.)
+    ("xds", "rarr", FooDataset, 137),
+]
+
+
+def _get_raddfoo_operand(name):
+    if name == "rarr":
+        return RaddFooArray(30)
+    elif name == "rds":
+        return RaddFooDataset({"v": 80})
+    else:
+        raise ValueError(f"Unknown operand name: {name}")
+
+
+@pytest.mark.parametrize(
+    "left,right,expected_type,expected_value", _BINARY_OPS_OVERRIDDEN_RADD_CASES
+)
+def test_binary_ops_respect_overridden_reverse_dunder_methods(
+    left, right, expected_type, expected_value
+):
+    """Ensure xarray's binary op logic respects overridden reverse dunder methods.
+
+    E.g., xr.Dataset + array_subclass must actually call the subclass's __radd__.
+    Just a spot check with the addition operator, assumes other operators behave similarly
+    (there's no reason to expect otherwise, unless xarray treats them differently somewhere).
+
+    The xds + rarr case in particular is a regression test for a suggestion raised
+    during the PR discussion of issue #11829.
+    """
+    a = _get_operand(left)
+    b = _get_raddfoo_operand(right)
+    result = a + b
+    assert type(result) is expected_type
+    if isinstance(result, xr.DataArray):
+        value = result.item()
+    else:  # isinstance(result, xr.Dataset):
+        value = result["v"].item()
+    assert value == expected_value
