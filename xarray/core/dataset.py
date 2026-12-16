@@ -2823,7 +2823,9 @@ class Dataset(
             else:
                 raise TypeError(type(v))
 
-    def _get_indexers_coords_and_indexes(self, indexers):
+    def _get_indexers_coords_and_indexes(
+        self, indexers: Mapping[Any, Any]
+    ) -> tuple[dict[Hashable, Variable], dict[Hashable, Index]]:
         """Extract coordinates and indexes from indexers.
 
         Only coordinate with a name different from any of self.variables will
@@ -2831,7 +2833,7 @@ class Dataset(
         """
         from xarray.core.dataarray import DataArray
 
-        coords_list = []
+        coords_list: list[Coordinates] = []
         for k, v in indexers.items():
             if isinstance(v, DataArray):
                 if v.dtype.kind == "b":
@@ -2854,10 +2856,18 @@ class Dataset(
         coords, indexes = merge_coordinates_without_align(coords_list)
         assert_coordinate_consistent(self, coords)
 
-        # silently drop the conflicted variables.
-        attached_coords = {k: v for k, v in coords.items() if k not in self._variables}
-        attached_indexes = {
-            k: v for k, v in indexes.items() if k not in self._variables
+        # silently drop the conflicted variables and any index that loses one of
+        # its coordinates; index coordinates equal to the existing ones are kept
+        attached_coords = {
+            k: v
+            for k, v in coords.items()
+            if k not in self._variables
+            or (k in indexes and self._variables[k].equals(v))
+        }
+        attached_indexes = filter_indexes_from_coords(indexes, set(attached_coords))
+        attached_coords = {
+            k: v if k in attached_indexes else v.to_base_variable()
+            for k, v in attached_coords.items()
         }
         return attached_coords, attached_indexes
 
@@ -6509,7 +6519,9 @@ class Dataset(
             ds = ds.loc[{dim: new_index}]
         return ds
 
-    def drop_isel(self, indexers=None, **indexers_kwargs) -> Self:
+    def drop_isel(
+        self, indexers: Mapping[Any, Any] | None = None, **indexers_kwargs: Any
+    ) -> Self:
         """Drop index positions from this Dataset.
 
         Parameters
@@ -6559,19 +6571,12 @@ class Dataset(
         """
         indexers = either_dict_or_kwargs(indexers, indexers_kwargs, "drop_isel")
 
-        ds = self
-        dimension_index = {}
-        for dim, pos_for_dim in indexers.items():
-            # Don't cast to set, as it would harm performance when labels
-            # is a large numpy array
-            if utils.is_scalar(pos_for_dim):
-                pos_for_dim = [pos_for_dim]
-            pos_for_dim = np.asarray(pos_for_dim)
-            index = self.get_index(dim)
-            new_index = index.delete(pos_for_dim)
-            dimension_index[dim] = new_index
-        ds = ds.loc[dimension_index]
-        return ds
+        # Keep positions throughout because coordinate labels may not be unique.
+        remaining = {
+            dim: np.delete(np.arange(self.sizes[dim]), np.asarray(positions))
+            for dim, positions in indexers.items()
+        }
+        return self.isel(remaining)
 
     def drop_dims(
         self,
@@ -8866,10 +8871,14 @@ class Dataset(
 
         q = np.asarray(q, dtype=np.float64)
 
+        # scalar variables have no dimension to reduce over, so they only get a
+        # quantile dimension when reducing over all dimensions
+        reduce_scalars = dim is None or dim is ...
+
         variables = {}
         for name, var in self.variables.items():
             reduce_dims = [d for d in var.dims if d in dims]
-            if reduce_dims or not var.dims:
+            if reduce_dims or (reduce_scalars and not var.dims):
                 if name not in self.coords and (
                     not numeric_only
                     or np.issubdtype(var.dtype, np.number)
@@ -9120,6 +9129,10 @@ class Dataset(
                 coord_data = to_like_array(coord_var.data, like=v.data)
                 if _contains_datetime_like_objects(v):
                     v = datetime_to_numeric(v, datetime_unit=datetime_unit)
+                elif v.dtype.kind in "biu":
+                    # adding neighbouring samples would overflow, or act as
+                    # logical or for bool (GH12031)
+                    v = v.astype(float)
                 if cumulative:
                     integ = duck_array_ops.cumulative_trapezoid(
                         v.data, coord_data, axis=v.get_axis_num(dim)
