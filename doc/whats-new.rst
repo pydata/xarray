@@ -283,6 +283,9 @@ Performance
 
 Internal Changes
 ~~~~~~~~~~~~~~~~
+- Run the test suite on free-threaded Python 3.15 with the GIL disabled in CI
+  (:issue:`11710`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 .. _whats-new.2026.12.0:
 
