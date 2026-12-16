@@ -3209,6 +3209,14 @@ class TestDataset:
         with pytest.raises(ValueError):
             data.drop(dim="x", x="a")
 
+    @pytest.mark.parametrize("position", [1, -2, [1]])
+    def test_drop_isel_duplicate_labels(self, position: int | list[int]) -> None:
+        ds = Dataset({"a": ("x", [10, 20, 30])}, coords={"x": [0, 1, 1]})
+
+        actual = ds.drop_isel(x=position)
+
+        assert_identical(actual, ds.isel(x=[0, 2]))
+
     def test_drop_labels_by_position(self) -> None:
         data = Dataset(
             {"A": (["x", "y"], np.random.randn(2, 6)), "x": ["a", "b"], "y": range(6)}
@@ -6967,6 +6975,20 @@ class TestDataset:
         ds_quantile = ds.quantile(q, dim=dim, skipna=skipna)
         assert "dim3" in ds_quantile.dims
         assert all(d not in ds_quantile.dims for d in dim)
+
+    def test_quantile_scalar_variable(self) -> None:
+        ds = Dataset({"a": ("x", [1.0, 2.0, 3.0]), "b": 5.0})
+        q = [0.25, 0.75]
+
+        # variables without the reduced dimension are left as they are
+        result = ds.quantile(q, dim="x")
+        assert result["b"].dims == ()
+        assert_identical(result["b"], ds["b"])
+        assert result["a"].dims == ("quantile",)
+
+        # reducing over all dimensions still reduces scalar variables
+        result = ds.quantile(q)
+        assert_identical(result["b"], ds["b"].quantile(q))
 
     @pytest.mark.parametrize("compute_backend", ["numbagg", None], indirect=True)
     @pytest.mark.parametrize("skipna", [True, False])

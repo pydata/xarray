@@ -110,10 +110,17 @@ def _normalize_path[T](path: os.PathLike | str | T) -> str | T:
     return path  # type: ignore[return-value]
 
 
-def _get_mtime(filename_or_obj: Any) -> float | None:
-    # if passed an actual file path, augment the token with
-    # the file modification time
-    mtime = None
+def _get_file_stamp(filename_or_obj: Any) -> tuple[int, ...] | None:
+    """Return a stamp of the file at ``filename_or_obj`` for dask tokens.
+
+    The modification time alone does not identify the contents of a file, as
+    tools like ``cp -p`` or ``rsync -t`` keep it when replacing a file. A file
+    replaced by renaming another one has another inode, and on POSIX the change
+    time (ctime) changes whenever a file is written to and cannot be set. The
+    size also covers files overwritten in place on Windows, where ctime is the
+    creation time.
+    """
+    stamp = None
 
     try:
         path = os.fspath(filename_or_obj)
@@ -123,9 +130,16 @@ def _get_mtime(filename_or_obj: Any) -> float | None:
     # bytes are the contents of a file, not a path
     if isinstance(path, str) and not is_remote_uri(path):
         with contextlib.suppress(OSError):
-            mtime = os.path.getmtime(os.path.expanduser(path))
+            stat = os.stat(os.path.expanduser(path))
+            stamp = (
+                stat.st_mtime_ns,
+                stat.st_ctime_ns,
+                stat.st_size,
+                stat.st_dev,
+                stat.st_ino,
+            )
 
-    return mtime
+    return stamp
 
 
 @overload
