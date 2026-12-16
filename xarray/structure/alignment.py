@@ -803,7 +803,7 @@ def align(
     """Align any number of Dataset and/or DataArray objects.
 
     Given any number of Dataset and/or DataArray objects, returns new
-    objects with aligned indexes and dimension sizes.
+    objects with :term:`aligned <Aligning>` indexes and dimension sizes.
 
     Array from the aligned objects are suitable as input to mathematical
     operators, because along each dimension they have the same index and size.
