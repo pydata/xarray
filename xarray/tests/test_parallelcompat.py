@@ -305,8 +305,8 @@ def test_bogus_entrypoint() -> None:
         (
             ("preserve", "preserve", "preserve"),
             (1280, (128, 1152), 20),
-            (1280, (128, 1152), 20)
-        )
+            (1280, (128, 1152), 20),
+        ),
     ],
     ids=[
         "preserve-all",
