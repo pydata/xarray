@@ -297,9 +297,7 @@ def _least_squares_skipna_batch(lhs, rhs, rcond=None, row_block=128):
 
     eigvals = np.linalg.eigvalsh(g_mat)
     well_cond = (
-        (valid_count >= order)
-        & (eigvals[:, 0] > min_eig_thresh)
-        & np.isfinite(y_norm2)
+        (valid_count >= order) & (eigvals[:, 0] > min_eig_thresh) & np.isfinite(y_norm2)
     )
 
     if np.any(well_cond):
