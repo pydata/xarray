@@ -180,12 +180,6 @@ Bug Fixes
   ``extract`` and ``extractall``) instead of returning a default
   ``StringDType()`` (:issue:`11785`, :pull:`11978`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
-- Interpolating over multiple dimensions with ``method="slinear"`` no longer
-  raises ``ValueError: RHS must contain only finite numbers`` if the data
-  contains NaN, e.g. after interpolating out of bounds along another dimension.
-  It now uses SciPy's ``"linear"`` method, which gives the same result
-  (:pull:`12038`).
-  By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
 - :py:meth:`Dataset.quantile` no longer adds a ``quantile`` dimension to scalar
   variables when ``dim`` names specific dimensions, in line with other variables that
   do not have those dimensions (:issue:`8752`, :pull:`12046`).
@@ -221,6 +215,12 @@ Bug Fixes
   raising ``NotFoundInTreeError``, and raises ``NotFoundInTreeError`` for nodes of
   different trees instead of returning the root (:pull:`12042`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- Interpolating over multiple dimensions with ``method="slinear"`` no longer
+  raises ``ValueError: RHS must contain only finite numbers`` if the data
+  contains NaN, e.g. after interpolating out of bounds along another dimension.
+  It now uses SciPy's ``"linear"`` method, which gives the same result
+  (:pull:`12038`).
+  By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
 
 
 Documentation
