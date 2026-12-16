@@ -302,12 +302,18 @@ def test_bogus_entrypoint() -> None:
             ((128,) * 10, (128, 256, 256, 512), (1,) * 20),
             (1024, 128, 1),
         ),
+        (
+            ("preserve", "preserve", "preserve"),
+            (1280, (128, 256, 256, 512), 20),
+            (1280, (128, 256, 256, 512), 20)
+        )
     ],
     ids=[
         "preserve-all",
         "keep-exactly-last-dim",
         "preserve-with-non-uniform-chunks",
         "int-with-non-uniform-chunks",
+        "preserve-with-no-uniform-chunks"
     ],
 )
 def test_preserve_chunks(chunks, previous_chunks, expected) -> None:

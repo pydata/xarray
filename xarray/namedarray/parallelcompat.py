@@ -842,8 +842,9 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
                 new_chunks[i] = shape[i]
             else:
                 if isinstance(previous_chunk, tuple):
-                    # For uniform chunks just take the first item
-                    if previous_chunk[1:-1] == previous_chunk[:-2]:
+                    # For uniform chunks (excluding last chunk which is allowed to
+                    # be smaller) just take the first item
+                    if previous_chunk[1:-1] == previous_chunk[:-2] and previous_chunk[0] >= previous_chunk[-1]:
                         new_chunks[i] = previous_chunk[0]
                         previous_chunk = previous_chunk[0]
                     # For non-uniform chunks, leave them alone
@@ -863,9 +864,8 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
                     else:
                         new_chunks[i] = chunk
                         max_chunks[i] = chunk if isinstance(chunk, int) else max(chunk)
-
         if not any(preserve_dims):
-            return chunks
+            return new_chunks
 
         while True:
             # Repeatedly look for the last dim with more than one chunk and multiply it by 2.
