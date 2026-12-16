@@ -328,6 +328,13 @@ def _extract_nc4_variable_encoding(
     if not raise_on_invalid and var_has_unlim_dim and "contiguous" in encoding.keys():
         del encoding["contiguous"]
 
+    if "chunksizes" not in encoding and not encoding.get("contiguous"):
+        # Default to the chunk sizes of a chunked (e.g. dask) variable, so
+        # that to_netcdf() preserves its chunking like to_zarr() does (GH8385)
+        chunks = variable.chunks
+        if chunks:
+            encoding["chunksizes"] = tuple(max(c) for c in chunks)
+
     for k in safe_to_drop:
         if k in encoding:
             del encoding[k]
