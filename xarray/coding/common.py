@@ -80,6 +80,28 @@ class _ElementwiseFunctionArray(indexing.ExplicitlyIndexedNDArrayMixin):
     def __getitem__(self, key):
         return type(self)(self.array[key], self.func, self.dtype)
 
+    def _materialize(self) -> None:
+        # Item assignment needs a writable array: decode in full and
+        # replace the lazy function with the identity (see #6015).
+        data = np.array(self.get_duck_array())
+        self.array = indexing.as_indexable(data)
+        self.func = lambda x: x
+
+    @override
+    def _oindex_set(self, key: indexing.OuterIndexer, value: Any) -> None:
+        self._materialize()
+        self.array.oindex[key] = value
+
+    @override
+    def _vindex_set(self, key: indexing.VectorizedIndexer, value: Any) -> None:
+        self._materialize()
+        self.array.vindex[key] = value
+
+    def __setitem__(self, key: indexing.ExplicitIndexer, value: Any) -> None:
+        self._check_and_raise_if_non_basic_indexer(key)
+        self._materialize()
+        self.array[key] = value
+
     @override
     def get_duck_array(self):
         return self.func(self.array.get_duck_array())
