@@ -232,6 +232,113 @@ def warn_on_deficient_rank(rank, order):
         emit_user_level_warning("Polyfit may be poorly conditioned", RankWarning)
 
 
+def _least_squares_skipna_batch(lhs, rhs, rcond=None, row_block=128):
+    """Vectorized batch least-squares with skipna=True via orthogonalized Gram matrices.
+
+    Returns an ``(order + 1, M)`` array of coefficients and residuals, or ``None``
+    when the problem should fall back to the per-column SVD path.
+    """
+    n_rows, order = lhs.shape
+    n_cols = rhs.shape[1]
+    if (
+        n_cols < 16
+        or order == 0
+        or order > 32
+        or n_rows < order
+        or np.iscomplexobj(lhs)
+        or np.iscomplexobj(rhs)
+    ):
+        return None
+
+    u_mat, sing, vt_mat = np.linalg.svd(lhs, full_matrices=False)
+    rcond_val = (
+        max(n_rows, order) * np.finfo(u_mat.dtype).eps
+        if rcond is None
+        else float(rcond)
+    )
+    if sing.size < order or sing[0] == 0.0 or sing[-1] <= rcond_val * sing[0]:
+        return None
+
+    # Lower bound on the smallest eigenvalue of G_j = U^T diag(v_j) U that
+    # guarantees both good conditioning (cond(G_j) < 1e4) and full rank under rcond_val.
+    min_eig_thresh = max(1e-4, (2.0 * rcond_val * (sing[0] / sing[-1])) ** 2)
+    if min_eig_thresh >= 1.0:
+        return None
+
+    dtype = np.result_type(lhs, rhs, np.float64)
+    out = np.full((order + 1, n_cols), np.nan, dtype=dtype)
+
+    vt_inv_s = vt_mat.T / sing[None, :]
+    tri_i, tri_j = np.triu_indices(order)
+    n_tri = tri_i.size
+    u_tri_t = np.ascontiguousarray((u_mat[:, tri_i] * u_mat[:, tri_j]).T)
+    u_t = np.ascontiguousarray(u_mat.T)
+
+    g_tri = np.zeros((n_tri, n_cols), dtype=dtype)
+    b = np.zeros((order, n_cols), dtype=dtype)
+    y_norm2 = np.zeros(n_cols, dtype=dtype)
+    valid_count = np.zeros(n_cols, dtype=np.intp)
+
+    # Single cache-friendly streaming pass over contiguous row blocks.
+    for i0 in range(0, n_rows, row_block):
+        i1 = min(i0 + row_block, n_rows)
+        r_blk = np.ascontiguousarray(rhs[i0:i1])
+        v_blk = ~np.isnan(r_blk)
+        valid_count += v_blk.sum(axis=0)
+        g_tri += u_tri_t[:, i0:i1] @ v_blk.astype(dtype, copy=False)
+        y_blk = np.where(v_blk, r_blk, 0.0)
+        b += u_t[:, i0:i1] @ y_blk
+        y_norm2 += np.einsum("ij,ij->j", y_blk, y_blk)
+
+    g_mat = np.empty((n_cols, order, order), dtype=dtype)
+    g_tri_t = g_tri.T
+    g_mat[:, tri_i, tri_j] = g_tri_t
+    g_mat[:, tri_j, tri_i] = g_tri_t
+
+    eigvals = np.linalg.eigvalsh(g_mat)
+    well_cond = (
+        (valid_count >= order)
+        & (eigvals[:, 0] > min_eig_thresh)
+        & np.isfinite(y_norm2)
+    )
+
+    if np.any(well_cond):
+        if np.all(well_cond):
+            u_sol = np.linalg.solve(g_mat, b.T[..., None])[..., 0].T
+            out[:-1, :] = vt_inv_s @ u_sol
+            resids = y_norm2 - np.einsum("ij,ij->j", u_sol, b)
+            near_exact = (resids < 1e-6 * y_norm2) | (resids < 0.0)
+            if np.any(near_exact):
+                ne_idx = np.flatnonzero(near_exact)
+                r_ne = rhs[:, ne_idx]
+                v_ne = ~np.isnan(r_ne)
+                diff = np.where(v_ne, r_ne - u_mat @ u_sol[:, ne_idx], 0.0)
+                resids[ne_idx] = np.einsum("ij,ij->j", diff, diff)
+            out[-1, :] = np.where(valid_count > order, resids, np.nan)
+        else:
+            wc = np.flatnonzero(well_cond)
+            b_wc = b[:, wc]
+            u_sol = np.linalg.solve(g_mat[wc], b_wc.T[..., None])[..., 0].T
+            out[:-1, wc] = vt_inv_s @ u_sol
+            y_wc_norm2 = y_norm2[wc]
+            resids = y_wc_norm2 - np.einsum("ij,ij->j", u_sol, b_wc)
+            near_exact = (resids < 1e-6 * y_wc_norm2) | (resids < 0.0)
+            if np.any(near_exact):
+                ne_local = np.flatnonzero(near_exact)
+                ne_global = wc[ne_local]
+                r_ne = rhs[:, ne_global]
+                v_ne = ~np.isnan(r_ne)
+                diff = np.where(v_ne, r_ne - u_mat @ u_sol[:, ne_local], 0.0)
+                resids[ne_local] = np.einsum("ij,ij->j", diff, diff)
+            out[-1, wc] = np.where(valid_count[wc] > order, resids, np.nan)
+
+    fb = np.flatnonzero((~well_cond) & (valid_count > 0))
+    if fb.size > 0:
+        out[:, fb] = np.apply_along_axis(_nanpolyfit_1d, 0, rhs[:, fb], lhs, rcond)
+
+    return out
+
+
 def least_squares(lhs, rhs, rcond=None, skipna=False):
     if rhs.ndim > 2:
         out_shape = rhs.shape
@@ -243,18 +350,20 @@ def least_squares(lhs, rhs, rcond=None, skipna=False):
         added_dim = rhs.ndim == 1
         if added_dim:
             rhs = rhs.reshape(rhs.shape[0], 1)
-        nan_cols = np.any(np.isnan(rhs), axis=0)
-        out = np.empty((lhs.shape[1] + 1, rhs.shape[1]))
-        if np.any(nan_cols):
-            out[:, nan_cols] = np.apply_along_axis(
-                _nanpolyfit_1d, 0, rhs[:, nan_cols], lhs
-            )
-        if np.any(~nan_cols):
-            out[:-1, ~nan_cols], resids, rank, _ = np.linalg.lstsq(
-                lhs, rhs[:, ~nan_cols], rcond=rcond
-            )
-            out[-1, ~nan_cols] = resids if resids.size > 0 else np.nan
-            warn_on_deficient_rank(rank, lhs.shape[1])
+        out = _least_squares_skipna_batch(lhs, rhs, rcond=rcond)
+        if out is None:
+            nan_cols = np.any(np.isnan(rhs), axis=0)
+            out = np.empty((lhs.shape[1] + 1, rhs.shape[1]))
+            if np.any(nan_cols):
+                out[:, nan_cols] = np.apply_along_axis(
+                    _nanpolyfit_1d, 0, rhs[:, nan_cols], lhs
+                )
+            if np.any(~nan_cols):
+                out[:-1, ~nan_cols], resids, rank, _ = np.linalg.lstsq(
+                    lhs, rhs[:, ~nan_cols], rcond=rcond
+                )
+                out[-1, ~nan_cols] = resids if resids.size > 0 else np.nan
+                warn_on_deficient_rank(rank, lhs.shape[1])
         coeffs = out[:-1, :]
         residuals = out[-1, :]
         if added_dim:
