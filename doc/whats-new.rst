@@ -198,6 +198,13 @@ Bug Fixes
   ``rsync -t``) no longer shares dask names with the old file (:issue:`12049`,
   :pull:`12053`).
   By `Huy Nguyen <https://github.com/hxyng>`_.
+- Fix ``DataArray.str.split``, ``DataArray.str.rsplit`` and
+  ``DataArray.str.extractall`` on Dask arrays. ``DataArray.str.extract`` and
+  ``DataArray.str.extractall`` now also work with unlabeled arrays of patterns,
+  with array-valued patterns on Dask arrays, and with patterns that have
+  different numbers of capture groups, whose missing groups are empty
+  (:issue:`12050`, :pull:`12051`).
+  By `mayoka0 <https://github.com/mayoka0>`_.
 - :py:meth:`DataTree.find_common_ancestor` now returns the right node when the
   argument is an ancestor of the node it is called on, instead of a higher node or
   raising ``NotFoundInTreeError``, and raises ``NotFoundInTreeError`` for nodes of
@@ -221,6 +228,14 @@ Documentation
   :py:meth:`DataTree.prune` and :py:meth:`computation.rolling_exp.RollingExp.std`. The pages of
   :py:attr:`DataArray.str` and :py:attr:`DataArray.dt` now show their
   docstrings instead of the one of ``typing``'s generic alias (:pull:`12014`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+
+
+Performance
+~~~~~~~~~~~
+- :py:func:`apply_ufunc` with ``vectorize`` set to a list of dimensions, and
+  vectorized :py:meth:`DataArray.interp`, loop over these dimensions with less
+  overhead, as fast as ``vectorize=True`` (:pull:`12061`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
