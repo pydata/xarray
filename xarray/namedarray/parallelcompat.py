@@ -844,7 +844,10 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
                 if isinstance(previous_chunk, tuple):
                     # For uniform chunks (excluding last chunk which is allowed to
                     # be smaller) just take the first item
-                    if previous_chunk[1:-1] == previous_chunk[:-2] and previous_chunk[0] >= previous_chunk[-1]:
+                    if (
+                        previous_chunk[1:-1] == previous_chunk[:-2]
+                        and previous_chunk[0] >= previous_chunk[-1]
+                    ):
                         new_chunks[i] = previous_chunk[0]
                         previous_chunk = previous_chunk[0]
                     # For non-uniform chunks, leave them alone
