@@ -707,7 +707,6 @@ class TestPlot(PlotTestCase):
         assert ax.has_data()
 
     @pytest.mark.slow
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid(self) -> None:
         a = easy_array((10, 15, 4))
         d = DataArray(a, dims=["y", "x", "z"])
@@ -768,7 +767,6 @@ class TestPlot(PlotTestCase):
             self.darray.plot(aspect=1)  # type: ignore[call-arg]
 
     @pytest.mark.slow
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid_4d(self) -> None:
         a = easy_array((10, 15, 2, 3))
         d = DataArray(a, dims=["y", "x", "columns", "rows"])
@@ -1707,7 +1705,6 @@ class Common2dMixin:
         for argname, param in method_sig.parameters.items():
             assert func_sig.parameters[argname] == param
 
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid(self) -> None:
         a = easy_array((10, 15, 4))
         d = DataArray(a, dims=["y", "x", "z"])
@@ -1739,7 +1736,6 @@ class Common2dMixin:
             else:
                 assert "" == ax.get_xlabel()
 
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid_4d(self) -> None:
         a = easy_array((10, 15, 2, 3))
         d = DataArray(a, dims=["y", "x", "columns", "rows"])
@@ -2310,25 +2306,28 @@ class TestSurface(Common2dMixin, PlotTestCase):
 
     # Need to modify this test for surface(), because all subplots should have labels,
     # not just left and bottom
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid(self) -> None:
         a = easy_array((10, 15, 4))
-        d = DataArray(a, dims=["y", "x", "z"])
+        d = DataArray(a, dims=["y", "x", "z"], name="height")
         g = self.plotfunc(d, x="x", y="y", col="z", col_wrap=2)  # type: ignore[arg-type] # https://github.com/python/mypy/issues/15015
 
         assert_array_equal(g.axs.shape, [2, 2])
-        for (_y, _x), ax in np.ndenumerate(g.axs):
-            assert ax.has_data()
-            assert "y" == ax.get_ylabel()
-            assert "x" == ax.get_xlabel()
+        self._assert_outer_labels(g)
 
         # Inferring labels
         g = self.plotfunc(d, col="z", col_wrap=2)  # type: ignore[arg-type] # https://github.com/python/mypy/issues/15015
         assert_array_equal(g.axs.shape, [2, 2])
-        for (_y, _x), ax in np.ndenumerate(g.axs):
+        self._assert_outer_labels(g)
+
+    @staticmethod
+    def _assert_outer_labels(g: xplt.FacetGrid) -> None:
+        # the horizontal axes are labelled on the bottom row, and the vertical axis
+        # on the right column, where matplotlib draws it for the default view
+        for (row, col), ax in np.ndenumerate(g.axs):
             assert ax.has_data()
-            assert "y" == ax.get_ylabel()
-            assert "x" == ax.get_xlabel()
+            assert ax.get_xlabel() == ("x" if row == 1 else "")
+            assert ax.get_ylabel() == ("y" if row == 1 else "")
+            assert ax.get_zlabel() == ("height" if col == 1 else "")
 
     def test_viridis_cmap(self) -> None:
         return super().test_viridis_cmap()
@@ -2475,6 +2474,8 @@ class TestFacetGrid(PlotTestCase):
         darray[3, 0, 0] = 1000
         g = xplt.FacetGrid(darray, col="z")
         g.map_dataarray(xplt.imshow, "x", "y", robust=True)
+        # tick labels are only populated when the figure is drawn
+        g.fig.canvas.draw()
 
         # Color limits should be 0, 1
         # The largest number displayed in the figure should be less than 21
@@ -2626,7 +2627,6 @@ class TestFacetGrid(PlotTestCase):
             assert unit_name in "".join(alltxt)
 
 
-@pytest.mark.filterwarnings("ignore:tight_layout cannot")
 class TestFacetGrid4d(PlotTestCase):
     @pytest.fixture(autouse=True)
     def setUp(self) -> None:
@@ -2693,7 +2693,6 @@ class TestFacetGrid4d(PlotTestCase):
             assert substring_not_in_axes("col=", ax)
 
 
-@pytest.mark.filterwarnings("ignore:tight_layout cannot")
 class TestFacetedLinePlotsLegend(PlotTestCase):
     @pytest.fixture(autouse=True)
     def setUp(self) -> None:
@@ -2706,7 +2705,6 @@ class TestFacetedLinePlotsLegend(PlotTestCase):
         assert sorted(all_legend_labels) == ["0", "1", "2", "3"]
 
 
-@pytest.mark.filterwarnings("ignore:tight_layout cannot")
 class TestFacetedLinePlots(PlotTestCase):
     @pytest.fixture(autouse=True)
     def setUp(self) -> None:
@@ -2822,6 +2820,25 @@ class TestDatasetQuiverPlots(PlotTestCase):
             self.ds.isel(row=0, col=0).plot.quiver(
                 x="x", y="y", u="u", v="v", hue="mag", hue_style="discrete"
             )
+
+    def test_quiver_aligns_hue_with_vectors(self) -> None:
+        ds = Dataset(
+            {
+                "u": (("y", "x"), np.ones((2, 3))),
+                "v": (("y", "x"), np.zeros((2, 3))),
+                "temperature": (("y", "x"), [[10, np.nan, 30], [40, 50, 60]]),
+            },
+            coords={"x": [0, 1, 2], "y": [0, 1]},
+        )
+
+        with figure_context():
+            hdl = ds.plot.quiver(
+                x="x", y="y", u="u", v="v", hue="temperature", add_guide=False
+            )
+
+        hue = hdl.get_array()
+        assert hue is not None
+        assert_array_equal(np.ma.filled(hue, np.nan), [10, 40, np.nan, 50, 30, 60])
 
     def test_facetgrid(self) -> None:
         with figure_context():
@@ -3054,6 +3071,12 @@ class TestDatasetScatterPlots(PlotTestCase):
         ds2["hue"] = pd.timedelta_range("-1D", periods=4, freq="D", unit="ns")  # type: ignore[call-arg,unused-ignore]
         ds2.plot.scatter(x="A", y="B", hue="hue")
 
+    def test_timezone_aware_datetime_hue(self) -> None:
+        ds2 = self.ds.copy()
+        # Timezone-aware datetimes use a pandas extension dtype (GH7593).
+        ds2["hue"] = pd.date_range("2000-1-1", periods=4, tz="UTC")
+        ds2.plot.scatter(x="A", y="B", hue="hue")
+
     def test_facetgrid_hue_style(self) -> None:
         ds2 = self.ds.copy()
 
@@ -3231,6 +3254,63 @@ class TestDatetimePlot(PlotTestCase):
         # Make sure only mpl converters are used, use type() so only
         # mpl.dates.AutoDateLocator passes and no other subclasses:
         assert type(ax.xaxis.get_major_locator()) is mpl.dates.AutoDateLocator
+
+    def test_timezone_aware_scatter(self) -> None:
+        # Timezone-aware datetimes use a pandas extension dtype, which must
+        # not break the dtype checks in the plotting code (GH7593).
+        times = pd.date_range(start="2017-01-01", freq="MS", periods=12, tz="UTC")
+        darray = self.darray.assign_coords(time=times)
+        darray.plot.scatter(x="time")
+        ax = plt.gca()
+        assert isinstance(
+            ax.xaxis.get_major_formatter(), mpl.dates.ConciseDateFormatter
+        )
+
+    @pytest.mark.parametrize(
+        ("plot", "axis"),
+        [
+            pytest.param(lambda da: da.plot.line(x="time", hue="y"), "x", id="line"),
+            pytest.param(lambda da: da.isel(y=0).plot.line(y="time"), "y", id="line-y"),
+            pytest.param(lambda da: da.plot.step(x="time", hue="y"), "x", id="step"),
+            pytest.param(
+                lambda da: da.plot.scatter(x="time", hue="y"), "x", id="scatter"
+            ),
+            pytest.param(lambda da: da.time.plot.hist(), "x", id="hist"),
+            pytest.param(lambda da: da.plot.pcolormesh(x="time"), "x", id="pcolormesh"),
+            pytest.param(lambda da: da.plot.imshow(x="time"), "x", id="imshow"),
+            pytest.param(lambda da: da.plot.contour(x="time"), "x", id="contour"),
+            pytest.param(lambda da: da.plot.contourf(x="time"), "x", id="contourf"),
+        ],
+    )
+    def test_timezone_aware_axis(
+        self, plot: Callable[[DataArray], object], axis: Literal["x", "y"]
+    ) -> None:
+        # Timezone-aware datetimes are plotted as dates like naive ones (GH7593).
+        times = pd.date_range(start="2017-01-01", freq="MS", periods=3, tz="UTC")
+        darray = DataArray(
+            np.arange(12.0).reshape(3, 4),
+            dims=("time", "y"),
+            coords={"time": times, "y": np.arange(4)},
+        )
+        plot(darray)
+        locator = getattr(plt.gca(), f"{axis}axis").get_major_locator()
+        assert isinstance(locator, mpl.dates.DateLocator)
+
+    def test_timezone_aware_hue_and_facets(self) -> None:
+        # Timezone-aware datetimes as hue and facet labels (GH7593).
+        times = pd.date_range(start="2017-01-01", freq="MS", periods=3, tz="UTC")
+        darray = DataArray(
+            np.arange(12.0).reshape(3, 4),
+            dims=("time", "y"),
+            coords={"time": times, "y": np.arange(4)},
+        )
+        darray.plot.line(x="y", hue="time")
+        legend = plt.gca().get_legend()
+        assert legend is not None
+        assert "2017-02-01" in legend.get_texts()[1].get_text()
+
+        g = darray.plot.line(x="y", col="time")
+        assert "2017-02-01" in g.axs.flat[1].get_title()
 
 
 @pytest.mark.filterwarnings("ignore:setting an array element with a sequence")

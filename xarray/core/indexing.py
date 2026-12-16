@@ -279,6 +279,8 @@ def normalize_slice(sl: slice, size: int) -> slice:
     slice(9, None, -1)
     """
     start, stop, step = sl.indices(size)
+    if start < 0:
+        return slice(0, 0, 1)
     return slice(start, stop if stop >= 0 else None, step)
 
 
@@ -1280,6 +1282,8 @@ def _decompose_slice(key: slice, size: int) -> tuple[slice, slice]:
     if step > 0:
         # If key already has a positive step, use it as is in the backend
         return key, slice(None)
+    elif start <= stop:
+        return slice(0, 0), slice(None)
     else:
         # determine stop precisely for step > 1 case
         # Use the range object to do the calculation
@@ -2047,7 +2051,10 @@ class PandasIndexingAdapter(IndexingAdapter):
                 # this might not be public API
                 array = array.astype("object")
 
-        return np.asarray(array.values, dtype=dtype, copy=copy)
+        # Convert the index itself rather than ``array.values``: for a
+        # timezone-aware DatetimeIndex, ``.values`` is a naive datetime64
+        # array in UTC, which drops the timezone (GH12030).
+        return np.asarray(array, dtype=dtype, copy=copy)
 
     @override
     def get_duck_array(self) -> np.ndarray | PandasExtensionArray:
@@ -2076,9 +2083,11 @@ class PandasIndexingAdapter(IndexingAdapter):
             item = item.to_numpy()
         elif isinstance(item, timedelta):
             item = np.timedelta64(item)
-        elif isinstance(item, pd.Timestamp):
+        elif isinstance(item, pd.Timestamp) and item.tz is None:
             # Work around for GH: pydata/xarray#1932 and numpy/numpy#10668
             # numpy fails to convert pd.Timestamp to np.datetime64[ns]
+            # Timezone-aware Timestamps are kept as-is (wrapped in a 0-D
+            # object array below) so the timezone is not dropped (GH12030).
             item = np.asarray(item.to_datetime64())
         elif self.dtype != object:
             dtype = self._get_numpy_dtype()
