@@ -2094,9 +2094,10 @@ class DataTree(
             File format for the resulting netCDF file:
 
             * NETCDF4: Data is stored in an HDF5 file, using netCDF4 API features.
-        engine : {"netcdf4", "h5netcdf"}, optional
-            Engine to use when writing netCDF files. If not provided, the
-            default engine is chosen based on available dependencies, by default
+        engine : str, optional
+            Engine to use when writing netCDF files. The engine must support
+            writing netCDF4 groups. Built-in choices are "netcdf4" and "h5netcdf".
+            If not provided, the engine is chosen based on dependencies, by default
             preferring "h5netcdf" over "netcdf4" (customizable via
             ``netcdf_engine_order`` in ``xarray.set_options()``).
         group : str, optional
