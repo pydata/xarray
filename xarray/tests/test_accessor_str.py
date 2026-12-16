@@ -89,10 +89,18 @@ def test_dask() -> None:
         pytest.param(lambda s: s.pad(12, fillchar="*"), id="pad"),
         pytest.param(lambda s: s.partition(dim="p", sep="l"), id="partition"),
         pytest.param(lambda s: s.extract(r"(\w)(\w+)", dim="g"), id="extract"),
+        pytest.param(lambda s: s.split(dim="p", maxsplit=1), id="split"),
+        pytest.param(lambda s: s.rsplit(dim="p"), id="rsplit"),
+        pytest.param(
+            lambda s: s.extractall(r"(\w)", group_dim="g", match_dim="m"),
+            id="extractall",
+        ),
     ],
 )
 @pytest.mark.parametrize("chunks", [1, 2])
-def test_dask_string_results(dtype, func: Callable, chunks: int) -> None:
+def test_dask_string_results(
+    dtype: type[np.str_ | np.bytes_], func: Callable, chunks: int
+) -> None:
     # results used to be truncated to the width of the first chunk, or even a
     # single character with dask
     values = xr.DataArray(["ab", "  abc ", "Hello World", ""], dims="x").astype(dtype)
@@ -103,6 +111,63 @@ def test_dask_string_results(dtype, func: Callable, chunks: int) -> None:
 
     assert_equal(result, expected)
     assert result.dtype == lazy.dtype
+
+
+@requires_dask
+@pytest.mark.parametrize("pattern_type", ["numpy", "dask", "labeled", "chunked"])
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda s, pat: s.extract(pat, dim=None), id="extract-single"),
+        pytest.param(lambda s, pat: s.extract(pat, dim="g"), id="extract"),
+        pytest.param(
+            lambda s, pat: s.extractall(pat, group_dim="g", match_dim="m"),
+            id="extractall",
+        ),
+    ],
+)
+def test_dask_extract_pattern_array(
+    dtype: type[np.str_ | np.bytes_], pattern_type: str, func: Callable
+) -> None:
+    values = xr.DataArray(["", "ab_abc_abcd", "xyz"], dims="x").astype(dtype)
+    patterns = xr.DataArray([r"([a-z]+)", r"(\w+?)_", r"(\w)"], dims="p").astype(dtype)
+    pat = {
+        "numpy": patterns.values,
+        "dask": patterns.chunk(p=2).data,
+        "labeled": patterns,
+        "chunked": patterns.chunk(p=1),
+    }[pattern_type]
+    # unlabeled patterns broadcast against the last dimension
+    raw = pattern_type in {"numpy", "dask"}
+    expected = func(values.str, patterns.values if raw else patterns)
+
+    actual = func(values.chunk(x=2).str, pat)
+
+    assert_identical(actual.compute(), expected)
+
+
+@pytest.mark.parametrize(
+    "patterns",
+    [
+        pytest.param([r"(a)(bc)", r"(abc)"], id="more_groups_first"),
+        pytest.param([r"(abc)", r"(a)(bc)"], id="fewer_groups_first"),
+    ],
+)
+def test_extract_mixed_group_counts(patterns: list[str], use_dask: bool) -> None:
+    # the results of patterns with fewer groups are padded with empty strings
+    values = xr.DataArray(["abc"], dims="x")
+    pat = xr.DataArray(patterns, dims="p")
+    groups = {r"(a)(bc)": ["a", "bc"], r"(abc)": ["abc", ""]}
+    expected = xr.DataArray([[groups[p] for p in patterns]], dims=("x", "p", "g"))
+    if use_dask:
+        values = values.chunk()
+        pat = pat.chunk(p=1)
+
+    actual = values.str.extract(pat, dim="g")
+    assert_identical(actual.compute(), expected)
+
+    actual = values.str.extractall(pat, group_dim="m", match_dim="g")
+    assert_identical(actual.compute(), expected.expand_dims(m=1, axis=2))
 
 
 def test_count(dtype) -> None:
