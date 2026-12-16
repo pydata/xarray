@@ -234,6 +234,11 @@ Documentation
   :py:attr:`DataArray.str` and :py:attr:`DataArray.dt` now show their
   docstrings instead of the one of ``typing``'s generic alias (:pull:`12014`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Clarify that ``concat_dim`` in :py:func:`open_mfdataset` is only used with
+  ``combine='nested'`` and is needed there to concatenate the files, also along
+  existing dimensions, and fix a docstring example that omitted
+  ``combine="nested"`` (:issue:`3158`, :pull:`12059`).
+  By `Bhavagna Sai Mallipeddi <https://github.com/MBS-V>`_.
 
 
 Performance
