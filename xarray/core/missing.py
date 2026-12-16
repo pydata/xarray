@@ -539,14 +539,18 @@ def _get_interpolator(
     return interp_class, kwargs
 
 
-def _get_interpolator_nd(method, **kwargs):
+def _get_interpolator_nd(
+    method: InterpOptions, **kwargs: Any
+) -> tuple[Callable, dict[str, Any]]:
     """Select the appropriate interpolator class.
 
     Returns interpolator class and keyword arguments for the class.
     """
     valid_methods = tuple(get_args(InterpnOptions))
     if method in valid_methods:
-        kwargs.update(method=method)
+        # "slinear" is a spline of degree 1, i.e. the same as "linear", but
+        # scipy's spline solver rejects data with any NaN
+        kwargs.update(method="linear" if method == "slinear" else method)
         kwargs.setdefault("bounds_error", False)
         interp_class = _import_interpolant("interpn", method)
     else:

@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import DTypeLike
 
-from xarray.core import duck_array_ops
+from xarray.core import dtypes, duck_array_ops
 from xarray.core.coordinate_transform import CoordinateTransform
 from xarray.core.nputils import NumpyVIndexAdapter
 from xarray.core.types import T_Xarray
@@ -190,7 +190,7 @@ def group_indexers_by_index(
 def map_index_queries(
     obj: T_Xarray,
     indexers: Mapping[Any, Any],
-    method=None,
+    method: str | None = None,
     tolerance: int | float | Iterable[int | float] | None = None,
     **indexers_kwargs: Any,
 ) -> IndexSelResult:
@@ -222,11 +222,17 @@ def map_index_queries(
     # drop dimension coordinates found in dimension indexers
     # (also drop multi-index if any)
     # (.sel() already ensures alignment)
+    # coordinates of the indexer that are not dimension coordinates, e.g. levels
+    # of a multi-index, are handled like in ``isel``
     for k, v in merged.dim_indexers.items():
         if isinstance(v, DataArray):
-            if k in v._indexes:
+            if k in v.dims and k in v._indexes:
                 v = v.reset_index(k)
-            drop_coords = [name for name in v._coords if name in merged.dim_indexers]
+            drop_coords = [
+                name
+                for name in v.dims
+                if name in v._coords and name in merged.dim_indexers
+            ]
             merged.dim_indexers[k] = v.drop_vars(drop_coords)
 
     return merged
@@ -2093,13 +2099,18 @@ class PandasIndexingAdapter(IndexingAdapter):
     def shape(self) -> Shape:
         return (len(self.array),)
 
-    def _convert_scalar(self, item) -> np.ndarray:
+    def _convert_scalar(self, item: Any) -> np.ndarray:
         if item is pd.NaT:
-            # work around the impossibility of casting NaT with asarray
-            # note: it probably would be better in general to return
-            # pd.Timestamp rather np.than datetime64 but this is easier
-            # (for now)
-            item = np.datetime64("NaT", "ns")
+            # np.asarray cannot cast pd.NaT, and that sentinel stands for both
+            # timestamps and timedeltas. Rebuild it from this adapter's numpy
+            # dtype so timedelta64 and non-ns datetime64 units survive scalar
+            # indexing. Other dtypes keep the historical datetime64[ns] result.
+            dtype = self._get_numpy_dtype()
+            if dtypes.is_datetime_like(dtype):
+                # .item() turns NaT into None; [()] keeps the numpy scalar.
+                item = np.array("NaT", dtype=dtype)[()]
+            else:
+                item = np.datetime64("NaT", "ns")
         elif isinstance(item, pd.Timedelta):
             item = item.to_numpy()
         elif isinstance(item, timedelta):
