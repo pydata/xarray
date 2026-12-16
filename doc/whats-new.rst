@@ -221,6 +221,13 @@ Bug Fixes
   It now uses SciPy's ``"linear"`` method, which gives the same result
   (:pull:`12038`).
   By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
+- :py:meth:`DataArray.integrate`, :py:meth:`Dataset.integrate`,
+  :py:meth:`DataArray.cumulative_integrate` and
+  :py:meth:`Dataset.cumulative_integrate` no longer overflow for small integer
+  dtypes such as ``int8`` and give correct results for boolean data: integer
+  and boolean data is promoted to ``float64`` before neighbouring samples are
+  added (:issue:`12031`, :pull:`12036`).
+  By `1915rising <https://github.com/1915rising>`_.
 - Selecting a scalar ``NaT`` from a coordinate backed by a timezone-naive
   :py:class:`pandas.DatetimeIndex` or a :py:class:`pandas.TimedeltaIndex` now
   keeps the coordinate's dtype and unit instead of returning ``datetime64[ns]``
