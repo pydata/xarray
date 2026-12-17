@@ -185,13 +185,6 @@ Bug Fixes
   ``extract`` and ``extractall``) instead of returning a default
   ``StringDType()`` (:issue:`11785`, :pull:`11978`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
-- :py:meth:`Dataset.swap_dims` and :py:meth:`DataArray.swap_dims` no longer
-  drop the index of indexed non-dimension coordinates, such as multi-index
-  levels, whose dimensions are not being swapped, and create a new index when
-  swapping to a coordinate whose index is along the old dimension
-  (:issue:`8646`, :issue:`8914`, :pull:`11894`).
-  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
-
 - :py:meth:`Dataset.quantile` no longer adds a ``quantile`` dimension to scalar
   variables when ``dim`` names specific dimensions, in line with other variables that
   do not have those dimensions (:issue:`8752`, :pull:`12046`).
@@ -258,6 +251,12 @@ Bug Fixes
   ``"h5netcdf"`` as a default write engine when ``format="NETCDF4_CLASSIC"``,
   matching ``format="NETCDF4"`` (:issue:`12096`, :pull:`12097`).
   By `Simran Gupta <https://github.com/vib3withsimran>`_.
+- :py:meth:`Dataset.swap_dims` and :py:meth:`DataArray.swap_dims` no longer
+  drop the index of indexed non-dimension coordinates, such as multi-index
+  levels, whose dimensions are not being swapped, and create a new index when
+  swapping to a coordinate whose index is along the old dimension
+  (:issue:`8646`, :issue:`8914`, :pull:`11894`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 
 Documentation
 ~~~~~~~~~~~~~
