@@ -119,8 +119,26 @@ def _finalize_store(writes, store):
 
 def delayed_close_after_writes(writes, store):
     import dask
+    import dask.array as da
+    from dask.base import tokenize
 
-    return dask.delayed(_finalize_store)(writes, store)
+    if not isinstance(writes, da.Array):
+        return dask.delayed(_finalize_store)(writes, store)
+
+    from dask.delayed import Delayed
+    from dask.highlevelgraph import HighLevelGraph
+
+    name = "finalize-store-" + tokenize(writes, store)
+
+    layer = {name: (_finalize_store, writes.__dask_keys__(), store)}
+
+    graph = HighLevelGraph.from_collections(
+        name,
+        layer,
+        dependencies=[writes],
+    )
+
+    return Delayed(name, graph)
 
 
 def _multi_file_closer(closers):
