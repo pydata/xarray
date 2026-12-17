@@ -4,7 +4,7 @@ import functools
 import operator
 import os
 from collections.abc import Iterable
-from contextlib import AbstractContextManager, nullcontext, suppress
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from io import IOBase
 from typing import TYPE_CHECKING, Any, Self, override
