@@ -7,7 +7,7 @@ from collections import ChainMap
 from collections.abc import Callable, Generator, Hashable, Sequence
 from functools import partial
 from numbers import Number
-from typing import TYPE_CHECKING, Any, TypeVar, get_args, override
+from typing import TYPE_CHECKING, Any, get_args, override
 
 import numpy as np
 import pandas as pd
@@ -42,8 +42,6 @@ if TYPE_CHECKING:
     Interpolator = Callable[..., Callable[..., np.ndarray]]  # *Interpolator
     # interpolator objects return callables that can be evaluated
     SourceDest = dict[Hashable, tuple[Variable, Variable]]
-
-    T = TypeVar("T")
 
 
 def _get_nan_block_lengths(
@@ -270,7 +268,7 @@ def get_clean_interp_index(
     Notes
     -----
     If indexing is along the time dimension, datetime coordinates are converted
-    to time deltas with respect to 1970-01-01.
+    to time deltas in nanoseconds with respect to their smallest value.
     """
     # Question: If use_coordinate is a string, what role does `dim` play?
     from xarray.coding.cftimeindex import CFTimeIndex
@@ -304,9 +302,10 @@ def get_clean_interp_index(
             raise ValueError(f"Index {index.name!r} has duplicate values")
 
     # Special case for non-standard calendar indexes
-    # Numerical datetime values are defined with respect to 1970-01-01T00:00:00 in units of nanoseconds
+    # Numerical datetime values are in units of nanoseconds since the smallest value,
+    # which keeps them small enough to be exact in float64
     if isinstance(index, CFTimeIndex | pd.DatetimeIndex):
-        offset = type(index[0])(1970, 1, 1)
+        offset = index.min()
         if isinstance(index, CFTimeIndex):
             index = index.values
         index = Variable(
@@ -541,14 +540,18 @@ def _get_interpolator(
     return interp_class, kwargs
 
 
-def _get_interpolator_nd(method, **kwargs):
+def _get_interpolator_nd(
+    method: InterpOptions, **kwargs: Any
+) -> tuple[Callable, dict[str, Any]]:
     """Select the appropriate interpolator class.
 
     Returns interpolator class and keyword arguments for the class.
     """
     valid_methods = tuple(get_args(InterpnOptions))
     if method in valid_methods:
-        kwargs.update(method=method)
+        # "slinear" is a spline of degree 1, i.e. the same as "linear", but
+        # scipy's spline solver rejects data with any NaN
+        kwargs.update(method="linear" if method == "slinear" else method)
         kwargs.setdefault("bounds_error", False)
         interp_class = _import_interpolant("interpn", method)
     else:
@@ -607,8 +610,15 @@ def _floatize_x(
             # offset (min(x)) and the variation (x - min(x)) can be
             # represented by float.
             xmin = x[i].values.min()
-            x[i] = x[i]._to_numeric(offset=xmin, dtype=np.float64)
-            new_x[i] = new_x[i]._to_numeric(offset=xmin, dtype=np.float64)
+            datetime_unit = (
+                np.datetime_data(x[i].dtype)[0] if x[i].dtype.kind in "mM" else None
+            )
+            x[i] = x[i]._to_numeric(
+                offset=xmin, datetime_unit=datetime_unit, dtype=np.float64
+            )
+            new_x[i] = new_x[i]._to_numeric(
+                offset=xmin, datetime_unit=datetime_unit, dtype=np.float64
+            )
     return x, new_x
 
 

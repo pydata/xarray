@@ -51,6 +51,7 @@ from xarray.core import indexing
 from xarray.core.utils import (
     FrozenDict,
     close_on_error,
+    emit_user_level_warning,
     is_remote_uri,
     strip_uri_params,
     try_read_magic_number_from_path,
@@ -484,6 +485,17 @@ class NetCDF4DataStore(WritableCFDataStore):
             autoclose=self.autoclose,
         )
 
+    def __dask_tokenize__(self) -> object:
+        """Token for dask, identifying the data by the type, file manager, and group.
+
+        dask would otherwise pickle the store, including the random id of its
+        file manager, and so give every store a different token (GH11814).
+        Subclasses with state that changes the data need to add it.
+        """
+        from dask.base import normalize_token
+
+        return normalize_token((type(self), self._manager, self._group))
+
     @classmethod
     def open(
         cls,
@@ -501,8 +513,9 @@ class NetCDF4DataStore(WritableCFDataStore):
     ):
         import netCDF4
 
-        if isinstance(filename, os.PathLike):
-            filename = os.fspath(filename)
+        # a relative path made absolute, like by open_dataset, so that reopening
+        # the file doesn't depend on the working directory
+        filename = _normalize_path(filename)
 
         if isinstance(filename, IOBase):
             raise TypeError(
@@ -565,8 +578,22 @@ class NetCDF4DataStore(WritableCFDataStore):
                 lock=lock,
             )
         else:
+            # netCDF3 must keep fresh opens, while read-only HDF5 handles can be
+            # shared until the last dataset using them is closed.
+            is_hdf5 = (
+                mode == "r"
+                and isinstance(filename, str)
+                and not is_remote_uri(filename)
+                and try_read_magic_number_from_path(filename) == b"\x89HDF\r\n\x1a\n"
+            )
+            share = is_hdf5 and lock is NETCDF4_PYTHON_LOCK and not diskless
             manager = CachingFileManager(
-                netCDF4.Dataset, filename, mode=mode, kwargs=kwargs, lock=lock
+                netCDF4.Dataset,
+                filename,
+                mode=mode,
+                kwargs=kwargs,
+                lock=lock,
+                share=share,
             )
         return cls(manager, group=group, mode=mode, lock=lock, autoclose=autoclose)
 
@@ -836,10 +863,13 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
                     return True
                 elif "zarr" in filename_or_obj.lower():
                     return False
-                # return true for non-zarr URLs so we don't have a breaking change for people relying on this
-                # netcdf backend guessing true for all remote sources.
-                # TODO: emit a warning here about deprecation of this behavior
-                # https://github.com/pydata/xarray/pull/10931
+                # deprecated fallback: claim all other remote URLs (#10931, #10951)
+                emit_user_level_warning(
+                    "Automatically selecting the netcdf4 engine for remote URLs "
+                    "without a netCDF file extension is deprecated. Specify "
+                    "engine='netcdf4' explicitly to keep the current behavior.",
+                    FutureWarning,
+                )
                 return True
 
         if isinstance(filename_or_obj, str | os.PathLike):

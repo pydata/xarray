@@ -17,6 +17,7 @@ from xarray.testing import assert_equal, assert_identical
 from xarray.tests import (
     dask_array_type,
     get_dask_chunkmanager,
+    has_netCDF4,
     network,
     parametrize_zarr_format,
     requires_dask,
@@ -349,13 +350,17 @@ class NetCDFIOBase:
         with open_datatree(filepath, engine=self.engine) as written_dt:
             assert_identical(written_dt, original_dt)
 
-    def test_default_write_engine(self, tmpdir, simple_datatree, monkeypatch):
+    def test_default_write_engine(
+        self, tmpdir: str, simple_datatree: DataTree, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         # Pretend the other netCDF library is not installed. A None entry in
         # sys.modules makes importlib.util.find_spec return None and imports of
         # that module fail, while all other imports keep working. Emptying
         # sys.meta_path instead broke lazy imports of other modules, e.g. of
         # h5netcdf.legacyapi, unless another test had imported them already.
-        exclude = "netCDF4" if self.engine == "h5netcdf" else "h5netcdf"
+        exclude = (
+            "netCDF4" if self.engine == "h5netcdf" or not has_netCDF4 else "h5netcdf"
+        )
         monkeypatch.setitem(sys.modules, exclude, None)
 
         filepath = tmpdir + "/phony_dims.nc"
@@ -442,7 +447,10 @@ class TestGenericNetCDFIO(NetCDFIOBase):
         roundtrip_dt = load_datatree(memview, engine="h5netcdf")
         assert_equal(original_dt, roundtrip_dt)
 
-    def test_open_datatree_unaligned_hierarchy(self, unaligned_datatree_nc) -> None:
+    @requires_netCDF4
+    def test_open_datatree_unaligned_hierarchy(
+        self, unaligned_datatree_nc: Path
+    ) -> None:
         with pytest.raises(
             ValueError,
             match=(
@@ -454,7 +462,8 @@ class TestGenericNetCDFIO(NetCDFIOBase):
         ):
             open_datatree(unaligned_datatree_nc)
 
-    def test_open_groups(self, unaligned_datatree_nc) -> None:
+    @requires_netCDF4
+    def test_open_groups(self, unaligned_datatree_nc: Path) -> None:
         """Test `open_groups` with a netCDF4 file with an unaligned group hierarchy."""
         unaligned_dict_of_datasets = open_groups(unaligned_datatree_nc)
 
@@ -564,7 +573,7 @@ class TestNetCDF4DatatreeIO(NetCDFIOBase):
 class TestH5NetCDFDatatreeIO(NetCDFIOBase):
     engine: T_DataTreeNetcdfEngine | None = "h5netcdf"
 
-    def test_phony_dims_warning(self, tmpdir) -> None:
+    def test_phony_dims(self, tmpdir) -> None:
         filepath = tmpdir + "/phony_dims.nc"
         import h5py
 
@@ -578,14 +587,13 @@ class TestH5NetCDFDatatreeIO(NetCDFIOBase):
                 for k, v in var.items():
                     fx.create_dataset(k, data=v)
 
-        with pytest.warns(UserWarning, match="The 'phony_dims' kwarg"):
-            with open_datatree(filepath, engine=self.engine) as tree:
-                assert tree.bar.dims == {
-                    "phony_dim_0": 5,
-                    "phony_dim_1": 5,
-                    "phony_dim_2": 5,
-                    "phony_dim_3": 25,
-                }
+        with open_datatree(filepath, engine=self.engine) as tree:
+            assert tree.bar.dims == {
+                "phony_dim_0": 5,
+                "phony_dim_1": 5,
+                "phony_dim_2": 5,
+                "phony_dim_3": 25,
+            }
 
     def test_roundtrip_using_filelike_object(self, tmpdir, simple_datatree) -> None:
         original_dt = simple_datatree

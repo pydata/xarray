@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import contextlib
 import os
 from collections.abc import (
     Callable,
@@ -21,6 +20,7 @@ from xarray.backends import plugins
 from xarray.backends.common import (
     T_PathFileOrDataStore,
     _find_absolute_paths,
+    _get_file_stamp,
     _normalize_path,
 )
 from xarray.coders import CFDatetimeCoder, CFTimedeltaCoder
@@ -32,7 +32,7 @@ from xarray.core.datatree import DataTree
 from xarray.core.indexes import Index
 from xarray.core.treenode import group_subtrees
 from xarray.core.types import ReadBuffer
-from xarray.core.utils import emit_user_level_warning, is_remote_uri
+from xarray.core.utils import emit_user_level_warning
 from xarray.namedarray.daskmanager import DaskManager
 from xarray.namedarray.parallelcompat import guess_chunkmanager, list_chunkmanagers
 from xarray.namedarray.utils import _get_chunk
@@ -75,7 +75,11 @@ if TYPE_CHECKING:
         None,
     ]
     T_NetcdfTypes = Literal[
-        "NETCDF4", "NETCDF4_CLASSIC", "NETCDF3_64BIT", "NETCDF3_CLASSIC"
+        "NETCDF4",
+        "NETCDF4_CLASSIC",
+        "NETCDF3_64BIT_DATA",
+        "NETCDF3_64BIT",
+        "NETCDF3_CLASSIC",
     ]
 
 DATAARRAY_NAME = "__xarray_dataarray_name__"
@@ -89,24 +93,6 @@ def _resolve_decoders_kwargs(decode_cf, open_backend_dataset_parameters, **decod
         if decoders[d] is None:
             decoders.pop(d)
     return decoders
-
-
-def _get_mtime(filename_or_obj):
-    # if passed an actual file path, augment the token with
-    # the file modification time
-    mtime = None
-
-    try:
-        path = os.fspath(filename_or_obj)
-    except TypeError:
-        path = None
-
-    # bytes are the contents of a file, not a path
-    if isinstance(path, str) and not is_remote_uri(path):
-        with contextlib.suppress(OSError):
-            mtime = os.path.getmtime(os.path.expanduser(filename_or_obj))
-
-    return mtime
 
 
 def _protect_dataset_variables_inplace(dataset: Dataset, cache: bool) -> None:
@@ -266,8 +252,11 @@ def _chunk_ds(
     if is_dask_chunkmanager:
         from dask.base import tokenize
 
-        mtime = _get_mtime(filename_or_obj)
-        token = tokenize(filename_or_obj, mtime, engine, chunks, **extra_tokens)
+        stamp = _get_file_stamp(filename_or_obj)
+        # a relative path or a Path is the same file as the absolute path
+        token = tokenize(
+            _normalize_path(filename_or_obj), stamp, engine, chunks, **extra_tokens
+        )
         name_prefix = "open_dataset-"
     else:
         # not used
@@ -1590,14 +1579,15 @@ def open_mfdataset(
         for more details [2]_. This argument is evaluated on a per-file basis, so chunk
         sizes that span multiple files will be ignored.
     concat_dim : str, DataArray, Index or a Sequence of these or None, optional
-        Dimensions to concatenate files along.  You only need to provide this argument
-        if ``combine='nested'``, and if any of the dimensions along which you want to
-        concatenate is not a dimension in the original datasets, e.g., if you want to
-        stack a collection of 2D arrays along a third dimension. Set
-        ``concat_dim=[..., None, ...]`` explicitly to disable concatenation along a
-        particular dimension. Default is None, which for a 1D list of filepaths is
-        equivalent to opening the files separately and then merging them with
-        ``xarray.merge``.
+        Only used with ``combine='nested'``, where it is needed to concatenate the
+        files: the dimension(s) to concatenate them along, one for each level of
+        nesting of ``paths``. This can be an existing dimension or a new one, e.g.,
+        to stack a collection of 2D arrays along a third dimension. ``None``, also as
+        an element of the sequence (``concat_dim=[..., None, ...]``), merges the files
+        along that level with ``xarray.merge`` instead of concatenating them. Default
+        is None, which for a 1D list of filepaths is equivalent to opening the files
+        separately and then merging them. With ``combine='by_coords'`` (the default),
+        it must be None, otherwise a ``ValueError`` is raised.
     combine : {"by_coords", "nested"}, optional
         Whether ``xarray.combine_by_coords`` or ``xarray.combine_nested`` is used to
         combine all the data. Default is to use ``xarray.combine_by_coords``.
@@ -1773,7 +1763,7 @@ def open_mfdataset(
     >>> lon_bnds, lat_bnds = (-110, -105), (40, 45)
     >>> partial_func = partial(_preprocess, lon_bnds=lon_bnds, lat_bnds=lat_bnds)
     >>> ds = xr.open_mfdataset(
-    ...     "file_*.nc", concat_dim="time", preprocess=partial_func
+    ...     "file_*.nc", combine="nested", concat_dim="time", preprocess=partial_func
     ... )  # doctest: +SKIP
 
     It is also possible to use any argument to ``open_dataset`` together
