@@ -251,6 +251,9 @@ Bug Fixes
   ``"h5netcdf"`` as a default write engine when ``format="NETCDF4_CLASSIC"``,
   matching ``format="NETCDF4"`` (:issue:`12096`, :pull:`12097`).
   By `Simran Gupta <https://github.com/vib3withsimran>`_.
+- Preserve automatic char-to-string conversion for compound variables with the
+  netcdf4 backend. (:issue:`1977`, :pull:`12108`).
+  By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
 
 Documentation
 ~~~~~~~~~~~~~
