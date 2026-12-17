@@ -874,6 +874,10 @@ def apply_variable_ufunc(
         dim for dim in dim_sizes if dim not in signature.all_core_dims
     )
     output_dims = [broadcast_dims + out for out in signature.output_core_dims]
+    if vectorize is True and any(dim_sizes[dim] == 0 for dim in broadcast_dims):
+        # np.vectorize cannot create new output core dimensions on size 0
+        # inputs, so loop over all broadcast dimensions with _vectorize_dims
+        vectorize = broadcast_dims
 
     input_data = [
         (
@@ -956,7 +960,14 @@ def apply_variable_ufunc(
                     output_core_sizes={**dim_sizes, **output_sizes},
                 )
 
-            def func(*arrays):
+            def func(*arrays: Any) -> Any:
+                # dask can't choose automatic chunks for numpy object arrays
+                arrays = tuple(
+                    chunkmanager.from_array(array, tuple((n,) for n in array.shape))
+                    if isinstance(array, np.ndarray) and array.dtype.hasobject
+                    else array
+                    for array in arrays
+                )
                 res = chunkmanager.apply_gufunc(
                     numpy_func,
                     signature.to_gufunc_string(exclude_dims),

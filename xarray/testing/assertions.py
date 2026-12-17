@@ -2,8 +2,8 @@
 
 import functools
 import warnings
-from collections.abc import Hashable
-from typing import Any
+from collections.abc import Callable, Hashable
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -19,16 +19,21 @@ from xarray.core.indexes import Index, PandasIndex, PandasMultiIndex, default_in
 from xarray.core.variable import IndexVariable, Variable
 
 
-def ensure_warnings(func):
+def ensure_warnings[**P, R](func: Callable[P, R]) -> Callable[P, R]:
     # sometimes tests elevate warnings to errors
     # -> make sure that does not happen in the assert_* functions
     @functools.wraps(func)
-    def wrapper(*args, **kwargs):
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
         __tracebackhide__ = True
 
         with warnings.catch_warnings():
-            # only remove filters that would "error"
-            warnings.filters = [f for f in warnings.filters if f[0] != "error"]
+            # only remove filters that would "error". With context-aware
+            # warnings (Python >= 3.14, default in free-threaded builds),
+            # catch_warnings keeps the filters in a context variable instead
+            # of warnings.filters, so change the current list in place.
+            get_filters = getattr(warnings, "_get_filters", lambda: warnings.filters)
+            filters = cast(list[Any], get_filters())
+            filters[:] = [f for f in filters if f[0] != "error"]
 
             return func(*args, **kwargs)
 
