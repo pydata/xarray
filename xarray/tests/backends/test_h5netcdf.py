@@ -246,7 +246,7 @@ class TestH5NetCDFData(NetCDF4Base):
         with self.roundtrip(expected) as actual:
             assert_equal(expected, actual)
 
-    def test_phony_dims_warning(self) -> None:
+    def test_phony_dims(self) -> None:
         import h5py
 
         foo_data = np.arange(125).reshape(5, 5, 5)
@@ -259,14 +259,13 @@ class TestH5NetCDFData(NetCDF4Base):
                     fx = f.create_group(grp)
                     for k, v in var.items():
                         fx.create_dataset(k, data=v)
-            with pytest.warns(UserWarning, match="The 'phony_dims' kwarg"):
-                with xr.open_dataset(tmp_file, engine="h5netcdf", group="bar") as ds:
-                    assert ds.sizes == {
-                        "phony_dim_0": 5,
-                        "phony_dim_1": 5,
-                        "phony_dim_2": 5,
-                        "phony_dim_3": 25,
-                    }
+            with xr.open_dataset(tmp_file, engine="h5netcdf", group="bar") as ds:
+                assert ds.sizes == {
+                    "phony_dim_0": 5,
+                    "phony_dim_1": 5,
+                    "phony_dim_2": 5,
+                    "phony_dim_3": 25,
+                }
 
 
 @requires_h5netcdf
@@ -624,3 +623,19 @@ def test_h5netcdf_storage_options() -> None:
             storage_options={"skip_instance_cache": False},
         ) as ds:
             assert_identical(xr.concat([ds1, ds2], dim="time", data_vars="all"), ds)
+
+
+@requires_h5netcdf
+def test_to_netcdf_netcdf4_classic_default_engine(tmp_path: Path) -> None:
+    ds = create_test_data()
+    buf = BytesIO()
+    ds.to_netcdf(buf, format="NETCDF4_CLASSIC")
+    buf.seek(0)
+    with open_dataset(buf, engine="h5netcdf") as actual:
+        assert_identical(ds, actual)
+
+    path = tmp_path / "classic.nc"
+    with xr.set_options(netcdf_engine_order=["h5netcdf", "netcdf4", "scipy"]):
+        ds.to_netcdf(path, format="NETCDF4_CLASSIC")
+    with open_dataset(path, engine="h5netcdf") as actual:
+        assert_identical(ds, actual)
