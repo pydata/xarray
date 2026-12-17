@@ -560,7 +560,9 @@ def label_from_attrs(da: DataArray | None, extra: str = "") -> str:
         return ""
 
     name: str = "{}"
-    if "long_name" in da.attrs:
+    if "plot_label" in da.attrs:
+        name = name.format(da.attrs["plot_label"])
+    elif "long_name" in da.attrs:
         name = name.format(da.attrs["long_name"])
     elif "standard_name" in da.attrs:
         name = name.format(da.attrs["standard_name"])

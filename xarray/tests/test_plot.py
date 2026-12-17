@@ -192,10 +192,28 @@ class TestPlot(PlotTestCase):
         da.attrs["standard_name"] = "a_standard_name"
         assert "a_long_name [a_units]" == label_from_attrs(da)
 
+        da.attrs["plot_label"] = "a_plot_label"
+        assert "a_plot_label [a_units]" == label_from_attrs(da)
+
+        da.attrs["plot_label"] = r"$T_{\mathrm{air}}$"
+        assert r"$T_{\mathrm{air}}$ [a_units]" == label_from_attrs(da)
+
+        da.attrs.pop("plot_label")
+        assert "a_long_name [a_units]" == label_from_attrs(da)
+
         da.attrs.pop("long_name")
+        da.attrs["plot_label"] = "another_plot_label"
+        assert "another_plot_label [a_units]" == label_from_attrs(da)
+
+        da.attrs.pop("plot_label")
         assert "a_standard_name [a_units]" == label_from_attrs(da)
+
         da.attrs.pop("units")
         assert "a_standard_name" == label_from_attrs(da)
+
+        da.attrs["plot_label"] = "name_override"
+        assert "name_override" == label_from_attrs(da)
+        da.attrs.pop("plot_label")
 
         da.attrs["units"] = "a_units"
         da.attrs.pop("standard_name")
