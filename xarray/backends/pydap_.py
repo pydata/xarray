@@ -106,7 +106,6 @@ class PydapDataStore(AbstractDataStore):
         group=None,
         application=None,
         session=None,
-        output_grid=None,
         timeout=None,
         verify=None,
         user_charset=None,
@@ -115,22 +114,11 @@ class PydapDataStore(AbstractDataStore):
         from pydap.client import open_url
         from pydap.net import DEFAULT_TIMEOUT
 
-        if output_grid is not None:
-            # output_grid is no longer passed to pydap.client.open_url
-            from xarray.core.utils import emit_user_level_warning
-
-            emit_user_level_warning(
-                "`output_grid` is deprecated and will be removed in a future version"
-                " of xarray. Will be set to `None`, the new default. ",
-                FutureWarning,
-            )
-            output_grid = False  # new default behavior
-
         kwargs = {
             "url": url,
             "application": application,
             "session": session,
-            "output_grid": output_grid or False,
+            "output_grid": False,
             "timeout": timeout or DEFAULT_TIMEOUT,
             "verify": verify or True,
             "user_charset": user_charset,
@@ -276,7 +264,6 @@ class PydapBackendEntrypoint(BackendEntrypoint):
         group=None,
         application=None,
         session=None,
-        output_grid=None,
         timeout=None,
         verify=None,
         user_charset=None,
@@ -287,7 +274,6 @@ class PydapBackendEntrypoint(BackendEntrypoint):
             group=group,
             application=application,
             session=session,
-            output_grid=output_grid,
             timeout=timeout,
             verify=verify,
             user_charset=user_charset,
