@@ -10,7 +10,7 @@ import warnings
 from io import BytesIO
 from numbers import Number
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 import numpy as np
 import pandas as pd
@@ -550,7 +550,7 @@ def chunks(request):
 @requires_dask
 @pytest.mark.filterwarnings("ignore:use make_scale(name) instead")
 def test_open_mfdataset_manyfiles(
-    readengine: str,
+    readengine: T_NetcdfEngine | Literal["zarr"],
     nfiles: int,
     parallel: bool,
     chunks: int | None,
