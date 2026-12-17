@@ -114,9 +114,7 @@ class NetCDF4ArrayWrapper(BaseNetCDF4Array):
         variable.set_auto_maskandscale(False)
         # let netcdf4-python handle chartostring (GH1977)
         if getattr(variable.dtype, "fields", None) is None:
-            # only added in netCDF4-python v1.2.8
-            with suppress(AttributeError):
-                variable.set_auto_chartostring(False)
+            variable.set_auto_chartostring(False)
         return variable
 
     def __getitem__(self, key):
