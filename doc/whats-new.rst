@@ -163,6 +163,11 @@ Bug Fixes
   datetime coordinate is used on an axis or as ``hue``
   (:issue:`7593`, :pull:`12025`).
   By `MSedgeMC <https://github.com/MSedgeMC>`_.
+- :py:meth:`Dataset.isel` and :py:meth:`Dataset.sel` with a :py:class:`DataArray`
+  indexer no longer partially drop a multi-coordinate index of the indexer when
+  one of its coordinate names already exists on the indexed object: the index is
+  kept if the coordinates are equal and dropped otherwise (:issue:`8952`, :pull:`12006`).
+  By `Valexander7 <https://github.com/Valexander7>`_.
 - Resampling along a :py:class:`~xarray.CFTimeIndex` accepts a day-based
   ``offset``, e.g. ``offset="1D"``, again, like resampling along a
   :py:class:`pandas.DatetimeIndex`. Since ``Day`` stopped being a ``Tick``
@@ -170,6 +175,11 @@ Bug Fixes
   datetime.timedelta object or an offset string that can be converted to a
   timedelta`` (:pull:`11948`).
   By `Jyotishman Das <https://github.com/rishi02102017>`_.
+- :py:func:`apply_ufunc` with ``vectorize=True`` no longer raises when a
+  broadcast dimension has length zero and the function returns new output core
+  dimensions, which also fixes weighted quantiles with an empty unreduced
+  dimension (:pull:`12060`).
+  By `Samarth Sharma <https://github.com/samarth-7-cpu>`_.
 - String accessor methods on ``StringDType`` arrays now keep the ``na_object``
   of the dtype (e.g. ``cat``, ``+``, ``join``, ``split``, ``partition``,
   ``extract`` and ``extractall``) instead of returning a default
@@ -198,11 +208,49 @@ Bug Fixes
   ``rsync -t``) no longer shares dask names with the old file (:issue:`12049`,
   :pull:`12053`).
   By `Huy Nguyen <https://github.com/hxyng>`_.
+- Fix ``DataArray.str.split``, ``DataArray.str.rsplit`` and
+  ``DataArray.str.extractall`` on Dask arrays. ``DataArray.str.extract`` and
+  ``DataArray.str.extractall`` now also work with unlabeled arrays of patterns,
+  with array-valued patterns on Dask arrays, and with patterns that have
+  different numbers of capture groups, whose missing groups are empty
+  (:issue:`12050`, :pull:`12051`).
+  By `mayoka0 <https://github.com/mayoka0>`_.
+- :py:meth:`DataTree.find_common_ancestor` now returns the right node when the
+  argument is an ancestor of the node it is called on, instead of a higher node or
+  raising ``NotFoundInTreeError``, and raises ``NotFoundInTreeError`` for nodes of
+  different trees instead of returning the root (:pull:`12042`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
+- Interpolating over multiple dimensions with ``method="slinear"`` no longer
+  raises ``ValueError: RHS must contain only finite numbers`` if the data
+  contains NaN, e.g. after interpolating out of bounds along another dimension.
+  It now uses SciPy's ``"linear"`` method, which gives the same result
+  (:pull:`12038`).
+  By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
+- :py:meth:`DataArray.integrate`, :py:meth:`Dataset.integrate`,
+  :py:meth:`DataArray.cumulative_integrate` and
+  :py:meth:`Dataset.cumulative_integrate` no longer overflow for small integer
+  dtypes such as ``int8`` and give correct results for boolean data: integer
+  and boolean data is promoted to ``float64`` before neighbouring samples are
+  added (:issue:`12031`, :pull:`12036`).
+  By `1915rising <https://github.com/1915rising>`_.
+- Selecting a scalar ``NaT`` from a coordinate backed by a timezone-naive
+  :py:class:`pandas.DatetimeIndex` or a :py:class:`pandas.TimedeltaIndex` now
+  keeps the coordinate's dtype and unit instead of returning ``datetime64[ns]``
+  (:pull:`12004`).
+  By `Ooi Pin Jun <https://github.com/pinjun99>`_.
+- :py:func:`testing.assert_equal` and the other ``xarray.testing`` assertion
+  functions no longer turn warnings into errors when context-aware warnings are
+  enabled, which is the default in free-threaded Python builds (:pull:`12090`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:class:`~xarray.indexes.RangeIndex` equality now compares the first and last
+  values with a tolerance of a few ulps instead of :py:func:`numpy.isclose` with
+  its default tolerances, so :py:func:`align` no longer treats differently spaced
+  ranges as equal (:issue:`12047`, :pull:`12048`).
+  By `mayoka0 <https://github.com/mayoka0>`_.
 - :py:meth:`Dataset.to_netcdf` and :py:meth:`DataArray.to_netcdf` now allow
   ``"h5netcdf"`` as a default write engine when ``format="NETCDF4_CLASSIC"``,
   matching ``format="NETCDF4"`` (:issue:`12096`, :pull:`12097`).
   By `Simran Gupta <https://github.com/vib3withsimran>`_.
-
 
 Documentation
 ~~~~~~~~~~~~~
@@ -221,6 +269,11 @@ Documentation
   :py:attr:`DataArray.str` and :py:attr:`DataArray.dt` now show their
   docstrings instead of the one of ``typing``'s generic alias (:pull:`12014`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Clarify that ``concat_dim`` in :py:func:`open_mfdataset` is only used with
+  ``combine='nested'`` and is needed there to concatenate the files, also along
+  existing dimensions, and fix a docstring example that omitted
+  ``combine="nested"`` (:issue:`3158`, :pull:`12059`).
+  By `Bhavagna Sai Mallipeddi <https://github.com/MBS-V>`_.
 
 
 Performance
@@ -842,6 +895,10 @@ Bug Fixes
 - Rolling reductions with bottleneck no longer fail for windows larger than the
   array, or with dask larger than its first chunk, and no longer name the result
   after the dask array (:pull:`11925`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.interpolate_na` and :py:meth:`Dataset.interpolate_na` no longer
+  lose precision for datetime coordinates far from 1970, e.g. nanosecond timestamps
+  are now distinguished (:issue:`11749`, :pull:`11958`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
