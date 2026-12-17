@@ -7466,7 +7466,7 @@ class Dataset(
         func: Callable,
         keep_attrs: bool | None = None,
         args: Iterable[Any] = (),
-        keep_coords: Literal["drop", "keep_all", "infer"] = "drop",
+        keep_coords: Literal["drop", "all_compatible", "infer"] = "drop",
         **kwargs: Any,
     ) -> Self:
         """Apply a function to each data variable in this dataset.
@@ -7487,10 +7487,13 @@ class Dataset(
             Positional arguments passed on to `func`.
         keep_coords : {"drop", "keep_all", "infer"}, default: "drop"
             - "drop": drop all coordinates that are not used by any data variable.
-            - "keep_all": keep all coordinates, even if they are not used by any data
-                variable or deliberately dropped by ``func``.
+            Consistent with behaviour prior to v2026.XX.XX
             - "infer": keep coordinates that are used by any data variable, or that
             are inferred to have been unused by ``func``.
+            - "all_compatible": keep all compatible coordinates, even if they are
+            not used by any data variable or deliberately dropped by ``func``. Only
+            coordinates which are incompatible with the result, for example due to
+            a change in dimension size, will be dropped.
 
         **kwargs : Any
             Keyword arguments passed on to `func`.
@@ -7521,7 +7524,7 @@ class Dataset(
         """
         from xarray.core.dataarray import DataArray
 
-        if keep_coords not in ("drop", "keep_all", "infer"):
+        if keep_coords not in ("drop", "all_compatible", "infer"):
             raise ValueError(
                 f"Invalid value for keep_coords: {keep_coords!r}. "
                 "Must be one of 'drop', 'keep_all', or 'infer'."
@@ -7567,35 +7570,37 @@ class Dataset(
             return mapped
 
         if keep_coords == "infer":
-            used_dims = {
-                dim
-                for v in (*self.data_vars.values(), *variables.values())
-                for dim in v.dims
+            # Coords not attached to any data var were never seen by func (GH6445)
+            candidates = {
+                k
+                for k, v in self.coords.items()
+                if not any(
+                    set(v.dims) <= set(da.dims) for da in self.data_vars.values()
+                )
             }
-            to_drop = [
-                k
-                for k, v in self.coords.items()
-                if k in coords or not v.dims or not used_dims.isdisjoint(v.dims)
-            ]
-        elif keep_coords == "keep_all":
-            # Restore coords func dropped, unless func changed one of their dims
-            def _dim_unchanged(d: Hashable) -> bool:
-                if d not in mapped.dims:
-                    return True  # dim gone from the result, nothing to conflict with
-                if d in self.xindexes and d in mapped.xindexes:
-                    return indexes_equal(
-                        self.xindexes[d],
-                        mapped.xindexes[d],
-                        self.variables[d],
-                        mapped.variables[d],
-                    )
-                return False  # unindexed: no labels to check, so don't guess
+        else:  # keep_all
+            candidates = set(self.coords)
 
-            to_drop = [
-                k
-                for k, v in self.coords.items()
-                if k in coords or not all(_dim_unchanged(d) for d in v.dims)
-            ]
+        # Only restore coords func didn't return, and only onto dims func left unchanged
+        def _dim_unchanged(d: Hashable) -> bool:
+            if d not in mapped.dims:
+                return True  # dim gone from the result, nothing to conflict with
+            if d in self.xindexes and d in mapped.xindexes:
+                return indexes_equal(
+                    self.xindexes[d],
+                    mapped.xindexes[d],
+                    self.variables[d],
+                    mapped.variables[d],
+                )
+            return False  # unindexed: no labels to check, so don't guess
+
+        to_drop = [
+            k
+            for k, v in self.coords.items()
+            if k not in candidates
+            or k in coords
+            or not all(_dim_unchanged(d) for d in v.dims)
+        ]
         return mapped.assign_coords(self.coords.drop_vars(to_drop))
 
     def apply(
