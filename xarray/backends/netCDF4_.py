@@ -112,9 +112,11 @@ class NetCDF4ArrayWrapper(BaseNetCDF4Array):
         ds = self.datastore._acquire(needs_lock)
         variable = ds.variables[self.variable_name]
         variable.set_auto_maskandscale(False)
-        # only added in netCDF4-python v1.2.8
-        with suppress(AttributeError):
-            variable.set_auto_chartostring(False)
+        # let netcdf4-python handle chartostring (GH1977)
+        if getattr(variable.dtype, "fields", None) is None:
+            # only added in netCDF4-python v1.2.8
+            with suppress(AttributeError):
+                variable.set_auto_chartostring(False)
         return variable
 
     def __getitem__(self, key):
