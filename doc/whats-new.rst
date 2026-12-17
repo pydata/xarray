@@ -257,6 +257,10 @@ Bug Fixes
   swapping to a coordinate whose index is along the old dimension
   (:issue:`8646`, :issue:`8914`, :pull:`11894`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- :py:meth:`DataArray.curvefit` and :py:meth:`Dataset.curvefit` now raise a
+  ``TypeError`` for ``datetime64`` data variables instead of fitting the timestamps
+  as integers (:issue:`12062`, :pull:`12067`).
+  By `Jiahao Zhang <https://github.com/Marchematics>`_.
 
 Documentation
 ~~~~~~~~~~~~~
