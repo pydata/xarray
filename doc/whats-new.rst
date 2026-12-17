@@ -49,6 +49,11 @@ Breaking Changes
   Pass ``phony_dims=None`` to retain the previous behavior, or ``phony_dims="sort"``
   for netCDF-compatible dimension naming (:issue:`10049`, :pull:`10058`, :pull:`12023`).
   By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
+- The ``output_grid`` argument of the ``pydap`` backend
+  (:py:class:`~xarray.backends.PydapBackendEntrypoint` and
+  :py:meth:`~xarray.backends.PydapDataStore.open`), deprecated since v2025.04.0
+  and already ignored, has been removed (:issue:`11721`, :pull:`12033`).
+  By `Pavan <https://github.com/pavanyn2002>`_.
 
 
 Deprecations
