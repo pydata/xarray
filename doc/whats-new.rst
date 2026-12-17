@@ -247,7 +247,10 @@ Bug Fixes
   its default tolerances, so :py:func:`align` no longer treats differently spaced
   ranges as equal (:issue:`12047`, :pull:`12048`).
   By `mayoka0 <https://github.com/mayoka0>`_.
-
+- :py:meth:`Dataset.to_netcdf` and :py:meth:`DataArray.to_netcdf` now allow
+  ``"h5netcdf"`` as a default write engine when ``format="NETCDF4_CLASSIC"``,
+  matching ``format="NETCDF4"`` (:issue:`12096`, :pull:`12097`).
+  By `Simran Gupta <https://github.com/vib3withsimran>`_.
 
 Documentation
 ~~~~~~~~~~~~~
