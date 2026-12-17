@@ -25,6 +25,8 @@ git = "*"       # needed for dynamic versioning
 
 [dependencies]
 xarray = { path = "." }
+ipdb = ">=0.13.13,<0.14"
+marimo = ">=0.25.1,<0.26"
 
 [feature.py312.dependencies]
 python = "3.12.*"
@@ -320,15 +322,11 @@ policy-min-versions = [
 ]
 [feature.policy.tasks.policy]
 
-depends-on = [
-  { task = "_check-policy", args = [
-    """\
+depends-on = [{ task = "_check-policy", args = ["""\
     pixi:test-py312-bare-minimum \
     pixi:test-py312-bare-min-and-scipy \
     pixi:test-py312-min-versions \
-    """,
-  ] },
-]
+    """] }]
 description = "Check all minimum version test environments match Xarray's version policy."
 
 [feature.tools.dependencies]
