@@ -1765,6 +1765,49 @@ class TestDataset:
         with pytest.raises(IndexError, match=r"dimension coordinate 'dim2'"):
             actual = data.isel(dim2=indexing_ds["dim2"])
 
+    def test_isel_dataarray_multiindex_conflict(self) -> None:
+        # https://github.com/pydata/xarray/issues/8952
+        frame = pd.DataFrame(
+            {
+                "x": [0, 1, 0, 1, 0, 1],
+                "y": np.arange(6),
+                "z": np.arange(6),
+                "v": np.arange(6),
+            }
+        )
+        data = xr.Dataset.from_dataframe(frame).set_index(index=["x", "y", "z"])
+        grouped = data.groupby("x").mean()
+
+        # the selected "x" equals the "x" level: keep the whole multi-index
+        actual = grouped.isel(x=data.x)
+        expected = data.assign(v=("index", [2.0, 3.0, 2.0, 3.0, 2.0, 3.0]))
+        assert_identical(actual, expected)
+        assert_identical(grouped.sel(x=data.x), expected)
+
+        # the selected "x" differs from the "x" level: drop the whole multi-index
+        actual = grouped.isel(x=1 - data.x)
+        coords = Coordinates(
+            {
+                "x": ("index", [1, 0, 1, 0, 1, 0]),
+                "index": ("index", data.index.values),
+                "y": ("index", np.arange(6)),
+                "z": ("index", np.arange(6)),
+            },
+            indexes={},
+        )
+        expected = xr.Dataset(
+            {"v": ("index", [3.0, 2.0, 3.0, 2.0, 3.0, 2.0])}, coords=coords
+        )
+        assert_identical(
+            actual, expected, check_default_indexes=False, check_indexes=True
+        )
+        assert_identical(
+            grouped.sel(x=1 - data.x),
+            expected,
+            check_default_indexes=False,
+            check_indexes=True,
+        )
+
     def test_isel_fancy_convert_index_variable(self) -> None:
         # select index variable "x" with a DataArray of dim "z"
         # -> drop index and convert index variable to base variable
@@ -3208,6 +3251,14 @@ class TestDataset:
         warnings.filterwarnings("ignore", r"\W*drop")
         with pytest.raises(ValueError):
             data.drop(dim="x", x="a")
+
+    @pytest.mark.parametrize("position", [1, -2, [1]])
+    def test_drop_isel_duplicate_labels(self, position: int | list[int]) -> None:
+        ds = Dataset({"a": ("x", [10, 20, 30])}, coords={"x": [0, 1, 1]})
+
+        actual = ds.drop_isel(x=position)
+
+        assert_identical(actual, ds.isel(x=[0, 2]))
 
     def test_drop_labels_by_position(self) -> None:
         data = Dataset(
@@ -7021,6 +7072,20 @@ class TestDataset:
         assert "dim3" in ds_quantile.dims
         assert all(d not in ds_quantile.dims for d in dim)
 
+    def test_quantile_scalar_variable(self) -> None:
+        ds = Dataset({"a": ("x", [1.0, 2.0, 3.0]), "b": 5.0})
+        q = [0.25, 0.75]
+
+        # variables without the reduced dimension are left as they are
+        result = ds.quantile(q, dim="x")
+        assert result["b"].dims == ()
+        assert_identical(result["b"], ds["b"])
+        assert result["a"].dims == ("quantile",)
+
+        # reducing over all dimensions still reduces scalar variables
+        result = ds.quantile(q)
+        assert_identical(result["b"], ds["b"].quantile(q))
+
     @pytest.mark.parametrize("compute_backend", ["numbagg", None], indirect=True)
     @pytest.mark.parametrize("skipna", [True, False])
     def test_quantile_skipna(self, skipna, compute_backend) -> None:
@@ -8867,6 +8932,30 @@ def test_cumulative_integrate(use_dask) -> None:
 
     with pytest.raises(ValueError):
         da.cumulative_integrate("x2d")
+
+
+def test_integrate_small_int_and_bool() -> None:
+    # GH12031: adding neighbouring samples in int8 overflows, and in bool
+    # acts as logical or, before the float scaling is applied.
+    da = xr.DataArray(
+        np.array([100, 120, 110, 90, 127], dtype=np.int8),
+        dims="x",
+        coords={"x": np.arange(5.0)},
+    )
+    np.testing.assert_allclose(da.integrate("x").values, 433.5)
+    np.testing.assert_allclose(
+        da.cumulative_integrate("x").values, [0.0, 110.0, 225.0, 325.0, 433.5]
+    )
+
+    b = xr.DataArray(
+        np.array([True, True, False, True, True]),
+        dims="x",
+        coords={"x": np.arange(5.0)},
+    )
+    np.testing.assert_allclose(b.integrate("x").values, 3.0)
+    np.testing.assert_allclose(
+        b.cumulative_integrate("x").values, [0.0, 1.0, 1.5, 2.0, 3.0]
+    )
 
 
 def test_trapezoid_datetime(use_dask, use_cftime) -> None:
