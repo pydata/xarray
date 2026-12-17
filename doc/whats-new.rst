@@ -61,7 +61,7 @@ Breaking Changes
   :py:meth:`DataArray.plot.surface`, :py:meth:`Dataset.plot.lines`,
   :py:meth:`Dataset.plot.quiver` and :py:meth:`Dataset.plot.streamplot`, deprecated
   since v2022.11.0, now raises a ``TypeError``. Use keyword arguments instead
-  (:issue:`11721`).
+  (:issue:`11721`, :pull:`12110`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
