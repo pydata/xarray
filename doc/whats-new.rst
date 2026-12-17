@@ -66,6 +66,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Preserve indexed coordinates whose name differs from their dimension as
+  columns in :py:meth:`Dataset.to_dataframe` (:issue:`10851`).
+  By `Yuvraj Lamba <https://github.com/uvcode01-max>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
