@@ -130,6 +130,11 @@ Bug Fixes
   ``Int64``, instead of raising ``TypeError`` or returning a broken index
   (:issue:`11300`).
   By `Master-Norna <https://github.com/Master-Norna>`_.
+- Scalar indexing (e.g. ``da.isel(x=0)``) of variables backed by a
+  :py:class:`~xarray.core.extension_array.PandasExtensionArray` (such as
+  ``Categorical``, ``Interval``, ``Period``, or nullable ``Int64`` arrays) now
+  returns a 0-D NumPy scalar array instead of a broken 0-D pandas
+  ``ExtensionArray`` (:issue:`12111`).
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends

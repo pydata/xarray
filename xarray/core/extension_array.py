@@ -277,10 +277,15 @@ class PandasExtensionArray[T_ExtensionArray: pd.api.extensions.ExtensionArray](
 
     @override
     def __getitem__(self, key) -> PandasExtensionArray[T_ExtensionArray]:
-        if (
-            isinstance(key, tuple) and len(key) == 1
-        ):  # pyarrow type arrays can't handle single-length tuples
-            (key,) = key
+        if isinstance(key, tuple):
+            # Pandas ExtensionArrays are strictly 1-D; strip Ellipsis so e.g.
+            # (0, Ellipsis) does not produce a broken 0-D ExtensionArray, and
+            # unpack single-element tuples (pyarrow arrays reject 1-tuples).
+            key = tuple(k for k in key if k is not Ellipsis)
+            if len(key) == 1:
+                (key,) = key
+            elif len(key) == 0:
+                key = slice(None)
         item = self.array[key]
         if is_allowed_extension_array(item):
             return PandasExtensionArray(item)

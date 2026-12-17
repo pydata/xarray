@@ -234,6 +234,14 @@ class TestOps:
         assert isinstance(extension_duck_array[0:2], PandasExtensionArray)
         assert extension_duck_array[0] == categorical1[0]
         assert isinstance(extension_duck_array[0], PandasExtensionArray)
+        assert extension_duck_array[(0, Ellipsis)] == categorical1[0]
+        assert isinstance(extension_duck_array[(0, Ellipsis)], PandasExtensionArray)
+        assert (
+            extension_duck_array[(slice(0, 2), Ellipsis)] == categorical1[0:2]
+        ).all()
+        assert isinstance(
+            extension_duck_array[(slice(0, 2), Ellipsis)], PandasExtensionArray
+        )
         mask = [True, False, True, False, True]
         assert (extension_duck_array[mask] == categorical1[mask]).all()
 
@@ -1320,3 +1328,34 @@ def test_extension_array_attr():
     wrapped = PandasExtensionArray(interval_array)  # type: ignore[arg-type]
     assert_array_equal(wrapped.left, interval_array.left, strict=True)
     assert wrapped.closed == interval_array.closed
+
+
+def test_extension_array_scalar_indexing() -> None:
+    da = DataArray(pd.Categorical(["a", "b", "c"]), dims="x")
+    for item in (da.isel(x=0), da.isel(x=DataArray(0))):
+        assert item.dims == ()
+        assert item.ndim == 0
+        assert item.item() == "a"
+        assert "a" in repr(item)
+        assert "a" in str(item)
+
+    df = pd.DataFrame(
+        {
+            "cat": pd.Categorical(["a", "b"]),
+            "interval": pd.IntervalIndex.from_breaks([0, 1, 2]),
+            "period": pd.period_range("2020-01", periods=2, freq="M"),
+            "int64": pd.array([1, pd.NA], dtype="Int64"),
+        }
+    )
+    ds = Dataset.from_dataframe(df)
+    for col in df.columns:
+        for i in range(len(df)):
+            scalar = ds[col].isel(index=i)
+            assert scalar.dims == ()
+            assert scalar.ndim == 0
+            repr(scalar)
+            str(scalar)
+            if col == "int64" and i == 1:
+                assert scalar.item() is pd.NA
+            else:
+                assert scalar.item() == df[col].iloc[i]
