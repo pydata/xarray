@@ -255,6 +255,14 @@ xr.DataArray([1, 2, np.nan, 3]).mean()
 If desired, you can disable this behavior by invoking the aggregation method
 with `skipna=False`.
 
+By default, reduced dimensions are dropped from the result. Pass
+`keepdims=True` to keep them as length-one dimensions instead. Coordinates
+that use a reduced dimension are still dropped:
+
+```{code-cell}
+arr.sum(dim="x", keepdims=True)
+```
+
 (compute.rolling)=
 
 ## Rolling window operations
