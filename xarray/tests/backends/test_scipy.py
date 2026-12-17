@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import gzip
+import sys
 import warnings
 from io import BytesIO
 from pathlib import Path
@@ -276,3 +277,43 @@ def test_scipy_entrypoint(tmp_path: Path) -> None:
     assert not entrypoint.guess_can_open("something.zarr.gz")
     assert not entrypoint.guess_can_open("something.tar.gz")
     assert not entrypoint.guess_can_open("something.txt.gz")
+
+
+@requires_scipy
+def test_scipy_overwrite_open_dataset_does_not_corrupt_memory(tmp_path: Path) -> None:
+    # GH10418: overwriting a file still memory-mapped by an open scipy dataset
+    # previously truncated the file in place, corrupting data or crashing with
+    # SIGBUS when the new file was smaller.
+    path = tmp_path / "big.nc"
+    original = Dataset(
+        {"y": ("dim", np.arange(100000.0))},
+        coords={"dim": np.arange(100000)},
+    )
+    replacement = Dataset({"z": 1})
+    original.to_netcdf(path, engine="scipy")
+
+    with open_dataset(path, engine="scipy") as lazy:
+        if sys.platform == "win32":
+            with pytest.raises(PermissionError):
+                replacement.to_netcdf(path, engine="scipy")
+        else:
+            replacement.to_netcdf(path, engine="scipy")
+            assert_identical(lazy, original)
+            with open_dataset(path, engine="scipy") as reopened:
+                assert_identical(reopened, replacement)
+
+
+@requires_scipy
+def test_scipy_load_then_overwrite(tmp_path: Path) -> None:
+    path = tmp_path / "data.nc"
+    original = Dataset({"x": ("a", [1, 2, 3])})
+    replacement = Dataset({"x": ("a", [4, 5, 6])})
+    original.to_netcdf(path, engine="scipy")
+
+    with open_dataset(path, engine="scipy") as ds:
+        loaded = ds.load()
+        assert_identical(loaded, original)
+
+    replacement.to_netcdf(path, engine="scipy")
+    with open_dataset(path, engine="scipy") as reopened:
+        assert_identical(reopened, replacement)
