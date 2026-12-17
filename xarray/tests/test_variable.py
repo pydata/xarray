@@ -3072,6 +3072,16 @@ class TestBackendIndexing:
     def test_extension_array_duck_indexed(self):
         lazy = Variable(dims=("x"), data=LazilyIndexedArray(self.cat))
         assert (lazy[[0, 1, 5]] == ["a", "b", "b"]).all()
+        scalar = lazy[0]
+        assert scalar.dims == ()
+        assert scalar.item() == "a"
+        assert "a" in repr(scalar)
+
+        eager = Variable(dims=("x"), data=self.cat)
+        eager_scalar = eager[0]
+        assert eager_scalar.dims == ()
+        assert eager_scalar.item() == "a"
+        assert "a" in repr(eager_scalar)
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("load_async", [True, False])
