@@ -4,7 +4,7 @@ import pickle
 import re
 import sys
 import warnings
-from collections.abc import Hashable, Mapping
+from collections.abc import Callable, Hashable, Mapping
 from copy import copy, deepcopy
 from io import StringIO
 from textwrap import dedent
@@ -7200,26 +7200,102 @@ class TestDataset:
         "func, keep_coords_flag,expected_coords",
         [
             (lambda x: x.mean(), "drop", ()),
-            (lambda x: x.mean(), "infer", ("time",)),
-            (lambda x: x.mean(), "keep_all", ("dim2", "dim3", "numbers", "time")),
+            (lambda x: x.mean(), "untouched", ("time",)),
+            (lambda x: x.mean(), "all_compatible", ("time",)),
             (lambda x: x, "drop", ("dim2", "dim3", "numbers")),
-            (lambda x: x, "infer", ("dim2", "dim3", "numbers", "time")),
-            (lambda x: x, "keep_all", ("dim2", "dim3", "numbers", "time")),
+            (lambda x: x, "untouched", ("dim2", "dim3", "numbers", "time")),
+            (lambda x: x, "all_compatible", ("dim2", "dim3", "numbers", "time")),
         ],
         ids=[
             "mean_drop",
-            "mean_infer",
-            "mean_keep_all",
+            "mean_untouched",
+            "mean_all_compatible",
             "identity_drop",
-            "identity_infer",
-            "identity_keep_all",
+            "identity_untouched",
+            "identity_all_compatible",
         ],
     )
-    def test_map_keep_coords(self, func, keep_coords_flag, expected_coords) -> None:
+    def test_map_keep_coords(
+        self,
+        func: Callable[[DataArray], DataArray],
+        keep_coords_flag: Literal["drop", "untouched", "all_compatible"],
+        expected_coords: tuple[str, ...],
+    ) -> None:
         ds = create_test_data()
         mapped = ds.map(func, keep_coords=keep_coords_flag)
 
         assert set(mapped.coords.keys()) == set(expected_coords)
+
+    @staticmethod
+    def _keep_coords_data() -> Dataset:
+        # xy spans dims of two different variables and t is on no variable, so
+        # func never receives either of them
+        return Dataset(
+            {"a": ("x", [1.0, 2.0, 3.0]), "b": ("y", [1.0, 2.0])},
+            coords={
+                "x": [1, 2, 3],
+                "y": [5, 6],
+                "xy": (("x", "y"), np.zeros((3, 2))),
+                "t": ("t", [0, 1]),
+            },
+        )
+
+    @pytest.mark.parametrize("keep_coords", ["untouched", "all_compatible"])
+    @pytest.mark.parametrize(
+        "func, expected",
+        [
+            pytest.param(lambda v: v, lambda ds: ds, id="identity"),
+            pytest.param(
+                lambda v: v.mean(),
+                lambda ds: Dataset({"a": 2.0, "b": 1.5}, coords={"t": ds.t}),
+                id="mean",
+            ),
+            pytest.param(
+                lambda v: v.isel(x=0) if "x" in v.dims else v,
+                lambda ds: ds.isel(x=0).drop_vars("xy"),
+                id="isel",
+            ),
+            pytest.param(
+                lambda v: v.rename(x="z") if "x" in v.dims else v,
+                lambda ds: ds.drop_vars("xy").rename(x="z"),
+                id="rename",
+            ),
+        ],
+    )
+    def test_map_keep_coords_restore(
+        self,
+        func: Callable[[DataArray], DataArray],
+        expected: Callable[[Dataset], Dataset],
+        keep_coords: Literal["untouched", "all_compatible"],
+    ) -> None:
+        ds = self._keep_coords_data()
+        actual = ds.map(func, keep_coords=keep_coords)
+        assert_identical(actual, expected(ds))
+
+    def test_map_keep_coords_drop(self) -> None:
+        ds = self._keep_coords_data()
+        actual = ds.map(lambda v: v, keep_coords="drop")
+        assert_identical(actual, ds.drop_vars(["xy", "t"]))
+
+    @pytest.mark.parametrize(
+        "keep_coords, expected_coords",
+        [("untouched", {"x"}), ("all_compatible", {"x", "cx"})],
+    )
+    def test_map_keep_coords_dropped_by_func(
+        self,
+        keep_coords: Literal["untouched", "all_compatible"],
+        expected_coords: set[str],
+    ) -> None:
+        ds = Dataset(
+            {"a": ("x", [1.0, 2.0])}, coords={"x": [1, 2], "cx": ("x", [3, 4])}
+        )
+        actual = ds.map(lambda v: v.drop_vars("cx"), keep_coords=keep_coords)
+        assert_identical(actual, ds.drop_vars(set(ds.coords) - expected_coords))
+
+    def test_map_keep_coords_invalid(self) -> None:
+        ds = self._keep_coords_data()
+        with pytest.raises(ValueError, match="Invalid value for keep_coords"):
+            ds.map(lambda v: v, keep_coords="keep_all")  # type: ignore[arg-type]
 
     def test_apply_deprecated_map(self) -> None:
         data = create_test_data()

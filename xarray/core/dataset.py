@@ -7395,7 +7395,7 @@ class Dataset(
         func: Callable,
         keep_attrs: bool | None = None,
         args: Iterable[Any] = (),
-        keep_coords: Literal["drop", "all_compatible", "infer"] = "drop",
+        keep_coords: Literal["drop", "untouched", "all_compatible"] = "drop",
         **kwargs: Any,
     ) -> Self:
         """Apply a function to each data variable in this dataset.
@@ -7414,15 +7414,25 @@ class Dataset(
             the attributes set by the function.
         args : iterable, optional
             Positional arguments passed on to `func`.
-        keep_coords : {"drop", "keep_all", "infer"}, default: "drop"
-            - "drop": drop all coordinates that are not used by any data variable.
-            Consistent with behaviour prior to v2026.XX.XX
-            - "infer": keep coordinates that are used by any data variable, or that
-            are inferred to have been unused by ``func``.
-            - "all_compatible": keep all compatible coordinates, even if they are
-            not used by any data variable or deliberately dropped by ``func``. Only
-            coordinates which are incompatible with the result, for example due to
-            a change in dimension size, will be dropped.
+        keep_coords : {"drop", "untouched", "all_compatible"}, default: "drop"
+            Which coordinates of the original dataset to restore if ``func`` did
+            not return them.
+
+            - "drop": restore none. The result only has the coordinates returned
+              by ``func``. This was the behaviour before v2027.XX.XX.
+            - "untouched": restore coordinates that ``func`` never received,
+              because no single data variable has all of their dimensions.
+            - "all_compatible": restore all coordinates, including those that
+              ``func`` received and dropped.
+
+            In both "untouched" and "all_compatible", xarray needs an index to
+            check that ``func`` left a dimension unchanged. A coordinate is not
+            restored if any of its dimensions is in the result without an index,
+            or with an index that differs from the original's. A dimension that
+            is not in the result is only safe if no data variable had it, since
+            otherwise ``func`` removed it. Coordinates on dimensions that no data
+            variable has are restored even if ``func`` is a reduction, because
+            ``func`` never receives them.
 
         **kwargs : Any
             Keyword arguments passed on to `func`.
@@ -7453,10 +7463,10 @@ class Dataset(
         """
         from xarray.core.dataarray import DataArray
 
-        if keep_coords not in ("drop", "all_compatible", "infer"):
+        if keep_coords not in ("drop", "untouched", "all_compatible"):
             raise ValueError(
                 f"Invalid value for keep_coords: {keep_coords!r}. "
-                "Must be one of 'drop', 'keep_all', or 'infer'."
+                "Must be one of 'drop', 'untouched', or 'all_compatible'."
             )
 
         if keep_attrs is None:
@@ -7490,30 +7500,30 @@ class Dataset(
                     )
         # When keep_attrs=False, leave attrs as the function returned them
 
-        # Coordinates on dims that no data variable uses (before or after func)
-        # are never seen by func, so restore them rather than dropping them (GH6445)
         attrs = self.attrs if keep_attrs else None
         mapped = type(self)(variables, coords=coords, attrs=attrs)
 
         if keep_coords == "drop":
             return mapped
 
-        if keep_coords == "infer":
-            # Coords not attached to any data var were never seen by func (GH6445)
-            candidates = {
-                k
-                for k, v in self.coords.items()
-                if not any(
-                    set(v.dims) <= set(da.dims) for da in self.data_vars.values()
+        if keep_coords == "untouched":
+
+            def _passed_to_func(coord: DataArray) -> bool:
+                # ds[name] only carries coords whose dims are all on that variable
+                return any(
+                    set(coord.dims) <= set(da.dims) for da in self.data_vars.values()
                 )
-            }
-        else:  # keep_all
+
+            candidates = {k for k, v in self.coords.items() if not _passed_to_func(v)}
+        else:  # all_compatible
             candidates = set(self.coords)
 
-        # Only restore coords func didn't return, and only onto dims func left unchanged
+        data_var_dims = set().union(*(da.dims for da in self.data_vars.values()))
+
         def _dim_unchanged(d: Hashable) -> bool:
             if d not in mapped.dims:
-                return True  # dim gone from the result, nothing to conflict with
+                # only safe if func never had the dim; otherwise func removed it
+                return d not in data_var_dims
             if d in self.xindexes and d in mapped.xindexes:
                 return indexes_equal(
                     self.xindexes[d],
