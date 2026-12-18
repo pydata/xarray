@@ -66,6 +66,12 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.as_numpy`, :py:meth:`Dataset.as_numpy`, and
+  :py:meth:`IndexVariable.as_numpy` now preserve indexed coordinates (such as
+  ``MultiIndex``, ``RangeIndex``, and extension-typed pandas indexes) instead of
+  converting them into plain numpy-backed indexes out of sync with ``xindexes``
+  (:issue:`8001`).
+  By `neutrox <https://github.com/neutroxium>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends

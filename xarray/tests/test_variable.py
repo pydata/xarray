@@ -34,6 +34,7 @@ from xarray.core.indexing import (
     NumpyIndexingAdapter,
     OuterIndexer,
     PandasIndexingAdapter,
+    PandasMultiIndexingAdapter,
     VectorizedIndexer,
 )
 from xarray.core.types import T_DuckArray
@@ -3205,6 +3206,56 @@ class TestNumpyCoercion:
         result = v.as_numpy()
         assert_identical(result, Var("x", arr))
         np.testing.assert_equal(v.to_numpy(), arr)
+
+
+@pytest.mark.parametrize(
+    ("data", "expected_adapter", "expected_index_cls"),
+    [
+        (
+            PandasMultiIndexingAdapter(
+                pd.MultiIndex.from_product([[0, 1], [0, 1]], names=["a", "b"])
+            ),
+            PandasMultiIndexingAdapter,
+            pd.MultiIndex,
+        ),
+        (
+            pd.CategoricalIndex(["a", "b", "a"], name="x"),
+            PandasIndexingAdapter,
+            pd.CategoricalIndex,
+        ),
+        (
+            pd.interval_range(0, 3, name="x"),
+            PandasIndexingAdapter,
+            pd.IntervalIndex,
+        ),
+        (
+            pd.period_range("2020-01", periods=3, freq="M", name="x"),
+            PandasIndexingAdapter,
+            pd.PeriodIndex,
+        ),
+        (
+            pd.date_range("2020-01-01", periods=3, tz="UTC", name="x"),
+            PandasIndexingAdapter,
+            pd.DatetimeIndex,
+        ),
+        (
+            pd.RangeIndex(0, 3, name="x"),
+            PandasIndexingAdapter,
+            pd.RangeIndex,
+        ),
+    ],
+)
+def test_index_variable_as_numpy_preserves_index(
+    data: pd.Index | PandasMultiIndexingAdapter,
+    expected_adapter: type[PandasIndexingAdapter],
+    expected_index_cls: type[pd.Index],
+) -> None:
+    v = IndexVariable("x", data)
+    result = v.as_numpy()
+    assert isinstance(result._data, expected_adapter)
+    assert isinstance(result._data.array, expected_index_cls)
+    assert result._data.array.name == v._data.array.name
+    assert_identical(result, v)
 
 
 # Not part of TestNumpyCoercion, as these only apply to Variable, not IndexVariable
