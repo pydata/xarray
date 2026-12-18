@@ -3,6 +3,7 @@ from __future__ import annotations
 import gzip
 import io
 import os
+import stat
 from collections.abc import Iterable, Mapping
 from typing import (
     IO,
@@ -27,7 +28,14 @@ from xarray.backends.common import (
     _normalize_path,
     _raise_if_zarr_store,
 )
-from xarray.backends.file_manager import CachingFileManager, DummyFileManager
+from xarray.backends.file_manager import (
+    _EVICTED_PINNED,
+    _PIN_LOCK,
+    FILE_CACHE,
+    CachingFileManager,
+    DummyFileManager,
+    _file_identity,
+)
 from xarray.backends.locks import ensure_lock, get_write_lock
 from xarray.backends.netcdf3 import (
     encode_nc3_attr_value,
@@ -161,6 +169,36 @@ class _PickleWorkaround:
             cls._initialized = True
 
 
+def _unlink_if_mmapped(filename: str) -> None:
+    """Unlink ``filename`` if an open, memory-mapped scipy file reads from it.
+
+    ``netcdf_file(mode="w")`` truncates the file in place, which corrupts open
+    memory-mapped readers or crashes them with SIGBUS. After unlinking, they keep
+    reading the old file and the new file is written to a new inode.
+    """
+    import scipy.io
+
+    identity = _file_identity(filename)
+    if identity is None:
+        return
+    with _PIN_LOCK:
+        open_files = [*FILE_CACHE.values(), *_EVICTED_PINNED.values()]
+    for file in open_files:
+        if isinstance(file, scipy.io.netcdf_file) and file.use_mmap:
+            file_stat = os.fstat(file.fp.fileno())
+            if (file_stat.st_dev, file_stat.st_ino) == identity:
+                # unlink the target of a symlink, so that writing through the
+                # symlink still creates the new file at the target
+                path = os.path.realpath(filename)
+                permissions = stat.S_IMODE(file_stat.st_mode)
+                os.unlink(path)
+                # recreate the file with its permissions, which netcdf_file then
+                # truncates, instead of creating it with the default permissions
+                os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+                os.chmod(path, permissions)
+                return
+
+
 def _open_scipy_netcdf(
     filename: str | os.PathLike[Any] | IO[bytes],
     mode: Literal["r", "w", "a"],
@@ -216,6 +254,9 @@ def _open_scipy_netcdf(
                 ) from e
             else:
                 raise
+
+    if mode == "w" and isinstance(filename, str):
+        _unlink_if_mmapped(filename)
 
     try:
         return netcdf_file(filename, mode=mode, mmap=mmap, version=version)
