@@ -2082,6 +2082,32 @@ class NetCDF4Base(NetCDFBase):
                     metadata={"enum": modified_enum, "enum_name": "cloud_type"},
                 )
 
+    @requires_netCDF4
+    def test_compound_char_field(self):
+        with create_tmp_file() as tmp_file:
+            compound_dtype = np.dtype([("label", "S1", (4,)), ("value", np.int32)])
+
+            with nc4.Dataset(tmp_file, mode="w") as nc:
+                nc.createDimension("time", size=2)
+                compound_type = nc.createCompoundType(compound_dtype, "record_type")
+                v = nc.createVariable("records", compound_type, "time")
+                # preserve all four S1 bytes when writing
+                v.set_auto_chartostring(False)
+
+                data = np.zeros(2, dtype=compound_dtype)
+                data["label"] = [
+                    [b"t", b"e", b"s", b"t"],
+                    [b"o", b"n", b"e", b" "],
+                ]
+                data["value"] = [1, 2]
+                v[:] = data
+
+            with open_dataset(tmp_file, engine=self.engine) as actual:
+                np.testing.assert_array_equal(
+                    actual.records.values["label"], [b"test", b"one "]
+                )
+                np.testing.assert_array_equal(actual.records.values["value"], [1, 2])
+
     @pytest.mark.parametrize("create_default_indexes", [True, False])
     def test_create_default_indexes(self, tmp_path, create_default_indexes) -> None:
         store_path = tmp_path / "tmp.nc"

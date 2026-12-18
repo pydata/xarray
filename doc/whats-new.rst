@@ -272,6 +272,9 @@ Bug Fixes
   ``TypeError`` for ``datetime64`` data variables instead of fitting the timestamps
   as integers (:issue:`12062`, :pull:`12067`).
   By `Jiahao Zhang <https://github.com/Marchematics>`_.
+- Preserve automatic char-to-string conversion for compound variables with the
+  netcdf4 backend. (:issue:`1977`, :pull:`12108`).
+  By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
 
 Documentation
 ~~~~~~~~~~~~~
