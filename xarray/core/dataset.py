@@ -4749,7 +4749,7 @@ class Dataset(
         return self._replace(variables, coord_names, dims=dims, indexes=indexes)
 
     def swap_dims(
-        self, dims_dict: Mapping[Any, Hashable] | None = None, **dims_kwargs
+        self, dims_dict: Mapping[Any, Hashable] | None = None, **dims_kwargs: Hashable
     ) -> Self:
         """Return a new object with swapped dimensions.
 
@@ -4832,22 +4832,39 @@ class Dataset(
         coord_names = self._coord_names.copy()
         coord_names.update({dim for dim in dims_dict.values() if dim in self.variables})
 
+        # keep the indexes whose coordinates are all along dimensions that are not
+        # swapped, all other indexes are dropped
+        kept_indexes = filter_indexes_from_coords(
+            self._indexes,
+            {
+                name
+                for name, var in self._variables.items()
+                if dims_dict.keys().isdisjoint(var.dims)
+            },
+        )
+
         variables: dict[Hashable, Variable] = {}
         indexes: dict[Hashable, Index] = {}
         for current_name, current_variable in self.variables.items():
             dims = tuple(dims_dict.get(dim, dim) for dim in current_variable.dims)
             var: Variable
-            if current_name in result_dims:
+            if current_name in kept_indexes:
+                indexes[current_name] = kept_indexes[current_name]
+                variables[current_name] = current_variable
+            elif current_name in result_dims:
                 var = current_variable.to_index_variable()
                 var.dims = dims
+                index: Index
                 if current_name in self._indexes:
-                    indexes[current_name] = self._indexes[current_name]
-                    variables[current_name] = var
+                    # its index along the old dimension was dropped above, e.g. it
+                    # was a multi-index level: index its values along the new one
+                    index = PandasIndex.from_variables({current_name: var}, options={})
+                    index_vars = index.create_variables({current_name: var})
                 else:
                     index, index_vars = create_default_index_implicit(var)
-                    indexes.update(dict.fromkeys(index_vars, index))
-                    variables.update(index_vars)
-                    coord_names.update(index_vars)
+                indexes.update(dict.fromkeys(index_vars, index))
+                variables.update(index_vars)
+                coord_names.update(index_vars)
             else:
                 var = current_variable.to_base_variable()
                 var.dims = dims
@@ -10405,6 +10422,9 @@ class Dataset(
         """Curve fitting optimization for arbitrary functions.
 
         Wraps :py:func:`scipy.optimize.curve_fit` with :py:func:`~xarray.apply_ufunc`.
+
+        For datetime64 dependent values, convert them to numeric values in the
+        desired units before fitting. Datetime64 coordinates are supported.
 
         Parameters
         ----------

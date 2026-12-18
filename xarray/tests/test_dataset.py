@@ -3801,6 +3801,59 @@ class TestDataset:
         assert isinstance(actual.variables["x"], Variable)
         assert actual.xindexes["y"].equals(expected.xindexes["y"])
 
+    def test_swap_dims_keeps_unrelated_multiindex(self) -> None:
+        # regression test for GH8914: swapping one dimension dropped the index
+        # of multi-index levels along another dimension
+        midx_coords = Coordinates.from_pandas_multiindex(
+            pd.MultiIndex.from_arrays([[0, 0, 1], [0, 1, 0]], names=["a", "b"]), "t"
+        )
+        original = Dataset(
+            {"v": ("t", [1.0, 2.0, 3.0]), "w": ("p", [5])},
+            coords=midx_coords,
+        ).assign_coords(p2=("p", [6]))
+
+        actual = original.swap_dims({"p": "p2"})
+
+        _assert_internal_invariants(actual, check_default_indexes=False)
+        assert set(actual.xindexes) == {"t", "a", "b", "p2"}
+        assert actual.xindexes["a"] is original.xindexes["a"]
+        assert_identical(actual.sel(a=1).v, original.sel(a=1).v)
+
+    def test_swap_dims_to_indexed_coordinate(self) -> None:
+        # the index of the new dimension coordinate is along the old dimension
+        midx_coords = Coordinates.from_pandas_multiindex(
+            pd.MultiIndex.from_arrays([[0, 0, 1], [0, 1, 0]], names=["a", "b"]), "t"
+        )
+        original = Dataset({"v": ("t", [1.0, 2.0, 3.0])}, coords=midx_coords)
+
+        actual = original.swap_dims({"t": "a"})
+        expected = Dataset(
+            {"v": ("a", [1.0, 2.0, 3.0])},
+            coords={
+                "a": [0, 0, 1],
+                "t": ("a", original.t.values),
+                "b": ("a", [0, 1, 0]),
+            },
+        )
+        assert_identical(actual, expected)
+
+        original = Dataset(
+            {"v": ("x", [1.0, 2.0])}, coords={"y": ("x", [5, 6])}
+        ).set_xindex("y")
+        actual = original.swap_dims({"x": "y"})
+        expected = Dataset({"v": ("y", [1.0, 2.0])}, coords={"y": [5, 6]})
+        assert_identical(actual, expected)
+
+    def test_swap_dims_after_rename_vars(self) -> None:
+        # https://github.com/pydata/xarray/issues/8646
+        original = Dataset({"v": ("y", [1.0, 2.0])}, coords={"y": [1, 2]})
+        actual = original.rename_vars(y="z").swap_dims(y="z")
+        expected = Dataset({"v": ("z", [1.0, 2.0])}, coords={"z": [1, 2]})
+        assert_identical(actual, expected)
+
+        merged = xr.merge([actual, actual.rename_vars(v="w")])
+        assert set(merged.dims) == {"z"}
+
     def test_to_array_deprecated(self) -> None:
         ds = Dataset({"a": 1, "b": ("x", [1, 2, 3])}, coords={"c": 42})
         expected = ds.to_dataarray("abc", name="foo")

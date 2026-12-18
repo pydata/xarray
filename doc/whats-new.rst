@@ -49,6 +49,11 @@ Breaking Changes
   Pass ``phony_dims=None`` to retain the previous behavior, or ``phony_dims="sort"``
   for netCDF-compatible dimension naming (:issue:`10049`, :pull:`10058`, :pull:`12023`).
   By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
+- The ``output_grid`` argument of the ``pydap`` backend
+  (:py:class:`~xarray.backends.PydapBackendEntrypoint` and
+  :py:meth:`~xarray.backends.PydapDataStore.open`), deprecated since v2025.04.0
+  and already ignored, has been removed (:issue:`11721`, :pull:`12033`).
+  By `Pavan <https://github.com/pavanyn2002>`_.
 
 
 Deprecations
@@ -247,7 +252,23 @@ Bug Fixes
   its default tolerances, so :py:func:`align` no longer treats differently spaced
   ranges as equal (:issue:`12047`, :pull:`12048`).
   By `mayoka0 <https://github.com/mayoka0>`_.
-
+- :py:meth:`Dataset.to_netcdf` and :py:meth:`DataArray.to_netcdf` now allow
+  ``"h5netcdf"`` as a default write engine when ``format="NETCDF4_CLASSIC"``,
+  matching ``format="NETCDF4"`` (:issue:`12096`, :pull:`12097`).
+  By `Simran Gupta <https://github.com/vib3withsimran>`_.
+- :py:meth:`Dataset.swap_dims` and :py:meth:`DataArray.swap_dims` no longer
+  drop the index of indexed non-dimension coordinates, such as multi-index
+  levels, whose dimensions are not being swapped, and create a new index when
+  swapping to a coordinate whose index is along the old dimension
+  (:issue:`8646`, :issue:`8914`, :pull:`11894`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- :py:meth:`DataArray.curvefit` and :py:meth:`Dataset.curvefit` now raise a
+  ``TypeError`` for ``datetime64`` data variables instead of fitting the timestamps
+  as integers (:issue:`12062`, :pull:`12067`).
+  By `Jiahao Zhang <https://github.com/Marchematics>`_.
+- Preserve automatic char-to-string conversion for compound variables with the
+  netcdf4 backend. (:issue:`1977`, :pull:`12108`).
+  By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
 
 Documentation
 ~~~~~~~~~~~~~

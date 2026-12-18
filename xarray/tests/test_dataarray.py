@@ -5194,6 +5194,12 @@ class TestDataArray:
         np.testing.assert_allclose(fit.values, expected.values, rtol=1e-6)
 
     @requires_scipy
+    def test_curvefit_datetime_data(self) -> None:
+        da = DataArray(pd.date_range("2000-01-01", periods=3), dims="x")
+        with pytest.raises(TypeError, match="datetime64 data variables"):
+            da.curvefit("x", lambda x, a: a * x)
+
+    @requires_scipy
     @requires_cftime
     def test_curvefit_cftime(self) -> None:
         def linear(x: np.ndarray, a: float, b: float) -> np.ndarray:
