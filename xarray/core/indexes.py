@@ -862,7 +862,10 @@ class PandasIndex(Index):
 
     @override
     def sel(
-        self, labels: dict[Any, Any], method=None, tolerance=None
+        self,
+        labels: dict[Any, Any],
+        method: str | None = None,
+        tolerance: int | float | Iterable[int | float] | None = None,
     ) -> IndexSelResult:
         from xarray.core.dataarray import DataArray
         from xarray.core.variable import Variable
@@ -918,7 +921,7 @@ class PandasIndex(Index):
             if isinstance(label, Variable):
                 indexer = Variable(label.dims, indexer)
             elif isinstance(label, DataArray):
-                indexer = DataArray(indexer, coords=label._coords, dims=label.dims)
+                indexer = DataArray(indexer, coords=label.coords, dims=label.dims)
 
         return IndexSelResult({self.dim: indexer})
 
