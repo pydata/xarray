@@ -272,7 +272,7 @@ Bug Fixes
 - :py:meth:`DataArray.interpolate_na` and :py:meth:`Dataset.interpolate_na` with
   ``method="barycentric"`` no longer depend on NumPy's global random state, and no
   longer raise a ``FutureWarning`` with upcoming SciPy versions when it was seeded
-  with ``np.random.seed`` (:issue:`12113`).
+  with ``np.random.seed`` (:issue:`12113`, :pull:`12114`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 Documentation
