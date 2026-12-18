@@ -718,6 +718,42 @@ class TestIndexes:
         ):
             assert_identical(new, original)
 
+    @pytest.mark.parametrize("deep", [True, False])
+    def test_copy_indexes_variables_use_copied_indexes(
+        self, indexes, deep: bool
+    ) -> None:
+        copied, index_vars = indexes.copy_indexes(deep=deep)
+
+        for name in indexes:
+            orig_idx = indexes[name]
+            copied_idx = copied[name]
+            orig_pd = (
+                orig_idx.to_pandas_index() if isinstance(orig_idx, Index) else orig_idx
+            )
+            copied_pd = (
+                copied_idx.to_pandas_index()
+                if isinstance(copied_idx, Index)
+                else copied_idx
+            )
+            assert index_vars[name]._data.array is copied_pd
+            if deep:
+                assert index_vars[name]._data.array is not orig_pd
+
+    def test_copy_indexes_custom_create_variables_uses_copied_index(self) -> None:
+        class CopyTrackingIndex(Index):
+            def __init__(self, label: str) -> None:
+                self.label = label
+
+            def create_variables(self, variables=None):
+                return {"x": Variable("x", [1, 2], attrs={"owner_id": id(self)})}
+
+        orig = CopyTrackingIndex("a")
+        indexes = Indexes({"x": orig}, {"x": Variable("x", [1, 2])}, index_type=Index)
+        copied, index_vars = indexes.copy_indexes(deep=True)
+
+        assert index_vars["x"].attrs["owner_id"] == id(copied["x"])
+        assert index_vars["x"].attrs["owner_id"] != id(orig)
+
 
 def test_safe_cast_to_index() -> None:
     dates = pd.date_range("2000-01-01", periods=10)
