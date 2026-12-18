@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import unicodedata
-from collections.abc import Hashable, Mapping
+from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
@@ -102,8 +102,8 @@ def encode_nc3_attr_value(value):
     return value
 
 
-def encode_nc3_attrs(attrs: Mapping[Hashable, Any]) -> dict[Hashable, Any]:
-    encoded = {}
+def encode_nc3_attrs[K](attrs: Mapping[K, Any]) -> dict[K, Any]:
+    encoded: dict[K, Any] = {}
     for k, v in attrs.items():
         try:
             encoded[k] = encode_nc3_attr_value(v)

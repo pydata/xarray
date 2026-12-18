@@ -602,7 +602,7 @@ class AbstractWritableDataStore(AbstractDataStore):
             variables, check_encoding_set, writer, unlimited_dims=unlimited_dims
         )
 
-    def set_attributes(self, attributes: Mapping[Hashable, Any]) -> None:
+    def set_attributes(self, attributes: Mapping[Any, Any]) -> None:
         """Set the dataset attributes on the data store.
 
         This provides a centralized method to set the dataset attributes on the
