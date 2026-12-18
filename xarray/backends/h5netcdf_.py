@@ -472,9 +472,13 @@ class H5NetCDFStore(WritableCFDataStore):
             nc4_var = self.ds[name]
 
         for k, v in attrs.items():
-            if self.format == "NETCDF4_CLASSIC":
-                v = encode_nc3_attr_value(v)
-            nc4_var.attrs[k] = v
+            try:
+                if self.format == "NETCDF4_CLASSIC":
+                    v = encode_nc3_attr_value(v)
+                nc4_var.attrs[k] = v
+            except Exception as e:
+                e.add_note(f"Raised while setting attribute {k!r} with value {v!r}")
+                raise
 
         target = H5NetCDFArrayWrapper(name, self)
 

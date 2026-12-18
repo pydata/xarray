@@ -778,7 +778,12 @@ class NetCDF4DataStore(WritableCFDataStore):
             default_args.pop("_FillValue", None)
             nc4_var = self.ds.createVariable(**default_args)
 
-        nc4_var.setncatts(attrs)
+        for k, v in attrs.items():
+            try:
+                nc4_var.setncattr(k, v)
+            except Exception as e:
+                e.add_note(f"Raised while setting attribute {k!r} with value {v!r}")
+                raise
 
         target = NetCDF4ArrayWrapper(name, self)
 

@@ -100,7 +100,14 @@ def encode_nc3_attr_value(value):
 
 
 def encode_nc3_attrs(attrs):
-    return {k: encode_nc3_attr_value(v) for k, v in attrs.items()}
+    encoded = {}
+    for k, v in attrs.items():
+        try:
+            encoded[k] = encode_nc3_attr_value(v)
+        except Exception as e:
+            e.add_note(f"Raised while encoding attribute {k!r} with value {v!r}")
+            raise
+    return encoded
 
 
 def _maybe_prepare_times(var):

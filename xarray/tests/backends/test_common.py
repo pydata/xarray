@@ -3,7 +3,8 @@ from __future__ import annotations
 import io
 import re
 from collections.abc import Callable
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
 
 import numpy as np
 import pytest
@@ -70,6 +71,48 @@ def test_encoding_failure_note():
         ),
     ):
         ds.to_netcdf(f, engine="scipy")
+
+
+@pytest.mark.parametrize(
+    "engine",
+    [
+        pytest.param("netcdf4", marks=requires_netCDF4),
+        pytest.param("h5netcdf", marks=requires_h5netcdf),
+        pytest.param("scipy", marks=requires_scipy),
+    ],
+)
+def test_set_dataset_attribute_failure_note(
+    tmp_path: Path, engine: Literal["netcdf4", "h5netcdf", "scipy"]
+) -> None:
+    ds = xr.Dataset({"x": ("a", [1, 2])}, attrs={"creator_name": "caf\udce9"})
+    path = tmp_path / "test.nc"
+    with pytest.raises(
+        UnicodeEncodeError,
+        match=re.escape(
+            "Raised while setting attribute 'creator_name' with value 'caf\\udce9'"
+        ),
+    ):
+        ds.to_netcdf(path, engine=engine)
+
+
+@pytest.mark.parametrize(
+    "engine",
+    [
+        pytest.param("netcdf4", marks=requires_netCDF4),
+        pytest.param("h5netcdf", marks=requires_h5netcdf),
+        pytest.param("scipy", marks=requires_scipy),
+    ],
+)
+def test_set_variable_attribute_failure_note(
+    tmp_path: Path, engine: Literal["netcdf4", "h5netcdf", "scipy"]
+) -> None:
+    ds = xr.Dataset({"x": ("a", [1, 2], {"creator_name": "caf\udce9"})})
+    path = tmp_path / "test.nc"
+    with pytest.raises(UnicodeEncodeError) as exc_info:
+        ds.to_netcdf(path, engine=engine)
+    notes = "\n".join(getattr(exc_info.value, "__notes__", []))
+    assert "'creator_name'" in notes
+    assert "'x'" in notes
 
 
 class TestCommon:

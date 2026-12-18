@@ -608,7 +608,11 @@ class AbstractWritableDataStore(AbstractDataStore):
             Dictionary of key/value (attribute name / attribute) pairs
         """
         for k, v in attributes.items():
-            self.set_attribute(k, v)
+            try:
+                self.set_attribute(k, v)
+            except Exception as e:
+                e.add_note(f"Raised while setting attribute {k!r} with value {v!r}")
+                raise
 
     def set_variables(self, variables, check_encoding_set, writer, unlimited_dims=None):
         """Set the variables on the data store.
@@ -631,9 +635,13 @@ class AbstractWritableDataStore(AbstractDataStore):
         for vn, v in variables.items():
             name = _encode_variable_name(vn)
             check = vn in check_encoding_set
-            target, source = self.prepare_variable(
-                name, v, check, unlimited_dims=unlimited_dims
-            )
+            try:
+                target, source = self.prepare_variable(
+                    name, v, check, unlimited_dims=unlimited_dims
+                )
+            except Exception as e:
+                e.add_note(f"Raised while preparing variable {vn!r}")
+                raise
 
             writer.add(source, target)
 
