@@ -2369,6 +2369,10 @@ class Dataset(
             Nested dictionary with variable names as keys and dictionaries of
             variable specific encodings as values, e.g.,
             ``{"my_variable": {"dtype": "int16", "scale_factor": 0.1,}, ...}``
+            For Zarr v3, options such as ``chunks``, ``fill_value``,
+            ``compressors``, ``filters``, ``serializer``, ``shards``, and
+            ``chunk_key_encoding`` may also be provided. See "Zarr Compressors
+            and Filters" in the I/O user guide for details.
         compute : bool, default: True
             If True write array data immediately, otherwise return a
             ``dask.delayed.Delayed`` object that can be computed to write
