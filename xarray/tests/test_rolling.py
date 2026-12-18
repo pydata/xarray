@@ -235,9 +235,6 @@ class TestDataArrayRolling:
         # Using assert_allclose because we get tiny (1e-17) differences in numbagg.
         np.testing.assert_allclose(actual.values, expected)
 
-        with pytest.warns(FutureWarning, match="Reductions are applied"):
-            getattr(rolling_obj, name)(dim="time")
-
         # Test center
         rolling_obj = da.rolling(time=7, center=center)
         actual = getattr(rolling_obj, name)()["time"]
@@ -267,9 +264,6 @@ class TestDataArrayRolling:
         # dask version
         rolling_obj = da.rolling(time=window, min_periods=min_periods, center=center)
         actual = getattr(rolling_obj, name)().load()
-        if name != "count":
-            with pytest.warns(FutureWarning, match="Reductions are applied"):
-                getattr(rolling_obj, name)(dim="time")
         # numpy version
         rolling_obj = da.load().rolling(
             time=window, min_periods=min_periods, center=center
@@ -708,6 +702,43 @@ class TestDataArrayRolling:
             match="Passing the 'keepdims' kwarg to reduction is not supported and will be ignored.",
         ):
             getattr(da.rolling(x=3), func)(keepdims=True)
+
+    @pytest.mark.parametrize(
+        "func",
+        [
+            "argmax",
+            "argmin",
+            "max",
+            "mean",
+            "median",
+            "min",
+            "prod",
+            "std",
+            "sum",
+            "var",
+        ],
+    )
+    def test_rolling_dim_kwarg_raises(
+        self, func: str, use_dask: bool, compute_backend: str | None
+    ) -> None:
+        da = DataArray(np.arange(10, dtype=float), dims="x")
+        if use_dask:
+            da = da.chunk({"x": 5})
+        with pytest.raises(
+            TypeError,
+            match=r"Passing the 'dim' kwarg to reduction operations is not supported\.",
+        ):
+            getattr(da.rolling(x=3), func)(dim="x")
+
+    def test_rolling_reduce_dim_kwarg_raises(self, use_dask: bool) -> None:
+        da = DataArray(np.arange(10, dtype=float), dims="x")
+        if use_dask:
+            da = da.chunk({"x": 5})
+        with pytest.raises(
+            TypeError,
+            match=r"Passing the 'dim' kwarg to reduction operations is not supported\.",
+        ):
+            da.rolling(x=3).reduce(np.mean, dim="x")
 
 
 @requires_numbagg
@@ -1161,6 +1192,42 @@ class TestDatasetRolling:
             match="Passing the 'keepdims' kwarg to reduction is not supported and will be ignored.",
         ):
             getattr(ds.rolling(x=3), func)(keepdims=True)
+
+    @pytest.mark.parametrize("func", ["mean", "sum", "std"])
+    def test_rolling_dim_kwarg_raises(
+        self, func: str, use_dask: bool, compute_backend: str | None
+    ) -> None:
+        ds = Dataset({"da": ("x", np.arange(10, dtype=float))})
+        if use_dask:
+            ds = ds.chunk({"x": 5})
+        with pytest.raises(
+            TypeError,
+            match=r"Passing the 'dim' kwarg to reduction operations is not supported\.",
+        ):
+            getattr(ds.rolling(x=3), func)(dim="x")
+
+    def test_rolling_dim_kwarg_raises_without_matching_var(self) -> None:
+        ds = Dataset({"a": ("y", [1.0, 2.0])}, coords={"x": [0, 1, 2]})
+        with pytest.raises(
+            TypeError,
+            match=r"Passing the 'dim' kwarg to reduction operations is not supported\.",
+        ):
+            ds.rolling(x=2).mean(dim="x")
+        with pytest.raises(
+            TypeError,
+            match=r"Passing the 'dim' kwarg to reduction operations is not supported\.",
+        ):
+            ds.rolling(x=2).reduce(np.mean, dim="x")
+
+    def test_rolling_reduce_dim_kwarg_raises(self, use_dask: bool) -> None:
+        ds = Dataset({"da": ("x", np.arange(10, dtype=float))})
+        if use_dask:
+            ds = ds.chunk({"x": 5})
+        with pytest.raises(
+            TypeError,
+            match=r"Passing the 'dim' kwarg to reduction operations is not supported\.",
+        ):
+            ds.rolling(x=3).reduce(np.mean, dim="x")
 
 
 @requires_numbagg
