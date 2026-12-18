@@ -617,3 +617,19 @@ def test_h5netcdf_storage_options() -> None:
             storage_options={"skip_instance_cache": False},
         ) as ds:
             assert_identical(xr.concat([ds1, ds2], dim="time", data_vars="all"), ds)
+
+
+@requires_h5netcdf
+def test_to_netcdf_netcdf4_classic_default_engine(tmp_path: Path) -> None:
+    ds = create_test_data()
+    buf = BytesIO()
+    ds.to_netcdf(buf, format="NETCDF4_CLASSIC")
+    buf.seek(0)
+    with open_dataset(buf, engine="h5netcdf") as actual:
+        assert_identical(ds, actual)
+
+    path = tmp_path / "classic.nc"
+    with xr.set_options(netcdf_engine_order=["h5netcdf", "netcdf4", "scipy"]):
+        ds.to_netcdf(path, format="NETCDF4_CLASSIC")
+    with open_dataset(path, engine="h5netcdf") as actual:
+        assert_identical(ds, actual)
