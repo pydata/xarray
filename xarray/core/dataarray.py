@@ -6941,6 +6941,9 @@ class DataArray(
 
         Wraps :py:func:`scipy.optimize.curve_fit` with :py:func:`~xarray.apply_ufunc`.
 
+        For datetime64 dependent values, convert them to numeric values in the
+        desired units before fitting. Datetime64 coordinates are supported.
+
         Parameters
         ----------
         coords : Hashable, DataArray, or sequence of DataArray or Hashable
