@@ -8240,6 +8240,32 @@ class TestDataset:
         assert out.sel(degree=0).item() == pytest.approx(1.5)
         assert out.sel(degree=1).item() == pytest.approx(0.5)
 
+    def test_polyfit_timedelta_data(self) -> None:
+        # GH:issue:12062
+        da = xr.DataArray(
+            np.array([10, 20, "NaT", 40], dtype="timedelta64[s]"),
+            dims="x",
+            coords={"x": [0.0, 1.0, 2.0, 3.0]},
+        )
+        actual = da.polyfit("x", 1).polyfit_coefficients
+        # The timedelta values are fitted as numbers in seconds, without
+        # subtracting an offset: the line through the valid points is
+        # 10 * x + 10.
+        np.testing.assert_allclose(actual.values, [10.0, 10.0])
+
+    def test_polyfit_datetime_data(self) -> None:
+        # GH:issue:12062
+        da = xr.DataArray(
+            np.array(
+                ["2000-01-01", "2000-01-02", "2000-01-03", "2000-01-04"],
+                dtype="datetime64[s]",
+            ),
+            dims="x",
+            coords={"x": [0.0, 1.0, 2.0, 3.0]},
+        )
+        with pytest.raises(TypeError, match="datetime64 data variables"):
+            da.polyfit("x", 1)
+
     def test_polyfit_warnings(self) -> None:
         ds = create_test_data(seed=1)
 
