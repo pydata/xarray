@@ -3,6 +3,7 @@ from __future__ import annotations
 import gzip
 import io
 import os
+import stat
 from collections.abc import Iterable, Mapping
 from typing import (
     IO,
@@ -184,9 +185,17 @@ def _unlink_if_mmapped(filename: str) -> None:
         open_files = [*FILE_CACHE.values(), *_EVICTED_PINNED.values()]
     for file in open_files:
         if isinstance(file, scipy.io.netcdf_file) and file.use_mmap:
-            stat = os.fstat(file.fp.fileno())
-            if (stat.st_dev, stat.st_ino) == identity:
-                os.unlink(filename)
+            file_stat = os.fstat(file.fp.fileno())
+            if (file_stat.st_dev, file_stat.st_ino) == identity:
+                # unlink the target of a symlink, so that writing through the
+                # symlink still creates the new file at the target
+                path = os.path.realpath(filename)
+                permissions = stat.S_IMODE(file_stat.st_mode)
+                os.unlink(path)
+                # recreate the file with its permissions, which netcdf_file then
+                # truncates, instead of creating it with the default permissions
+                os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+                os.chmod(path, permissions)
                 return
 
 

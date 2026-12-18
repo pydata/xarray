@@ -304,6 +304,38 @@ def test_scipy_overwrite_open_dataset_does_not_corrupt_memory(tmp_path: Path) ->
 
 
 @requires_scipy
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges")
+def test_scipy_overwrite_open_dataset_through_symlink(tmp_path: Path) -> None:
+    # GH10418: the symlink must be kept and the new data written to its target
+    target = tmp_path / "target.nc"
+    link = tmp_path / "link.nc"
+    original = Dataset({"y": ("dim", np.arange(100.0))})
+    replacement = Dataset({"z": 1})
+    original.to_netcdf(target, engine="scipy")
+    link.symlink_to(target)
+
+    with open_dataset(link, engine="scipy") as lazy:
+        replacement.to_netcdf(link, engine="scipy")
+        assert_identical(lazy, original)
+    assert link.is_symlink()
+    with open_dataset(target, engine="scipy") as reopened:
+        assert_identical(reopened, replacement)
+
+
+@requires_scipy
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def test_scipy_overwrite_open_dataset_keeps_permissions(tmp_path: Path) -> None:
+    # GH10418: the file is recreated, which must not change its permissions
+    path = tmp_path / "private.nc"
+    Dataset({"y": ("dim", np.arange(100.0))}).to_netcdf(path, engine="scipy")
+    path.chmod(0o600)
+
+    with open_dataset(path, engine="scipy"):
+        Dataset({"z": 1}).to_netcdf(path, engine="scipy")
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+@requires_scipy
 def test_scipy_load_then_overwrite(tmp_path: Path) -> None:
     path = tmp_path / "data.nc"
     original = Dataset({"x": ("a", [1, 2, 3])})
