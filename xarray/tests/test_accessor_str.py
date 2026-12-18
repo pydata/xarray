@@ -2249,21 +2249,19 @@ def test_pad_center_ljust_rjust_fillchar(dtype) -> None:
     assert result.dtype == expected.dtype
     assert_equal(result, expected)
 
-    # If fillchar is not a charatter, normal str raises TypeError
-    # 'aaa'.ljust(5, 'XY')
-    # TypeError: must be char, not str
-    template = "fillchar must be a character, not {dtype}"
+    # a fillchar longer than one character is rejected
+    msg = "fillchar must be a single character"
 
-    with pytest.raises(TypeError, match=template.format(dtype="str")):
+    with pytest.raises(TypeError, match=msg):
         values.str.center(5, fillchar="XY")
 
-    with pytest.raises(TypeError, match=template.format(dtype="str")):
+    with pytest.raises(TypeError, match=msg):
         values.str.ljust(5, fillchar="XY")
 
-    with pytest.raises(TypeError, match=template.format(dtype="str")):
+    with pytest.raises(TypeError, match=msg):
         values.str.rjust(5, fillchar="XY")
 
-    with pytest.raises(TypeError, match=template.format(dtype="str")):
+    with pytest.raises(TypeError, match=msg):
         values.str.pad(5, fillchar="XY")
 
 
