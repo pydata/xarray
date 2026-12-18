@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import collections.abc
 import copy
-import inspect
 import math
 from collections import defaultdict
-from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
-from typing import TYPE_CHECKING, Any, cast, overload, override
+from collections.abc import Hashable, Iterable, Iterator, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, cast, override
 
 import numpy as np
 import pandas as pd
@@ -356,15 +355,9 @@ class Index:
         """
         raise NotImplementedError(f"{self!r} doesn't support re-indexing labels")
 
-    @overload
-    def equals(self, other: Index) -> bool: ...
-
-    @overload
     def equals(
         self, other: Index, *, exclude: frozenset[Hashable] | None = None
-    ) -> bool: ...
-
-    def equals(self, other: Index, **kwargs) -> bool:
+    ) -> bool:
         """Compare this index with another index of the same type.
 
         Implementation is optional but required in order to support alignment.
@@ -2077,36 +2070,6 @@ def default_indexes(
     return indexes
 
 
-def _wrap_index_equals(
-    index: Index,
-) -> Callable[[Index, frozenset[Hashable]], bool]:
-    # TODO: remove this Index.equals() wrapper (backward compatibility)
-
-    sig = inspect.signature(index.equals)
-
-    if len(sig.parameters) == 1:
-        index_cls_name = type(index).__module__ + "." + type(index).__qualname__
-        emit_user_level_warning(
-            f"the signature ``{index_cls_name}.equals(self, other)`` is deprecated. "
-            f"Please update it to "
-            f"``{index_cls_name}.equals(self, other, *, exclude=None)`` "
-            f"or kindly ask the maintainers of ``{index_cls_name}`` to do it. "
-            "See documentation of xarray.Index.equals() for more info.",
-            FutureWarning,
-        )
-        exclude_kwarg = False
-    else:
-        exclude_kwarg = True
-
-    def equals_wrapper(other: Index, exclude: frozenset[Hashable]) -> bool:
-        if exclude_kwarg:
-            return index.equals(other, exclude=exclude)
-        else:
-            return index.equals(other)
-
-    return equals_wrapper
-
-
 def indexes_equal(
     index: Index,
     other_index: Index,
@@ -2227,10 +2190,9 @@ def indexes_all_equal(
 
     same_type = all(type(indexes[0]) is type(other_idx) for other_idx in indexes[1:])
     if same_type:
-        index_equals_func = _wrap_index_equals(indexes[0])
         try:
             not_equal = any(
-                not index_equals_func(other_idx, exclude_dims)
+                not indexes[0].equals(other_idx, exclude=exclude_dims)
                 for other_idx in indexes[1:]
             )
         except NotImplementedError:

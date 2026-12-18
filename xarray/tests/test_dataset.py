@@ -2945,19 +2945,18 @@ class TestDataset:
         with pytest.raises(AlignmentError, match="cannot exclude dimension"):
             xr.align(ds1, ds2, join="override", exclude="y")
 
-    def test_align_index_equals_future_warning(self) -> None:
-        # TODO: remove this test once the deprecation cycle is completed
-        class DeprecatedEqualsSignatureIndex(PandasIndex):
+    def test_align_index_equals_without_exclude_raises(self) -> None:
+        class LegacyEqualsSignatureIndex(PandasIndex):
             def equals(self, other: Index) -> bool:  # type: ignore[override]
                 return super().equals(other, exclude=None)
 
         ds = (
             Dataset(coords={"x": [1, 2]})
             .drop_indexes("x")
-            .set_xindex("x", DeprecatedEqualsSignatureIndex)
+            .set_xindex("x", LegacyEqualsSignatureIndex)
         )
 
-        with pytest.warns(FutureWarning, match=r"signature.*deprecated"):
+        with pytest.raises(TypeError, match="exclude"):
             xr.align(ds, ds.copy(), join="exact")
 
     def test_broadcast(self) -> None:

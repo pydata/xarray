@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Hashable, Iterable, Mapping
-from typing import Any, overload
+from typing import Any
 
 import numpy as np
 
@@ -67,15 +67,9 @@ class CoordinateTransform:
         """
         raise NotImplementedError
 
-    @overload
-    def equals(self, other: CoordinateTransform) -> bool: ...
-
-    @overload
     def equals(
         self, other: CoordinateTransform, *, exclude: frozenset[Hashable] | None = None
-    ) -> bool: ...
-
-    def equals(self, other: CoordinateTransform, **kwargs) -> bool:
+    ) -> bool:
         """Check equality with another CoordinateTransform of the same kind.
 
         Parameters
