@@ -109,6 +109,9 @@ def test_get_default_netcdf_write_engine() -> None:
     engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4")
     assert engine == "h5netcdf"
 
+    engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
+    assert engine == "h5netcdf"
+
     engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF3_CLASSIC")
     assert engine == "scipy"
 
@@ -122,6 +125,9 @@ def test_get_default_netcdf_write_engine() -> None:
         engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4")
         assert engine == "h5netcdf"
 
+        engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
+        assert engine == "h5netcdf"
+
         engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF3_CLASSIC")
         assert engine == "scipy"
 
@@ -133,9 +139,12 @@ def test_get_default_netcdf_write_engine() -> None:
         assert engine == "h5netcdf"
 
         engine = get_default_netcdf_write_engine("", format="NETCDF4_CLASSIC")
-        assert engine == "netcdf4"
+        assert engine == "h5netcdf"
 
         engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4")
+        assert engine == "h5netcdf"
+
+        engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
         assert engine == "h5netcdf"
 
         engine = get_default_netcdf_write_engine("", format="NETCDF3_CLASSIC")
@@ -157,6 +166,12 @@ def test_default_engine_h5netcdf(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "scipy", None)
 
     engine = get_default_netcdf_write_engine("", format=None)
+    assert engine == "h5netcdf"
+
+    engine = get_default_netcdf_write_engine("", format="NETCDF4_CLASSIC")
+    assert engine == "h5netcdf"
+
+    engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
     assert engine == "h5netcdf"
 
     with pytest.raises(

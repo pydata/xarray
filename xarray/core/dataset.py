@@ -2870,7 +2870,9 @@ class Dataset(
             else:
                 raise TypeError(type(v))
 
-    def _get_indexers_coords_and_indexes(self, indexers):
+    def _get_indexers_coords_and_indexes(
+        self, indexers: Mapping[Any, Any]
+    ) -> tuple[dict[Hashable, Variable], dict[Hashable, Index]]:
         """Extract coordinates and indexes from indexers.
 
         Only coordinate with a name different from any of self.variables will
@@ -2878,7 +2880,7 @@ class Dataset(
         """
         from xarray.core.dataarray import DataArray
 
-        coords_list = []
+        coords_list: list[Coordinates] = []
         for k, v in indexers.items():
             if isinstance(v, DataArray):
                 if v.dtype.kind == "b":
@@ -2901,10 +2903,18 @@ class Dataset(
         coords, indexes = merge_coordinates_without_align(coords_list)
         assert_coordinate_consistent(self, coords)
 
-        # silently drop the conflicted variables.
-        attached_coords = {k: v for k, v in coords.items() if k not in self._variables}
-        attached_indexes = {
-            k: v for k, v in indexes.items() if k not in self._variables
+        # silently drop the conflicted variables and any index that loses one of
+        # its coordinates; index coordinates equal to the existing ones are kept
+        attached_coords = {
+            k: v
+            for k, v in coords.items()
+            if k not in self._variables
+            or (k in indexes and self._variables[k].equals(v))
+        }
+        attached_indexes = filter_indexes_from_coords(indexes, set(attached_coords))
+        attached_coords = {
+            k: v if k in attached_indexes else v.to_base_variable()
+            for k, v in attached_coords.items()
         }
         return attached_coords, attached_indexes
 
@@ -4786,7 +4796,7 @@ class Dataset(
         return self._replace(variables, coord_names, dims=dims, indexes=indexes)
 
     def swap_dims(
-        self, dims_dict: Mapping[Any, Hashable] | None = None, **dims_kwargs
+        self, dims_dict: Mapping[Any, Hashable] | None = None, **dims_kwargs: Hashable
     ) -> Self:
         """Return a new object with swapped dimensions.
 
@@ -4869,22 +4879,39 @@ class Dataset(
         coord_names = self._coord_names.copy()
         coord_names.update({dim for dim in dims_dict.values() if dim in self.variables})
 
+        # keep the indexes whose coordinates are all along dimensions that are not
+        # swapped, all other indexes are dropped
+        kept_indexes = filter_indexes_from_coords(
+            self._indexes,
+            {
+                name
+                for name, var in self._variables.items()
+                if dims_dict.keys().isdisjoint(var.dims)
+            },
+        )
+
         variables: dict[Hashable, Variable] = {}
         indexes: dict[Hashable, Index] = {}
         for current_name, current_variable in self.variables.items():
             dims = tuple(dims_dict.get(dim, dim) for dim in current_variable.dims)
             var: Variable
-            if current_name in result_dims:
+            if current_name in kept_indexes:
+                indexes[current_name] = kept_indexes[current_name]
+                variables[current_name] = current_variable
+            elif current_name in result_dims:
                 var = current_variable.to_index_variable()
                 var.dims = dims
+                index: Index
                 if current_name in self._indexes:
-                    indexes[current_name] = self._indexes[current_name]
-                    variables[current_name] = var
+                    # its index along the old dimension was dropped above, e.g. it
+                    # was a multi-index level: index its values along the new one
+                    index = PandasIndex.from_variables({current_name: var}, options={})
+                    index_vars = index.create_variables({current_name: var})
                 else:
                     index, index_vars = create_default_index_implicit(var)
-                    indexes.update(dict.fromkeys(index_vars, index))
-                    variables.update(index_vars)
-                    coord_names.update(index_vars)
+                indexes.update(dict.fromkeys(index_vars, index))
+                variables.update(index_vars)
+                coord_names.update(index_vars)
             else:
                 var = current_variable.to_base_variable()
                 var.dims = dims
@@ -9166,6 +9193,10 @@ class Dataset(
                 coord_data = to_like_array(coord_var.data, like=v.data)
                 if _contains_datetime_like_objects(v):
                     v = datetime_to_numeric(v, datetime_unit=datetime_unit)
+                elif v.dtype.kind in "biu":
+                    # adding neighbouring samples would overflow, or act as
+                    # logical or for bool (GH12031)
+                    v = v.astype(float)
                 if cumulative:
                     integ = duck_array_ops.cumulative_trapezoid(
                         v.data, coord_data, axis=v.get_axis_num(dim)
@@ -10423,6 +10454,9 @@ class Dataset(
         """Curve fitting optimization for arbitrary functions.
 
         Wraps :py:func:`scipy.optimize.curve_fit` with :py:func:`~xarray.apply_ufunc`.
+
+        For datetime64 dependent values, convert them to numeric values in the
+        desired units before fitting. Datetime64 coordinates are supported.
 
         Parameters
         ----------
