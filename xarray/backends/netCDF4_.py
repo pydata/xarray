@@ -18,6 +18,7 @@ from xarray.backends.common import (
     BytesIOProxy,
     T_PathFileOrDataStore,
     WritableCFDataStore,
+    _attribute_note,
     _normalize_path,
     _raise_if_zarr_store,
     collect_ancestor_dimensions,
@@ -738,8 +739,12 @@ class NetCDF4DataStore(WritableCFDataStore):
 
     @override
     def prepare_variable(
-        self, name, variable: Variable, check_encoding=False, unlimited_dims=None
-    ):
+        self,
+        name: str,
+        variable: Variable,
+        check_encoding: bool = False,
+        unlimited_dims: set[str] | None = None,
+    ) -> tuple[NetCDF4ArrayWrapper, Any]:
         _ensure_no_forward_slash_in_name(name)
         attrs = {k: _force_native_endianness_attr(v) for k, v in variable.attrs.items()}
         fill_value = attrs.pop("_FillValue", None)
@@ -778,12 +783,18 @@ class NetCDF4DataStore(WritableCFDataStore):
             default_args.pop("_FillValue", None)
             nc4_var = self.ds.createVariable(**default_args)
 
-        for k, v in attrs.items():
-            try:
-                nc4_var.setncattr(k, v)
-            except Exception as e:
-                e.add_note(f"Raised while setting attribute {k!r} with value {v!r}")
-                raise
+        try:
+            nc4_var.setncatts(attrs)
+        except Exception as e:
+            # setting the attributes one by one is much slower for netCDF3 files,
+            # so only do it to find the failing attribute
+            for k, v in attrs.items():
+                try:
+                    nc4_var.setncattr(k, v)
+                except Exception:
+                    e.add_note(_attribute_note(k, v))
+                    break
+            raise
 
         target = NetCDF4ArrayWrapper(name, self)
 

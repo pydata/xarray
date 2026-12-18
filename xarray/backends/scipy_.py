@@ -398,12 +398,8 @@ class ScipyDataStore(WritableCFDataStore):
             self.ds.createVariable(name, data.dtype, [str(v) for v in variable.dims])
         scipy_var = self.ds.variables[name]
         for k, v in variable.attrs.items():
-            try:
-                self._validate_attr_key(k)
-                setattr(scipy_var, k, v)
-            except Exception as e:
-                e.add_note(f"Raised while setting attribute {k!r} with value {v!r}")
-                raise
+            self._validate_attr_key(k)
+            setattr(scipy_var, k, v)
 
         target = ScipyArrayWrapper(name, self)
 

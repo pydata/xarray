@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import reprlib
 import sys
 import time
 import traceback
@@ -488,6 +489,11 @@ class ArrayWriter:
             return delayed_store
 
 
+def _attribute_note(name: Hashable, value: Any) -> str:
+    """Note for errors raised while setting or encoding an attribute."""
+    return f"Raised while setting attribute {name!r} with value {reprlib.repr(value)}"
+
+
 class AbstractWritableDataStore(AbstractDataStore):
     __slots__ = ()
 
@@ -596,7 +602,7 @@ class AbstractWritableDataStore(AbstractDataStore):
             variables, check_encoding_set, writer, unlimited_dims=unlimited_dims
         )
 
-    def set_attributes(self, attributes):
+    def set_attributes(self, attributes: Mapping[Hashable, Any]) -> None:
         """Set the dataset attributes on the data store.
 
         This provides a centralized method to set the dataset attributes on the
@@ -611,7 +617,7 @@ class AbstractWritableDataStore(AbstractDataStore):
             try:
                 self.set_attribute(k, v)
             except Exception as e:
-                e.add_note(f"Raised while setting attribute {k!r} with value {v!r}")
+                e.add_note(_attribute_note(k, v))
                 raise
 
     def set_variables(self, variables, check_encoding_set, writer, unlimited_dims=None):

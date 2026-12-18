@@ -269,6 +269,10 @@ Bug Fixes
 - Preserve automatic char-to-string conversion for compound variables with the
   netcdf4 backend. (:issue:`1977`, :pull:`12108`).
   By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
+- Errors raised while writing an attribute to a netCDF file now include a note
+  naming the attribute and, for variable attributes, the variable
+  (:issue:`10811`, :pull:`12116`).
+  By `Valexander7 <https://github.com/Valexander7>`_.
 
 Documentation
 ~~~~~~~~~~~~~

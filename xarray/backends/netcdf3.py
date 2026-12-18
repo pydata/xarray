@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Hashable, Mapping
+from typing import Any
 
 import numpy as np
 
 from xarray import coding
+from xarray.backends.common import _attribute_note
 from xarray.core.variable import Variable
 
 # Special characters that are permitted in netCDF names except in the
@@ -99,13 +102,13 @@ def encode_nc3_attr_value(value):
     return value
 
 
-def encode_nc3_attrs(attrs):
+def encode_nc3_attrs(attrs: Mapping[Hashable, Any]) -> dict[Hashable, Any]:
     encoded = {}
     for k, v in attrs.items():
         try:
             encoded[k] = encode_nc3_attr_value(v)
         except Exception as e:
-            e.add_note(f"Raised while encoding attribute {k!r} with value {v!r}")
+            e.add_note(_attribute_note(k, v))
             raise
     return encoded
 
