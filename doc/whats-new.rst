@@ -66,6 +66,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.interpolate_na` and :py:meth:`Dataset.interpolate_na` now fill
+  gaps in ``datetime64`` and ``timedelta64`` data while preserving their dtype
+  (:issue:`12062`).
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
