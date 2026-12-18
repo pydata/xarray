@@ -6,6 +6,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+import xarray as xr
 from xarray import set_options
 from xarray.core.types import T_Chunks, T_DuckArray, T_NormalizedChunks
 from xarray.namedarray._typing import Chunks
@@ -342,3 +343,9 @@ def test_preserve_chunks_numpy_array() -> None:
         previous_chunks=(),
     )
     assert actual == ()
+
+
+def test_preserve_chunks_requires_auto_chunk_size(register_dummy_chunkmanager) -> None:
+    ds = xr.Dataset({"v": ("x", np.arange(10))})
+    with pytest.raises(NotImplementedError, match="chunks='preserve'"):
+        ds.chunk("preserve", chunked_array_type="dummy")

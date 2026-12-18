@@ -759,7 +759,8 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         """Get the default chunk size for a variable.
 
         This is used to determine the chunk size when opening a dataset with
-        ``chunks="auto"`` or when rechunking an array with ``chunks="auto"``.
+        ``chunks="auto"`` or ``chunks="preserve"`` or when rechunking an array with
+        ``chunks="auto"`` or ``chunks="preserve"``.
 
         Returns
         -------
@@ -767,7 +768,8 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
             The chunk size in bytes.
         """
         raise NotImplementedError(
-            "For 'auto' rechunking of cftime arrays, get_auto_chunk_size must be implemented by the chunk manager"
+            "get_auto_chunk_size must be implemented by the chunk manager to use "
+            "chunks='auto' with cftime arrays or chunks='preserve'"
         )
 
     @staticmethod
