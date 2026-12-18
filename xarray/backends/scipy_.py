@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import contextlib
 import gzip
 import io
 import os
@@ -30,9 +29,11 @@ from xarray.backends.common import (
 )
 from xarray.backends.file_manager import (
     _EVICTED_PINNED,
+    _PIN_LOCK,
     FILE_CACHE,
     CachingFileManager,
     DummyFileManager,
+    _file_identity,
 )
 from xarray.backends.locks import ensure_lock, get_write_lock
 from xarray.backends.netcdf3 import (
@@ -167,43 +168,26 @@ class _PickleWorkaround:
             cls._initialized = True
 
 
-def _unlink_if_mmapped_in_cache(filename: str | os.PathLike[Any]) -> None:
-    """Unlink ``filename`` before ``mode='w'`` if an open mmapped scipy file references it.
+def _unlink_if_mmapped(filename: str) -> None:
+    """Unlink ``filename`` if an open, memory-mapped scipy file reads from it.
 
-    ``scipy.io.netcdf_file(..., mode='w')`` truncates an existing file in place,
-    which corrupts or triggers a SIGBUS in any live memory-mapped reader.
-    Unlinking first lets existing mmapped handles keep reading the old inode
-    while the new write creates a fresh inode.
+    ``netcdf_file(mode="w")`` truncates the file in place, which corrupts open
+    memory-mapped readers or crashes them with SIGBUS. After unlinking, they keep
+    reading the old file and the new file is written to a new inode.
     """
     import scipy.io
 
-    try:
-        target_stat = os.stat(filename)
-    except OSError:
+    identity = _file_identity(filename)
+    if identity is None:
         return
-
-    is_mmapped = False
-    with FILE_CACHE._lock:
-        open_files = (*FILE_CACHE._cache.values(), *_EVICTED_PINNED.values())
-        for cached in open_files:
-            if not isinstance(cached, scipy.io.netcdf_file):
-                continue
-            if not getattr(cached, "use_mmap", False):
-                continue
-            fp = getattr(cached, "fp", None)
-            if fp is None or fp.closed:
-                continue
-            try:
-                open_stat = os.fstat(fp.fileno())
-            except (AttributeError, OSError, ValueError):
-                continue
-            if os.path.samestat(target_stat, open_stat):
-                is_mmapped = True
-                break
-
-    if is_mmapped:
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(filename)
+    with _PIN_LOCK:
+        open_files = [*FILE_CACHE.values(), *_EVICTED_PINNED.values()]
+    for file in open_files:
+        if isinstance(file, scipy.io.netcdf_file) and file.use_mmap:
+            stat = os.fstat(file.fp.fileno())
+            if (stat.st_dev, stat.st_ino) == identity:
+                os.unlink(filename)
+                return
 
 
 def _open_scipy_netcdf(
@@ -262,8 +246,8 @@ def _open_scipy_netcdf(
             else:
                 raise
 
-    if mode == "w" and isinstance(filename, str | os.PathLike):
-        _unlink_if_mmapped_in_cache(filename)
+    if mode == "w" and isinstance(filename, str):
+        _unlink_if_mmapped(filename)
 
     try:
         return netcdf_file(filename, mode=mode, mmap=mmap, version=version)

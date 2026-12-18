@@ -269,6 +269,10 @@ Bug Fixes
 - Preserve automatic char-to-string conversion for compound variables with the
   netcdf4 backend. (:issue:`1977`, :pull:`12108`).
   By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
+- Overwriting a netCDF3 file with ``engine="scipy"`` while it is still open lazily
+  no longer corrupts the open dataset or crashes Python with a ``SIGBUS``; the file
+  is now unlinked before it is written (:issue:`10418`, :pull:`12107`).
+  By `Som Samantray <https://github.com/SomSamantray>`_.
 
 Documentation
 ~~~~~~~~~~~~~
