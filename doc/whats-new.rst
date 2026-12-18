@@ -134,7 +134,8 @@ Bug Fixes
   :py:class:`~xarray.core.extension_array.PandasExtensionArray` (such as
   ``Categorical``, ``Interval``, ``Period``, or nullable ``Int64`` arrays) now
   returns a 0-D NumPy scalar array instead of a broken 0-D pandas
-  ``ExtensionArray`` (:issue:`12111`).
+  ``ExtensionArray`` (:issue:`12111`, :pull:`12112`).
+  By `musaaak <https://github.com/musaaak>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
