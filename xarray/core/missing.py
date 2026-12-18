@@ -481,8 +481,8 @@ def _import_interpolant(interpolant, method):
 
 
 def _get_interpolator(
-    method: InterpOptions, vectorizeable_only: bool = False, **kwargs
-):
+    method: InterpOptions, vectorizeable_only: bool = False, **kwargs: Any
+) -> tuple[Interpolator, dict[str, Any]]:
     """Select the appropriate interpolator class.
 
     Returns interpolator class and keyword arguments for the class.
@@ -507,6 +507,10 @@ def _get_interpolator(
             interp_class = ScipyInterpolator
         elif method == "barycentric":
             kwargs.update(axis=-1)
+            if "rng" not in kwargs and "random_state" not in kwargs:
+                # scipy permutes the points randomly to compute the weights; use a
+                # fixed seed instead of numpy's global RNG for reproducible results
+                kwargs["rng"] = 0
             interp_class = _import_interpolant("BarycentricInterpolator", method)
         elif method in ["krogh", "krog"]:
             kwargs.update(axis=-1)

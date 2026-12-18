@@ -269,6 +269,11 @@ Bug Fixes
 - Preserve automatic char-to-string conversion for compound variables with the
   netcdf4 backend. (:issue:`1977`, :pull:`12108`).
   By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
+- :py:meth:`DataArray.interpolate_na` and :py:meth:`Dataset.interpolate_na` with
+  ``method="barycentric"`` no longer depend on NumPy's global random state, and no
+  longer raise a ``FutureWarning`` with upcoming SciPy versions when it was seeded
+  with ``np.random.seed`` (:issue:`12113`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 Documentation
 ~~~~~~~~~~~~~
