@@ -31,7 +31,9 @@ from xarray.tests import (
     assert_array_equal,
     assert_equal,
     assert_no_warnings,
+    dask_array_api,
     dask_array_type,
+    raise_if_dask_computes,
     requires_cartopy,
     requires_cftime,
     requires_dask,
@@ -1396,6 +1398,12 @@ class Common2dMixin:
 
         self.plotmethod = getattr(self.darray.plot, self.plotfunc.__name__)
 
+    @requires_dask
+    def test_compute_plot_inputs_together(self) -> None:
+        da = self.darray.assign_coords(lon=self.darray.x, lat=self.darray.y).chunk()
+        with raise_if_dask_computes(max_computes=1):
+            self.plotfunc(da, x="lon", y="lat")
+
     def test_label_names(self) -> None:
         self.plotmethod()
         assert "x_long_name [x_units]" == plt.gca().get_xlabel()
@@ -1993,6 +2001,44 @@ class TestContour(Common2dMixin, PlotTestCase):
 
 class TestPcolormesh(Common2dMixin, PlotTestCase):
     plotfunc = staticmethod(xplt.pcolormesh)
+
+    @requires_dask
+    @pytest.mark.parametrize("lazy_data", [True, False])
+    def test_shared_coordinate_computation(self, lazy_data: bool) -> None:
+        import dask
+
+        self.darray[0, 0] = np.nan
+        tile = np.stack([self.darray.x2d, self.darray.y2d, self.darray])
+        reads: list[str] = []
+
+        def read(name: str) -> np.ndarray:
+            reads.append(name)
+            return tile
+
+        def source(name: str) -> Any:
+            return dask_array_api.from_delayed(
+                dask.delayed(read)(name), shape=tile.shape, dtype=tile.dtype
+            )
+
+        shared = source("shared")
+        dims = self.darray.dims
+        da = self.darray.copy(data=shared[2] if lazy_data else self.darray.data)
+        da = da.assign_coords(
+            x2d=(dims, shared[0]),
+            y2d=(dims, shared[1]),
+            unused=(dims, source("unused")[0]),
+        )
+        with dask.config.set(scheduler="synchronous"):
+            actual = da.plot.pcolormesh(x="x2d", y="y2d")
+
+        assert reads == ["shared"]
+        assert isinstance(da.x2d.data, dask_array_type)
+        expected = self.plotmethod(x="x2d", y="y2d")
+        assert_array_equal(actual.get_coordinates(), expected.get_coordinates())
+        values = actual.get_array()
+        assert isinstance(values, np.ma.MaskedArray)
+        assert_array_equal(values.mask, expected.get_array().mask)
+        assert_array_equal(values, expected.get_array())
 
     def test_primitive_artist_returned(self) -> None:
         artist = self.plotmethod()

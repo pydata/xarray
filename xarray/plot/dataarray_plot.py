@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from xarray.core.utils import attempt_import, emit_user_level_warning
+from xarray.namedarray.utils import is_duck_dask_array
 from xarray.plot.facetgrid import _easy_facetgrid
 from xarray.plot.utils import (
     _CYCLE_PROPS,
@@ -1758,12 +1759,18 @@ artist :
         if dims != darray.dims:
             darray = darray.transpose(*dims, transpose_coords=True)
 
-        # better to pass the ndarrays directly to plotting functions
+        plot_array = darray
+        chunked = [a for a in (xval, yval, darray) if a.chunks is not None]
+        if len(chunked) > 1 and all(is_duck_dask_array(a.data) for a in chunked):
+            # Share Dask tasks without loading unrelated coordinates.
+            plot_array = darray._replace(
+                coords={xlab: xval.variable, ylab: yval.variable}, indexes={}
+            ).compute()
+            xval, yval = plot_array[xlab], plot_array[ylab]
+
         xvalnp = xval.to_numpy()
         yvalnp = yval.to_numpy()
-
-        # Pass the data as a masked ndarray too
-        zval = darray.to_masked_array(copy=False)
+        zval = plot_array.to_masked_array(copy=False)
 
         # Replace pd.Intervals if contained in xval or yval.
         xplt, xlab_extra = _resolve_intervals_2dplot(xvalnp, plotfunc.__name__)

@@ -296,6 +296,9 @@ Documentation
 
 Performance
 ~~~~~~~~~~~
+- Two-dimensional plots now compute Dask-backed coordinates and data together
+  to avoid repeating shared tasks (:issue:`5589`).
+  By `Yoruxyv <https://github.com/Yoruxyv>`_.
 - :py:func:`apply_ufunc` with ``vectorize`` set to a list of dimensions, and
   vectorized :py:meth:`DataArray.interp`, loop over these dimensions with less
   overhead, as fast as ``vectorize=True`` (:pull:`12061`).
