@@ -839,7 +839,7 @@ class DataArray(
 
         See Also
         --------
-        ndarray.dtype
+        numpy.ndarray.dtype
         numpy.dtype
         """
         return self.variable.dtype
@@ -1021,11 +1021,10 @@ class DataArray(
             if isinstance(value, DataArray):
                 assert_coordinate_consistent(value, obj.coords.variables)
                 value = value.variable
-            # DataArray key -> Variable key
-            key = {
-                k: v.variable if isinstance(v, DataArray) else v
-                for k, v in self._item_key_to_dict(key).items()
-            }
+            # convert DataArray and (dims, data) keys to Variables, as in isel
+            key = dict(
+                self._to_temp_dataset()._validate_indexers(self._item_key_to_dict(key))
+            )
             self.variable[key] = value
 
     def __delitem__(self, key: Any) -> None:
@@ -1777,6 +1776,20 @@ class DataArray(
                [20, 21, 22, 23, 24]])
         Dimensions without coordinates: x, y
 
+        Selecting a single position drops the dimension:
+
+        >>> da.isel(x=2)
+        <xarray.DataArray (y: 5)> Size: 40B
+        array([10, 11, 12, 13, 14])
+        Dimensions without coordinates: y
+
+        To keep the dimension, pass a list with one position:
+
+        >>> da.isel(x=[2])
+        <xarray.DataArray (x: 1, y: 5)> Size: 40B
+        array([[10, 11, 12, 13, 14]])
+        Dimensions without coordinates: x, y
+
         >>> tgt_x = xr.DataArray(np.arange(0, 5), dims="points")
         >>> tgt_y = xr.DataArray(np.arange(0, 5), dims="points")
         >>> da = da.isel(x=tgt_x, y=tgt_y)
@@ -1921,6 +1934,25 @@ class DataArray(
                [20, 21, 22, 23, 24]])
         Coordinates:
           * x        (x) int64 40B 0 1 2 3 4
+          * y        (y) int64 40B 0 1 2 3 4
+
+        Selecting a single label drops the dimension and keeps the label as a
+        scalar coordinate:
+
+        >>> da.sel(x=2)
+        <xarray.DataArray (y: 5)> Size: 40B
+        array([10, 11, 12, 13, 14])
+        Coordinates:
+          * y        (y) int64 40B 0 1 2 3 4
+            x        int64 8B 2
+
+        To keep the dimension, pass a list with one label:
+
+        >>> da.sel(x=[2])
+        <xarray.DataArray (x: 1, y: 5)> Size: 40B
+        array([[10, 11, 12, 13, 14]])
+        Coordinates:
+          * x        (x) int64 8B 2
           * y        (y) int64 40B 0 1 2 3 4
 
         >>> tgt_x = xr.DataArray(np.linspace(0, 4, num=5), dims="points")
@@ -5843,7 +5875,7 @@ class DataArray(
         See Also
         --------
         Dataset.integrate
-        numpy.trapz : corresponding numpy function
+        numpy.trapezoid : corresponding numpy function
 
         Examples
         --------
@@ -6902,6 +6934,9 @@ class DataArray(
 
         Wraps :py:func:`scipy.optimize.curve_fit` with :py:func:`~xarray.apply_ufunc`.
 
+        For datetime64 dependent values, convert them to numeric values in the
+        desired units before fitting. Datetime64 coordinates are supported.
+
         Parameters
         ----------
         coords : Hashable, DataArray, or sequence of DataArray or Hashable
@@ -6963,6 +6998,15 @@ class DataArray(
         xarray.DataArray.xlm.modelfit
             External method from `xarray-lmfit <https://xarray-lmfit.readthedocs.io/>`_
             with more curve fitting functionality.
+
+        Notes
+        -----
+        Datetime and cftime coordinates are passed to `func` as float nanoseconds
+        since 1970-01-01, as in :py:meth:`DataArray.polyfit`, and the coefficients
+        refer to that scale. To fit in other units or relative to another origin,
+        convert the coordinate first, e.g. to fit along days since the first time:
+        ``da.curvefit((t - t[0]) / np.timedelta64(1, "D"), func, reduce_dims="time")``
+        with ``t = da.time``.
 
         Examples
         --------
@@ -7368,10 +7412,10 @@ class DataArray(
         Notes
         -----
         :doc:`xarray-tutorial:intermediate/computation/01-high-level-computation-patterns`
-            Tutorial on :py:func:`~xarray.DataArray.Groupby` for windowed computation
+            Tutorial on :py:meth:`~xarray.DataArray.groupby` for windowed computation
 
         :doc:`xarray-tutorial:fundamentals/03.2_groupby_with_xarray`
-            Tutorial on :py:func:`~xarray.DataArray.Groupby` demonstrating reductions, transformation and comparison with :py:func:`~xarray.DataArray.resample`
+            Tutorial on :py:meth:`~xarray.DataArray.groupby` demonstrating reductions, transformation and comparison with :py:func:`~xarray.DataArray.resample`
 
         Examples
         --------

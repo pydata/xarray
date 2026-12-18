@@ -77,16 +77,97 @@ def test_dask() -> None:
         pytest.param(lambda s: s.repeat(2), id="repeat"),
         pytest.param(lambda s: s.find("b", 1), id="find"),
         pytest.param(lambda s: s.contains("b", regex=False), id="contains"),
+        pytest.param(lambda s: s.upper(), id="upper"),
+        pytest.param(lambda s: s.title(), id="title"),
+        pytest.param(lambda s: s.replace("b", "BB", regex=True), id="replace-regex"),
+        pytest.param(lambda s: s.slice(1, None, 2), id="slice"),
+        pytest.param(lambda s: s.slice_replace(1, 2, "XYZ"), id="slice_replace"),
+        pytest.param(lambda s: s.get(1), id="get"),
+        pytest.param(lambda s: s.get(9, default="none"), id="get-default"),
+        pytest.param(lambda s: s + "xyz", id="add"),
+        pytest.param(lambda s: s.cat("xyz", "u", sep="--"), id="cat"),
+        pytest.param(lambda s: s.pad(12, fillchar="*"), id="pad"),
+        pytest.param(lambda s: s.partition(dim="p", sep="l"), id="partition"),
+        pytest.param(lambda s: s.extract(r"(\w)(\w+)", dim="g"), id="extract"),
+        pytest.param(lambda s: s.split(dim="p", maxsplit=1), id="split"),
+        pytest.param(lambda s: s.rsplit(dim="p"), id="rsplit"),
+        pytest.param(
+            lambda s: s.extractall(r"(\w)", group_dim="g", match_dim="m"),
+            id="extractall",
+        ),
     ],
 )
-def test_dask_string_results(dtype, func: Callable) -> None:
-    # results used to be truncated to a single character with dask
-    values = xr.DataArray(["  abc ", "Hello World", "ab", ""], dims="x").astype(dtype)
+@pytest.mark.parametrize("chunks", [1, 2])
+def test_dask_string_results(
+    dtype: type[np.str_ | np.bytes_], func: Callable, chunks: int
+) -> None:
+    # results used to be truncated to the width of the first chunk, or even a
+    # single character with dask
+    values = xr.DataArray(["ab", "  abc ", "Hello World", ""], dims="x").astype(dtype)
 
     expected = func(values.str)
-    result = func(values.chunk(x=2).str).compute()
+    lazy = func(values.chunk(x=chunks).str)
+    result = lazy.compute()
 
     assert_equal(result, expected)
+    assert result.dtype == lazy.dtype
+
+
+@requires_dask
+@pytest.mark.parametrize("pattern_type", ["numpy", "dask", "labeled", "chunked"])
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda s, pat: s.extract(pat, dim=None), id="extract-single"),
+        pytest.param(lambda s, pat: s.extract(pat, dim="g"), id="extract"),
+        pytest.param(
+            lambda s, pat: s.extractall(pat, group_dim="g", match_dim="m"),
+            id="extractall",
+        ),
+    ],
+)
+def test_dask_extract_pattern_array(
+    dtype: type[np.str_ | np.bytes_], pattern_type: str, func: Callable
+) -> None:
+    values = xr.DataArray(["", "ab_abc_abcd", "xyz"], dims="x").astype(dtype)
+    patterns = xr.DataArray([r"([a-z]+)", r"(\w+?)_", r"(\w)"], dims="p").astype(dtype)
+    pat = {
+        "numpy": patterns.values,
+        "dask": patterns.chunk(p=2).data,
+        "labeled": patterns,
+        "chunked": patterns.chunk(p=1),
+    }[pattern_type]
+    # unlabeled patterns broadcast against the last dimension
+    raw = pattern_type in {"numpy", "dask"}
+    expected = func(values.str, patterns.values if raw else patterns)
+
+    actual = func(values.chunk(x=2).str, pat)
+
+    assert_identical(actual.compute(), expected)
+
+
+@pytest.mark.parametrize(
+    "patterns",
+    [
+        pytest.param([r"(a)(bc)", r"(abc)"], id="more_groups_first"),
+        pytest.param([r"(abc)", r"(a)(bc)"], id="fewer_groups_first"),
+    ],
+)
+def test_extract_mixed_group_counts(patterns: list[str], use_dask: bool) -> None:
+    # the results of patterns with fewer groups are padded with empty strings
+    values = xr.DataArray(["abc"], dims="x")
+    pat = xr.DataArray(patterns, dims="p")
+    groups = {r"(a)(bc)": ["a", "bc"], r"(abc)": ["abc", ""]}
+    expected = xr.DataArray([[groups[p] for p in patterns]], dims=("x", "p", "g"))
+    if use_dask:
+        values = values.chunk()
+        pat = pat.chunk(p=1)
+
+    actual = values.str.extract(pat, dim="g")
+    assert_identical(actual.compute(), expected)
+
+    actual = values.str.extractall(pat, group_dim="m", match_dim="g")
+    assert_identical(actual.compute(), expected.expand_dims(m=1, axis=2))
 
 
 def test_count(dtype) -> None:
@@ -3867,6 +3948,42 @@ def test_format_object_dtype() -> None:
 
     assert result.dtype == np.object_
     assert_equal(result, expected)
+
+
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        pytest.param(np.dtypes.StringDType(), id="default"),
+        pytest.param(np.dtypes.StringDType(na_object=np.nan), id="na_object=nan"),
+        pytest.param(np.dtypes.StringDType(na_object=None), id="na_object=None"),
+    ],
+)
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(lambda da: da.str + "z", id="add"),
+        pytest.param(lambda da: da.str.cat(da, sep="-"), id="cat"),
+        pytest.param(lambda da: da.str.join("x", sep="-"), id="join"),
+        pytest.param(lambda da: da.str.split(dim="p", sep="_"), id="split"),
+        pytest.param(lambda da: da.str.rsplit(dim="p", sep="_"), id="rsplit"),
+        pytest.param(lambda da: da.str.partition(dim="p", sep="_"), id="partition"),
+        pytest.param(lambda da: da.str.rpartition(dim="p", sep="_"), id="rpartition"),
+        pytest.param(lambda da: da.str.extract(r"(.)_(.)", dim="g"), id="extract"),
+        pytest.param(
+            lambda da: da.str.extractall(r"(.)", group_dim="g", match_dim="m"),
+            id="extractall",
+        ),
+    ],
+)
+def test_stringdtype_result_keeps_na_object(dtype: np.dtype, func: Callable) -> None:
+    # GH11785: casting the result with astype("T") dropped the na_object
+    da = xr.DataArray(np.array(["a_b", "cd_e"], dtype=dtype), dims="x")
+    expected = func(xr.DataArray(["a_b", "cd_e"], dims="x"))
+
+    result = func(da)
+
+    assert result.dtype == dtype
+    assert result.values.tolist() == expected.values.tolist()
 
 
 @pytest.mark.parametrize(
