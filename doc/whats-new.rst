@@ -24,10 +24,6 @@ New Features
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
-- Passing keyword-only arguments of :py:meth:`Variable.rolling_window`,
-  :py:meth:`~xarray.computation.rolling.DataArrayRolling.construct`, and
-  :py:meth:`~xarray.computation.rolling.DatasetRolling.construct` positionally,
-  deprecated since v2024.11.0, now raises a ``TypeError`` (:issue:`11721`).
 - The cftime frequency aliases deprecated in v2023.11.0 (``"Y"`` in
   v2024.01.1) now raise a ``ValueError``, e.g. in :py:func:`date_range`,
   ``resample`` and :py:meth:`CFTimeIndex.shift`, as they do in pandas 3. Use the
@@ -58,6 +54,12 @@ Breaking Changes
   :py:meth:`~xarray.backends.PydapDataStore.open`), deprecated since v2025.04.0
   and already ignored, has been removed (:issue:`11721`, :pull:`12033`).
   By `Pavan <https://github.com/pavanyn2002>`_.
+- Passing keyword-only arguments of :py:meth:`Variable.rolling_window`,
+  :py:meth:`~xarray.computation.rolling.DataArrayRolling.construct`, and
+  :py:meth:`~xarray.computation.rolling.DatasetRolling.construct` positionally,
+  deprecated since v2024.11.0, now raises a ``TypeError`` (:issue:`11721`,
+  :pull:`11996`).
+  By `abdul hamid <https://github.com/abdulhamid999>`_.
 
 
 Deprecations
