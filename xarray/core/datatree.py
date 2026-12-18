@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from html import escape
 from numbers import Number
 from os import PathLike
+from pathlib import Path, PurePosixPath
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -116,6 +117,25 @@ if TYPE_CHECKING:
 
 
 T_Path = Union[str, NodePath]
+
+
+def _is_pure_posix_path(key: object) -> bool:
+    """Whether ``key`` is a pure POSIX path, usable as a path in a tree.
+
+    Concrete filesystem paths (``pathlib.Path``) are not accepted, so that a
+    path in the tree is not confused with a path on disk.
+    """
+    return isinstance(key, PurePosixPath) and not isinstance(key, Path)
+
+
+def _is_path_to_look_up(key: object) -> bool:
+    """Whether ``key`` in a tree should be looked up as a path to another node.
+
+    Plain names are only checked against the node's own variables and children.
+    """
+    if _is_pure_posix_path(key):
+        return True
+    return isinstance(key, str) and ("/" in key or key in ("", ".", ".."))
 
 
 def _collect_data_and_coord_variables(
@@ -889,14 +909,15 @@ class DataTree(
         The 'in' operator will return true or false depending on whether
         'key' is either an array stored in the datatree or a child node, or neither.
 
-        String keys may be unix-like paths to a node or variable anywhere in the
-        tree, so ``key in tree`` is true exactly when ``tree[key]`` succeeds.
+        String or ``PurePosixPath`` keys may be unix-like paths to a node or
+        variable anywhere in the tree, so ``key in tree`` is true exactly when
+        ``tree[key]`` succeeds.
         """
         if key in self.variables or key in self.children:
             return True
-        if isinstance(key, str) and ("/" in key or key in ("", ".", "..")):
+        if _is_path_to_look_up(key):
             try:
-                self._get_item(key)
+                self._get_item(str(key))
             except KeyError:
                 return False
             return True
@@ -1019,7 +1040,7 @@ class DataTree(
         else:
             return default
 
-    def __getitem__(self: DataTree, key: str) -> DataTree | DataArray:
+    def __getitem__(self: DataTree, key: str | PurePosixPath) -> DataTree | DataArray:
         """Access child nodes, variables, or coordinates stored anywhere in this tree.
 
         Returned object will be either a DataTree or DataArray object depending on whether the key given points to a
@@ -1027,13 +1048,15 @@ class DataTree(
 
         Parameters
         ----------
-        key : str
+        key : str or PurePosixPath
             Name of variable / child within this node, or unix-like path to variable / child within another node.
 
         Returns
         -------
         DataTree | DataArray
         """
+        if _is_pure_posix_path(key):
+            key = str(key)
         # Either:
         if utils.is_dict_like(key):
             # dict-like indexing
@@ -1072,16 +1095,19 @@ class DataTree(
 
     def __setitem__(
         self,
-        key: str,
+        key: str | PurePosixPath,
         value: Any,
     ) -> None:
         """Add either a child node or an array to the tree, at any position.
 
         Data can be added anywhere, and new nodes will be created to cross the path to the new location if necessary.
+        The path can be a string or a ``pathlib.PurePosixPath``.
 
         If there is already a node at the given location, then if value is a Node class or Dataset it will overwrite the
         data already present at that node, and if value is a single array, it will be merged with it.
         """
+        if _is_pure_posix_path(key):
+            key = str(key)
         # TODO xarray.Dataset accepts other possibilities, how do we exactly replicate all the behaviour?
         if utils.is_dict_like(key):
             raise NotImplementedError
