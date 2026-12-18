@@ -11,6 +11,7 @@ from xarray.plot.facetgrid import _easy_facetgrid
 from xarray.plot.utils import (
     _add_colorbar,
     _check_col_wrap,
+    _compute_plot_inputs,
     _get_nice_quiver_magnitude,
     _infer_meta_data,
     _process_cmap_cbar_kwargs,
@@ -220,6 +221,7 @@ levels : int or array-like, optional
         del args
 
         _is_facetgrid = kwargs.pop("_is_facetgrid", False)
+        ds = _compute_plot_inputs(ds, [x, y, u, v, hue])
         if _is_facetgrid:  # facetgrid call
             meta_data = kwargs.pop("meta_data")
         else:

@@ -8,7 +8,6 @@ import numpy as np
 import pandas as pd
 
 from xarray.core.utils import attempt_import, emit_user_level_warning
-from xarray.namedarray.utils import is_duck_dask_array
 from xarray.plot.facetgrid import _easy_facetgrid
 from xarray.plot.utils import (
     _CYCLE_PROPS,
@@ -18,6 +17,7 @@ from xarray.plot.utils import (
     _add_legend,
     _assert_valid_xy,
     _check_col_wrap,
+    _compute_plot_inputs,
     _determine_guide,
     _ensure_plottable,
     _group_hue_values,
@@ -527,6 +527,7 @@ def line(
         assert "args" not in kwargs
 
     ax = get_axis(figsize, size, aspect, ax)
+    darray = _compute_plot_inputs(darray, [x, y, hue])
     xplt, yplt, hueplt, hue_label = _infer_line_data(darray, x, y, hue)
 
     # Remove pd.Intervals if contained in xplt.values and/or yplt.values.
@@ -979,12 +980,6 @@ artist :
         if plotfunc.__name__ == "scatter":
             size_ = kwargs.pop("_size", markersize)
             size_r = _MARKERSIZE_RANGE
-
-            # Remove any nulls, .where(m, drop=True) doesn't work when m is
-            # a dask array, so load the array to memory.
-            # It will have to be loaded to memory at some point anyway:
-            darray = darray.compute()
-            darray = darray.where(darray.notnull(), drop=True)
         else:
             size_ = kwargs.pop("_size", linewidth)
             size_r = _LINEWIDTH_RANGE
@@ -996,6 +991,11 @@ artist :
         if not _is_facetgrid:
             # Guess what coords to use if some of the values in coords_to_plot are None:
             coords_to_plot = _guess_coords_to_plot(darray, coords_to_plot, kwargs)
+        darray = _compute_plot_inputs(darray, coords_to_plot.values())
+        if plotfunc.__name__ == "scatter":
+            # Remove any nulls, .where(m, drop=True) doesn't work when m is
+            # a dask array, so this needs the computed data
+            darray = darray.where(darray.notnull(), drop=True)
         plts = _prepare_plot1d_data(darray, coords_to_plot, plotfunc.__name__)
         xplt = plts.pop("x", None)
         yplt = plts.pop("y", None)
@@ -1733,6 +1733,7 @@ artist :
         xlab, ylab = _infer_xy_labels(
             darray=darray, x=x, y=y, imshow=imshow_rgb, rgb=rgb
         )
+        darray = _compute_plot_inputs(darray, [xlab, ylab])
 
         xval = darray[xlab]
         yval = darray[ylab]
@@ -1759,18 +1760,12 @@ artist :
         if dims != darray.dims:
             darray = darray.transpose(*dims, transpose_coords=True)
 
-        plot_array = darray
-        chunked = [a for a in (xval, yval, darray) if a.chunks is not None]
-        if len(chunked) > 1 and all(is_duck_dask_array(a.data) for a in chunked):
-            # Share Dask tasks without loading unrelated coordinates.
-            plot_array = darray._replace(
-                coords={xlab: xval.variable, ylab: yval.variable}, indexes={}
-            ).compute()
-            xval, yval = plot_array[xlab], plot_array[ylab]
-
+        # better to pass the ndarrays directly to plotting functions
         xvalnp = xval.to_numpy()
         yvalnp = yval.to_numpy()
-        zval = plot_array.to_masked_array(copy=False)
+
+        # Pass the data as a masked ndarray too
+        zval = darray.to_masked_array(copy=False)
 
         # Replace pd.Intervals if contained in xval or yval.
         xplt, xlab_extra = _resolve_intervals_2dplot(xvalnp, plotfunc.__name__)

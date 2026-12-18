@@ -1398,12 +1398,6 @@ class Common2dMixin:
 
         self.plotmethod = getattr(self.darray.plot, self.plotfunc.__name__)
 
-    @requires_dask
-    def test_compute_plot_inputs_together(self) -> None:
-        da = self.darray.assign_coords(lon=self.darray.x, lat=self.darray.y).chunk()
-        with raise_if_dask_computes(max_computes=1):
-            self.plotfunc(da, x="lon", y="lat")
-
     def test_label_names(self) -> None:
         self.plotmethod()
         assert "x_long_name [x_units]" == plt.gca().get_xlabel()
@@ -2001,44 +1995,6 @@ class TestContour(Common2dMixin, PlotTestCase):
 
 class TestPcolormesh(Common2dMixin, PlotTestCase):
     plotfunc = staticmethod(xplt.pcolormesh)
-
-    @requires_dask
-    @pytest.mark.parametrize("lazy_data", [True, False])
-    def test_shared_coordinate_computation(self, lazy_data: bool) -> None:
-        import dask
-
-        self.darray[0, 0] = np.nan
-        tile = np.stack([self.darray.x2d, self.darray.y2d, self.darray])
-        reads: list[str] = []
-
-        def read(name: str) -> np.ndarray:
-            reads.append(name)
-            return tile
-
-        def source(name: str) -> Any:
-            return dask_array_api.from_delayed(
-                dask.delayed(read)(name), shape=tile.shape, dtype=tile.dtype
-            )
-
-        shared = source("shared")
-        dims = self.darray.dims
-        da = self.darray.copy(data=shared[2] if lazy_data else self.darray.data)
-        da = da.assign_coords(
-            x2d=(dims, shared[0]),
-            y2d=(dims, shared[1]),
-            unused=(dims, source("unused")[0]),
-        )
-        with dask.config.set(scheduler="synchronous"):
-            actual = da.plot.pcolormesh(x="x2d", y="y2d")
-
-        assert reads == ["shared"]
-        assert isinstance(da.x2d.data, dask_array_type)
-        expected = self.plotmethod(x="x2d", y="y2d")
-        assert_array_equal(actual.get_coordinates(), expected.get_coordinates())
-        values = actual.get_array()
-        assert isinstance(values, np.ma.MaskedArray)
-        assert_array_equal(values.mask, expected.get_array().mask)
-        assert_array_equal(values, expected.get_array())
 
     def test_primitive_artist_returned(self) -> None:
         artist = self.plotmethod()
@@ -4053,3 +4009,54 @@ def test_col_wrap_valid(col_wrap: int | np.integer | str) -> None:
     with figure_context():
         g = da.plot(col="z", col_wrap=col_wrap)  # type: ignore[call-arg]
         assert isinstance(g, xplt.FacetGrid)
+
+
+def _never_computed(shape: tuple[int, ...]) -> Any:
+    import dask
+
+    def fail() -> np.ndarray:
+        raise AssertionError("an unrelated variable was computed")
+
+    return dask_array_api.from_delayed(dask.delayed(fail)(), shape=shape, dtype=float)
+
+
+@requires_dask
+@pytest.mark.parametrize(
+    "plot",
+    [
+        pytest.param(
+            lambda da, ds: da.plot.pcolormesh(x="lon", y="y"), id="pcolormesh"
+        ),
+        pytest.param(lambda da, ds: da.plot.contourf(x="lon", y="y"), id="contourf"),
+        pytest.param(lambda da, ds: da.plot.imshow(), id="imshow"),
+        pytest.param(lambda da, ds: da.isel(y=0).plot.line(x="lon"), id="line"),
+        pytest.param(lambda da, ds: da.isel(y=0).plot.step(x="lon"), id="step"),
+        pytest.param(lambda da, ds: da.plot.scatter(x="lon", hue="x"), id="scatter"),
+        pytest.param(lambda da, ds: da.plot.lines(x="lon", hue="y"), id="lines"),
+        pytest.param(
+            lambda da, ds: ds.plot.quiver(x="x", y="y", u="u", v="v", hue="u"),
+            id="quiver",
+        ),
+        pytest.param(
+            lambda da, ds: ds.plot.streamplot(x="x", y="y", u="u", v="v"),
+            id="streamplot",
+        ),
+        pytest.param(lambda da, ds: ds.plot.scatter(x="u", y="v"), id="ds-scatter"),
+    ],
+)
+def test_plot_computes_inputs_together(
+    plot: Callable[[DataArray, Dataset], Any],
+) -> None:
+    # GH5589: the data and the coordinates of a plot are computed at once, so
+    # that shared tasks are computed only once, and unrelated ones not at all
+    data = dask_array_api.from_array(easy_array((5, 6)), chunks=2)
+    dims = ("y", "x")
+    coords = {
+        "y": np.arange(5),
+        "x": np.arange(6),
+        "unused": (dims, _never_computed((5, 6))),
+    }
+    da = DataArray(data, dims=dims, coords={**coords, "lon": (dims, data + 1)})
+    ds = Dataset({"u": (dims, data), "v": (dims, data + 1)}, coords=coords)
+    with figure_context(), raise_if_dask_computes(max_computes=1):
+        plot(da, ds)
