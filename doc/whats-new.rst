@@ -66,6 +66,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Assigning a :py:class:`DataArray` to a :py:class:`Dataset` now aligns matching
+  MultiIndexes by label and reports conflicting indexes without silently
+  dropping MultiIndex levels (:issue:`7921`).
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
