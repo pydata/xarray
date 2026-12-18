@@ -772,7 +772,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
 
     @staticmethod
     def preserve_chunks(
-        chunks: tuple[T_ChunkDim, ...] | None,
+        chunks: tuple[T_ChunkDim, ...],
         shape: tuple[int, ...],
         target: int,
         typesize: int,
@@ -832,8 +832,11 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         ... )
         (256, (128, 256, 256, 512), 1)
         """
+        if any(c == "preserve" for c in chunks) and any(c == "auto" for c in chunks):
+            raise ValueError('chunks cannot use a combination of "auto" and "preserve"')
+
         if previous_chunks is None:
-            return [None if c == "preserve" else c for c in chunks]
+            return tuple(None if c == "preserve" else c for c in chunks)
         if shape is None:
             return previous_chunks
 
@@ -873,7 +876,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
                         new_chunks[i] = chunk
                         max_chunks[i] = chunk if isinstance(chunk, int) else max(chunk)
         if not any(preserve_dims):
-            return new_chunks
+            return tuple(new_chunks)
 
         while True:
             # Repeatedly look for the last dim with more than one chunk and multiply it by 2.

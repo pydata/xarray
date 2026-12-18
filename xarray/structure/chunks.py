@@ -77,7 +77,7 @@ def _maybe_chunk(
     chunks = {dim: chunks[dim] for dim in var.dims if dim in chunks}
 
     if var.ndim:
-        if chunks and any(c == "preserve" for c in chunks.values()):
+        if any(c == "preserve" for c in chunks.values()):
             chunk_shape = chunkmanager.preserve_chunks(
                 tuple(chunks.get(dim, ()) for dim in var.dims),
                 shape=var.shape,

@@ -331,3 +331,14 @@ def test_preserve_chunks(chunks, previous_chunks, expected) -> None:
         previous_chunks=previous_chunks,
     )
     assert actual == expected
+
+
+def test_preserve_chunks_numpy_array() -> None:
+    actual = ChunkManagerEntrypoint.preserve_chunks(
+        chunks=("preserve", "preserve", "preserve"),
+        shape=(1280, 1280, 20),
+        target=1024 * 1024,
+        typesize=8,
+        previous_chunks=(),
+    )
+    assert actual == ()
