@@ -8351,6 +8351,18 @@ class Dataset(
 
         if isinstance(other, DataTree | GroupBy):
             return NotImplemented
+        if (
+            isinstance(other, DataArray)
+            and type(other)._binary_op is not DataArray._binary_op
+            and type(self)._binary_op is Dataset._binary_op
+        ) or (
+            isinstance(other, Dataset)
+            and type(other)._binary_op is not Dataset._binary_op
+            and type(self)._binary_op is Dataset._binary_op
+        ):
+            # Defer to any xarray subclass which overrides _binary_op (see #11829),
+            # unless self is also a subclass that overrides _binary_op.
+            return NotImplemented
         align_type = OPTIONS["arithmetic_join"] if join is None else join
         if isinstance(other, DataArray | Dataset):
             self, other = align(self, other, join=align_type, copy=False)
