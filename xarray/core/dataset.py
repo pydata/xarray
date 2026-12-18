@@ -10845,10 +10845,10 @@ class Dataset(
         Execute a reduction
 
         >>> ds.groupby("letters").sum()
-        <xarray.Dataset> Size: ...B
+        <xarray.Dataset> Size: 80B
         Dimensions:  (letters: 2, y: 3)
         Coordinates:
-          * letters  (letters) ... 'a' 'b'
+          * letters  (letters) StringDType(na_object=nan) 32B 'a' 'b'
         Dimensions without coordinates: y
         Data variables:
             foo      (letters, y) int64 48B 9 11 13 9 11 13
@@ -10865,11 +10865,11 @@ class Dataset(
         >>> from xarray.groupers import BinGrouper, UniqueGrouper
         >>>
         >>> ds.groupby(x=BinGrouper(bins=[5, 15, 25]), letters=UniqueGrouper()).sum()
-        <xarray.Dataset> Size: ...B
+        <xarray.Dataset> Size: 160B
         Dimensions:  (y: 3, x_bins: 2, letters: 2)
         Coordinates:
           * x_bins   (x_bins) interval[int64, right] 32B (5, 15] (15, 25]
-          * letters  (letters) ... 'a' 'b'
+          * letters  (letters) StringDType(na_object=nan) 32B 'a' 'b'
         Dimensions without coordinates: y
         Data variables:
             foo      (y, x_bins, letters) float64 96B 0.0 nan nan 3.0 ... nan nan 5.0

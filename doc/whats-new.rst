@@ -54,6 +54,14 @@ Breaking Changes
   :py:meth:`~xarray.backends.PydapDataStore.open`), deprecated since v2025.04.0
   and already ignored, has been removed (:issue:`11721`, :pull:`12033`).
   By `Pavan <https://github.com/pavanyn2002>`_.
+- Coordinates created from a pandas ``StringDtype`` index (the default for strings
+  in pandas 3), e.g. by :py:meth:`Dataset.from_dataframe` or when passing a
+  :py:class:`pandas.Index` as a coordinate, now consistently have NumPy's
+  ``StringDType`` (keeping the missing-value marker) instead of ``object`` dtype.
+  NumPy does not support ``.astype(str)`` for ``StringDType``; use
+  ``.astype(object)`` or a fixed-width dtype such as ``.astype("U10")`` instead
+  (:issue:`11785`, :pull:`11843`).
+  By `Senanur Çetin <https://github.com/senanurcetin>`_.
 
 
 Deprecations
@@ -611,10 +619,6 @@ Bug Fixes
   needs to move core dimensions to the end. The internal ``transpose`` duck
   array helper now uses the Array API ``permute_dims`` (:issue:`9933`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
-- Preserve NumPy ``StringDType`` (including the missing-value marker)
-  when constructing xarray coordinates from a pandas ``StringDtype`` index,
-  instead of silently coercing the coordinate to ``object``
-  (:issue:`11785`).
 - Errors raised by :py:func:`apply_ufunc` on :py:class:`Dataset` inputs now
   include a note naming the data variable being processed (:issue:`2078`).
   By `Abderrahmane El Aoudi <https://github.com/A2ELAOUDI>`_.
