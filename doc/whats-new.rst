@@ -299,8 +299,9 @@ Bug Fixes
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 - Grouping with :py:class:`~xarray.groupers.UniqueGrouper` and ``labels`` that
   don't all occur in the data no longer fails when iterating, in ``map``, or in
-  reductions without flox; the missing labels become empty groups, as with flox
-  (:pull:`12100`).
+  reductions without flox; the missing labels become empty groups, as with
+  :py:class:`~xarray.groupers.BinGrouper`, so e.g. ``count`` now returns NaN for
+  them also with flox (:pull:`12100`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
 
 
