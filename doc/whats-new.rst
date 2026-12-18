@@ -54,6 +54,15 @@ Breaking Changes
   :py:meth:`~xarray.backends.PydapDataStore.open`), deprecated since v2025.04.0
   and already ignored, has been removed (:issue:`11721`, :pull:`12033`).
   By `Pavan <https://github.com/pavanyn2002>`_.
+- Passing positional arguments (such as ``x`` and ``y``) to the plot methods
+  :py:meth:`DataArray.plot.scatter`, :py:meth:`DataArray.plot.lines`,
+  :py:meth:`DataArray.plot.imshow`, :py:meth:`DataArray.plot.contour`,
+  :py:meth:`DataArray.plot.contourf`, :py:meth:`DataArray.plot.pcolormesh`,
+  :py:meth:`DataArray.plot.surface`, :py:meth:`Dataset.plot.lines`,
+  :py:meth:`Dataset.plot.quiver` and :py:meth:`Dataset.plot.streamplot`, deprecated
+  since v2022.11.0, now raises a ``TypeError``. Use keyword arguments instead
+  (:issue:`11721`, :pull:`12110`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Deprecations
