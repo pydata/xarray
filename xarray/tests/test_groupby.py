@@ -3512,6 +3512,8 @@ def test_unique_grouper_labels_missing_from_data(use_flox: bool) -> None:
     with xr.set_options(use_flox=use_flox):
         assert_identical(gb.sum(), expected)
         assert_identical(gb.map(lambda x: x.sum()), expected)
+        # missing labels are empty groups, like empty bins with BinGrouper
+        assert_identical(gb.count(), expected.copy(data=[2.0, 2.0, np.nan]))
         assert_identical(
             da.to_dataset(name="a").groupby(lab=UniqueGrouper(labels=labels)).sum(),
             expected.to_dataset(name="a"),
