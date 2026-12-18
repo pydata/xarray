@@ -220,7 +220,8 @@ sphinxext-rediraffe = "*"
 cfgrib = "*"
 # use the official version once https://github.com/jupyterlite/jupyterlite-sphinx/pull/346 has been resolved
 jupyterlite-sphinx = ">=0.23.0"
-jupyterlite-xeus = ">=4.4.1"
+# 8.0 solves with mambajs, which cannot install the locally built xarray conda package
+jupyterlite-xeus = ">=4.4.1,<8"
 make = "*"
 myst-nb = ">=1.4.0,<2"
 
