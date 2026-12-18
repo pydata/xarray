@@ -80,7 +80,7 @@ class TreeNode:
 
         if children:
             # shallow copy to avoid modifying arguments in-place (see GH issue #9196)
-            self.children = {name: child.copy() for name, child in children.items()}
+            self._set_children({name: child.copy() for name, child in children.items()})
 
     @property
     def parent(self) -> Self | None:
@@ -168,6 +168,24 @@ class TreeNode:
     @children.setter
     def children(self, children: Mapping[str, Self]) -> None:
         self._check_children(children)
+        for child in children.values():
+            child._check_loop(self)
+        # shallow copy to avoid modifying arguments in-place (see GH issues #9196, #9489)
+        copied_children = {name: child.copy() for name, child in children.items()}
+        self._set_children(copied_children)
+
+    @children.deleter
+    def children(self) -> None:
+        # TODO this just detaches all the children, it doesn't actually delete them...
+        children = self.children
+        self._pre_detach_children(children)
+        for child in self.children.values():
+            child.orphan()
+        assert len(self.children) == 0
+        self._post_detach_children(children)
+
+    def _set_children(self, children: Mapping[str, Self]) -> None:
+        self._check_children(children)
         children = {**children}
 
         # snapshot, since self.children is a live view that attaching mutates
@@ -181,18 +199,8 @@ class TreeNode:
             assert len(self.children) == len(children)
         except Exception:
             # if something goes wrong then revert to previous children
-            self.children = old_children
+            self._set_children(old_children)
             raise
-
-    @children.deleter
-    def children(self) -> None:
-        # TODO this just detaches all the children, it doesn't actually delete them...
-        children = self.children
-        self._pre_detach_children(children)
-        for child in self.children.values():
-            child.orphan()
-        assert len(self.children) == 0
-        self._post_detach_children(children)
 
     @staticmethod
     def _check_children(children: Mapping[str, TreeNode]) -> None:
@@ -562,7 +570,7 @@ class TreeNode:
         Counterpart to the public .get method, and also only works on the immediate node, not other nodes in the tree.
         """
         new_children = {**self.children, key: val}
-        self.children = new_children
+        self._set_children(new_children)
 
     def _set_item(
         self,
