@@ -84,12 +84,12 @@ def test_encoding_failure_note():
 def test_set_dataset_attribute_failure_note(
     tmp_path: Path, engine: Literal["netcdf4", "h5netcdf", "scipy"]
 ) -> None:
-    ds = xr.Dataset({"x": ("a", [1, 2])}, attrs={"creator_name": "caf\udce9"})
+    ds = xr.Dataset({"x": ("a", [1, 2])}, attrs={"creator_name": "calf\udce9"})
     path = tmp_path / "test.nc"
     with pytest.raises(
         UnicodeEncodeError,
         match=re.escape(
-            "Raised while setting attribute 'creator_name' with value 'caf\\udce9'"
+            "Raised while setting attribute 'creator_name' with value 'calf\\udce9'"
         ),
     ):
         ds.to_netcdf(path, engine=engine)
@@ -106,7 +106,7 @@ def test_set_dataset_attribute_failure_note(
 def test_set_variable_attribute_failure_note(
     tmp_path: Path, engine: Literal["netcdf4", "h5netcdf", "scipy"]
 ) -> None:
-    ds = xr.Dataset({"x": ("a", [1, 2], {"creator_name": "caf\udce9"})})
+    ds = xr.Dataset({"x": ("a", [1, 2], {"creator_name": "calf\udce9"})})
     path = tmp_path / "test.nc"
     with pytest.raises(UnicodeEncodeError) as exc_info:
         ds.to_netcdf(path, engine=engine)
