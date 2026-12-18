@@ -66,6 +66,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Selecting with a tuple of labels, e.g. ``.sel(x=(1, 3))``, works like
+  selecting with a list of labels again, unless the coordinate values are
+  themselves tuples (:issue:`6835`).
+  By `1915rising <https://github.com/1915rising>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends

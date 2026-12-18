@@ -233,6 +233,19 @@ class TestPandasIndex:
         with pytest.raises(ValueError, match=r"does not have a MultiIndex"):
             index.sel({"x": {"one": 0}})
 
+    def test_sel_tuple_labels(self) -> None:
+        # GH6835: a tuple of labels is treated like a list of labels, unless
+        # the index values are themselves tuples
+        index = PandasIndex(pd.Index([1.0, 2.0, 3.0]), "x")
+        actual = index.sel({"x": (1.0, 3.0)})
+        np.testing.assert_array_equal(actual.dim_indexers["x"], [0, 2])
+
+        tuples = np.empty(2, dtype=object)
+        tuples[:] = [("a", 1), ("b", 2)]
+        tuple_index = PandasIndex(pd.Index(tuples), "x")
+        actual = tuple_index.sel({"x": ("b", 2)})
+        assert actual.dim_indexers == {"x": 1}
+
     def test_sel_boolean(self) -> None:
         # index should be ignored and indexer dtype should not be coerced
         # see https://github.com/pydata/xarray/issues/5727
