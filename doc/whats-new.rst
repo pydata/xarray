@@ -89,6 +89,13 @@ Bug Fixes
   NaN where the window is not filled, like the other backends
   (:pull:`11977`).
   By `sohailshk <https://github.com/sohailshk>`_.
+- Rolling reductions such as :py:meth:`DataArrayRolling.mean` no longer
+  silently ignore ``skipna=False``: any missing value in the window, including
+  edge padding, now makes the result NA regardless of ``min_periods``.
+  ``skipna=True``/``None`` keep the ``min_periods`` behaviour, so pass a
+  smaller ``min_periods`` to compute over the available values
+  (:issue:`6772`).
+  By `Lucas Mateo Tabares Franco <https://github.com/iglm>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
