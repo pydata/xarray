@@ -442,7 +442,7 @@ test-py315-no-numba = { features = [
   "extras",
 ] }
 test-py315-no-dask = { features = [
-  "py314",
+  "py315",
   "nodask",
   "test",
   "backends",
