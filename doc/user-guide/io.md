@@ -1410,10 +1410,20 @@ similar to `DataArray` objects, while enforcing a CF-compliant data model.
 
 ### DataArray `to_iris` and `from_iris`
 
+:::{note}
+{py:meth}`DataArray.to_iris` and {py:meth}`DataArray.from_iris` are deprecated and will
+be removed in a future version. Use [Ncdata](#ncdata) instead. Its functions are not
+drop-in replacements: `ncdata.iris_xarray.cubes_from_xarray` takes a `Dataset` (for a
+named `DataArray`, use `da.to_dataset()`; otherwise pass `name=...`) and returns a list
+of cubes, while `ncdata.iris_xarray.cubes_to_xarray` returns a `Dataset`.
+:::
+
 If iris is installed, xarray can convert a `DataArray` into a `Cube` using
 {py:meth}`DataArray.to_iris`:
 
 ```{code-cell}
+:tags: [remove-stderr]
+
 da = xr.DataArray(
     np.random.rand(4, 5),
     dims=["x", "y"],
@@ -1428,6 +1438,8 @@ Conversely, we can create a new `DataArray` object from a `Cube` using
 {py:meth}`DataArray.from_iris`:
 
 ```{code-cell}
+:tags: [remove-stderr]
+
 da_cube = xr.DataArray.from_iris(cube)
 da_cube
 ```

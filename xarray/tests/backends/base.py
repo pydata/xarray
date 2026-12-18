@@ -1209,6 +1209,9 @@ class CFEncodedBase(DatasetIOBase):
 
     @requires_iris
     @requires_netcdf
+    @pytest.mark.filterwarnings(
+        "ignore:DataArray.(to|from)_iris is deprecated:FutureWarning"
+    )
     def test_coordinate_variables_after_iris_roundtrip(self) -> None:
         original = self._create_cf_dataset()
         iris_cube = original["variable"].to_iris()
