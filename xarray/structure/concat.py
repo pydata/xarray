@@ -130,6 +130,9 @@ def concat(
             addition to the "minimal" data variables.
 
         If objects are DataArrays, data_vars must be "all" or None.
+        For DataTrees, list entries containing ``/`` select variables by path
+        from the root of each input tree, with or without a leading slash.
+        Names without a slash apply to every node.
     coords : {"minimal", "different", "all"} or list of str, default: "different"
         These coordinate variables will be concatenated together:
           * "minimal": Only coordinates in which the dimension already appears
@@ -942,7 +945,7 @@ def _datatree_concat(
 ) -> DataTree:
     """Concatenate a sequence of datatrees along a new or existing dimension."""
     from xarray.core.datatree import DataTree
-    from xarray.core.treenode import TreeIsomorphismError, group_subtrees
+    from xarray.core.treenode import NodePath, TreeIsomorphismError, group_subtrees
 
     dim_name, _ = _calc_concat_dim_index(dim)
 
@@ -956,14 +959,35 @@ def _datatree_concat(
 
     dim_in_tree = any(dim_name in node.dims for node in objs[0].subtree)
 
+    common_data_vars: list[Hashable] = []
+    group_data_vars: dict[str, list[Hashable]] = {}
+    if data_vars is not None and not isinstance(data_vars, str | CombineKwargDefault):
+        groups = dict(objs[0].subtree_with_keys)
+        for key in data_vars:
+            if isinstance(key, str) and "/" in key:
+                var_path = NodePath("/", key)
+                group = str(var_path.parent.relative_to("/"))
+                node = groups.get(group)
+                if node is None or var_path.name not in node.data_vars:
+                    raise ValueError(
+                        f"{key!r} in data_vars is not a data variable in the first DataTree"
+                    )
+                group_data_vars.setdefault(group, []).append(var_path.name)
+            else:
+                common_data_vars.append(key)
+        data_vars = common_data_vars
+
     results = {}
     try:
         for path, nodes in group_subtrees(*objs):
             datasets_to_concat = [node.to_dataset() for node in nodes]
+            node_data_vars = data_vars
+            if path in group_data_vars:
+                node_data_vars = common_data_vars + group_data_vars[path]
             results[path] = _dataset_concat(
                 datasets_to_concat,
                 dim=dim,
-                data_vars=data_vars,
+                data_vars=node_data_vars,
                 coords=coords,
                 compat=compat,
                 positions=positions,
