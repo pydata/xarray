@@ -84,6 +84,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.sel` and :py:meth:`Dataset.sel` now report distinct,
+  actionable errors for selections by scalar or multidimensional coordinates
+  without indexes (:issue:`12079`).
+  By `shubham000111222 <https://github.com/shubham000111222>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
