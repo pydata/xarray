@@ -151,7 +151,8 @@ class ScipyArrayWrapper(BackendArray):
 
 # This is a dirty workaround to allow pickling of the netcdf_file subclasses.
 # https://stackoverflow.com/questions/72766345/attributeerror-cant-pickle-local-object-in-multiprocessing
-# TODO: Remove this after upstreaming the fixes to scipy.
+# TODO: Remove this once the minimum scipy version closes netcdf files without
+# these workarounds (https://github.com/scipy/scipy/issues/27292).
 class _PickleWorkaround:
     safe_close_netcdf_file: type[scipy.io.netcdf_file]
     flush_only_netcdf_file: type[scipy.io.netcdf_file]
@@ -206,7 +207,8 @@ def _open_scipy_netcdf(
 ) -> scipy.io.netcdf_file:
     import scipy.io
 
-    # TODO: Remove this after upstreaming these fixes.
+    # TODO: Remove these subclasses once the minimum scipy version contains the
+    # fixes for https://github.com/scipy/scipy/issues/27292.
     class safe_close_netcdf_file(scipy.io.netcdf_file):
         def close(self) -> None:
             try:
@@ -227,7 +229,7 @@ def _open_scipy_netcdf(
     class flush_only_netcdf_file(safe_close_netcdf_file):
         # scipy.io.netcdf_file.close() incorrectly closes file objects that
         # were passed in as constructor arguments:
-        # https://github.com/scipy/scipy/issues/13905
+        # https://github.com/scipy/scipy/issues/27292
 
         # Instead of closing such files, only call flush(), which is
         # equivalent as long as the netcdf_file object is not mmapped.
