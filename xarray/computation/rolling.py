@@ -232,6 +232,15 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
         return method
 
     def _mean(self, keep_attrs, **kwargs):
+        if isinstance(self, DataArrayRolling) and dtypes.is_datetime_like(
+            self.obj.dtype
+        ):
+            return self.reduce(
+                duck_array_ops.mean,
+                keep_attrs=keep_attrs,
+                sliding_window_view_kwargs={"automatic_rechunk": True},
+                **kwargs,
+            )
         result = self.sum(keep_attrs=False, **kwargs)
         # use dtype of result for casting of count
         # this allows for GH #7062 and GH #8864, fixes GH #10340
@@ -846,6 +855,7 @@ class DataArrayRolling(Rolling["DataArray"]):
         if (
             OPTIONS["use_bottleneck"]
             and bottleneck_move_func is not None
+            and self.obj.data.dtype.kind not in "Mm"
             and (
                 not is_duck_dask_array(self.obj.data)
                 or module_available("dask", "2024.11.0")

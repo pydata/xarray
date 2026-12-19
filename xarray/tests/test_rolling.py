@@ -1214,3 +1214,81 @@ class TestDatasetRollingExp:
             match="Passing ``keep_attrs`` to ``rolling_exp`` has no effect.",
         ):
             ds_numpy.rolling_exp(time=10, keep_attrs=True)
+
+
+@pytest.mark.parametrize("kind", ["timedelta64", "datetime64"])
+@pytest.mark.parametrize("unit", ["s", "ns", "D"])
+@pytest.mark.parametrize("min_periods", [None, 1])
+@pytest.mark.parametrize("center", [False, True])
+def test_rolling_mean_datetime_like(
+    kind: str,
+    unit: str,
+    min_periods: int | None,
+    center: bool,
+    use_dask: bool,
+) -> None:
+    base = np.array([10, 20, "NaT", 40, 60], dtype=f"timedelta64[{unit}]")
+    origin = np.datetime64("2000-01-01", unit)
+    values = base + origin if kind == "datetime64" else base
+    da = DataArray(values, dims="x", coords={"x": np.arange(5)}, attrs={"u": unit})
+    if use_dask:
+        da = da.chunk({"x": 3})
+
+    actual = da.rolling(x=2, min_periods=min_periods, center=center).mean()
+    rel = (da - origin) if kind == "datetime64" else da
+    expected_num = (
+        rel.astype("int64")
+        .where(rel.notnull())
+        .rolling(x=2, min_periods=min_periods, center=center)
+        .mean()
+    )
+    expected_td = (
+        expected_num.fillna(np.iinfo(np.int64).min).astype(np.int64).astype(rel.dtype)
+    )
+    expected = (expected_td + origin) if kind == "datetime64" else expected_td
+    expected.attrs = da.attrs
+
+    assert actual.dtype == da.dtype
+    assert_identical(actual.compute(), expected.compute())
+
+
+def test_rolling_mean_datetime_like_wide_range_and_dataset(use_dask: bool) -> None:
+    td = DataArray(
+        np.array([10, 20, "NaT", 40], dtype="timedelta64[s]"),
+        dims="x",
+        coords={"x": np.arange(4.0)},
+    )
+    dt = DataArray(
+        np.array(
+            ["1900-01-01", "1900-01-03", "NaT", "2200-01-01"],
+            dtype="datetime64[s]",
+        ),
+        dims="x",
+        coords={"x": np.arange(4.0)},
+    )
+    ds = Dataset({"f": ("x", [1.0, 3.0, 5.0, 7.0]), "td": td, "dt": dt})
+    if use_dask:
+        ds = ds.chunk({"x": 2})
+
+    result = ds.rolling(x=2).mean().compute()
+
+    expected_td = DataArray(
+        np.array(["NaT", 15, "NaT", "NaT"], dtype="timedelta64[s]"),
+        dims="x",
+        coords={"x": np.arange(4.0)},
+        name="td",
+    )
+    expected_dt = DataArray(
+        np.array(["NaT", "1900-01-02", "NaT", "NaT"], dtype="datetime64[s]"),
+        dims="x",
+        coords={"x": np.arange(4.0)},
+        name="dt",
+    )
+    assert_identical(result["td"], expected_td)
+    assert_identical(result["dt"], expected_dt)
+    assert_allclose(
+        result["f"],
+        DataArray(
+            [np.nan, 2.0, 4.0, 6.0], dims="x", coords={"x": np.arange(4.0)}, name="f"
+        ),
+    )
