@@ -3,7 +3,7 @@ from __future__ import annotations
 import warnings
 from collections.abc import Iterable
 from types import EllipsisType
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -1130,9 +1130,12 @@ def test_dataset_weighted_non_numeric_sum_of_weights() -> None:
 
 @pytest.mark.parametrize("kind", ["timedelta64", "datetime64"])
 @pytest.mark.parametrize("unit", ["s", "ns", "D"])
-def test_weighted_mean_datetime_like(kind: str, unit: str, use_dask: bool) -> None:
+def test_weighted_mean_datetime_like(
+    kind: str, unit: Literal["s", "ns", "D"], use_dask: bool
+) -> None:
     base = np.array([10, 20, "NaT", 40], dtype=f"timedelta64[{unit}]")
-    values = base + np.datetime64("2000-01-01", unit) if kind == "datetime64" else base
+    origin = np.datetime64("2000-01-01", unit)
+    values = base + origin if kind == "datetime64" else base
     da = DataArray(values, dims="x", coords={"x": np.arange(4.0)})
     equal_weights = DataArray(np.ones(4), dims="x", coords={"x": np.arange(4.0)})
     non_uniform_weights = DataArray(
@@ -1152,19 +1155,18 @@ def test_weighted_mean_datetime_like(kind: str, unit: str, use_dask: bool) -> No
     # Non-uniform weights: (1 * 10 + 3 * 20) / 4 = 17.5 in `unit`
     actual_w = da.weighted(non_uniform_weights).mean("x").compute()
     actual_unit = np.datetime_data(da.dtype)[0]
+    td_dtype = f"timedelta64[{actual_unit}]"
     step = (
         (
-            np.timedelta64(20, unit).astype(f"timedelta64[{actual_unit}]")
-            - np.timedelta64(10, unit).astype(f"timedelta64[{actual_unit}]")
+            np.timedelta64(20, unit).astype(td_dtype)
+            - np.timedelta64(10, unit).astype(td_dtype)
         )
         * 3
         // 4
     )
-    expected_td = np.timedelta64(10, unit).astype(f"timedelta64[{actual_unit}]") + step
+    expected_td = np.timedelta64(10, unit).astype(td_dtype) + step
     expected_val = (
-        np.datetime64("2000-01-01", actual_unit) + expected_td
-        if kind == "datetime64"
-        else expected_td
+        origin.astype(da.dtype) + expected_td if kind == "datetime64" else expected_td
     )
     assert actual_w.dtype == da.dtype
     assert_identical(actual_w, DataArray(expected_val))

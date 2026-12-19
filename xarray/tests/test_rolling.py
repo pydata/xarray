@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -1222,7 +1222,7 @@ class TestDatasetRollingExp:
 @pytest.mark.parametrize("center", [False, True])
 def test_rolling_mean_datetime_like(
     kind: str,
-    unit: str,
+    unit: Literal["s", "ns", "D"],
     min_periods: int | None,
     center: bool,
     use_dask: bool,

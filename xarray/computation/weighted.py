@@ -319,12 +319,11 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         if any(da.sizes[d] == 0 for d in reduce_dims_tuple):
             empty_float = da.astype(np.int64).astype(float)
             mean_empty = self._weighted_mean(empty_float, dim=dim, skipna=skipna)
-            return cast(
-                "T_DataArray",
+            return (
                 mean_empty.fillna(0.0)
                 .astype(np.int64)
                 .where(False, np.int64(np.iinfo(np.int64).min))
-                .astype(da.dtype),
+                .astype(da.dtype)
             )
 
         nat = da.isnull()
@@ -352,11 +351,8 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
             .astype(np.int64)
             .where(~neg, (offset_u64 - mag).astype(np.int64))
         )
-        return cast(
-            "T_DataArray",
-            ticks_out.where(~missing, np.int64(np.iinfo(np.int64).min)).astype(
-                da.dtype
-            ),
+        return ticks_out.where(~missing, np.int64(np.iinfo(np.int64).min)).astype(
+            da.dtype
         )
 
     def _weighted_mean(
