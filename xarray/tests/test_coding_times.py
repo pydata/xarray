@@ -768,6 +768,33 @@ def test_decode_cf_time_bounds(time_unit: PDDatetimeUnitOptions) -> None:
 
 
 @requires_cftime
+def test_decode_cf_time_bounds_setitem() -> None:
+    # GH6015: decoded bounds are stored lazily; item assignment should work
+    time = DataArray(
+        [675348.5, 675378.0, 675407.5],
+        dims=["time"],
+        attrs={
+            "bounds": "time_bnds",
+            "units": "days since 0001-01-01",
+            "calendar": "proleptic_gregorian",
+        },
+        name="time",
+    )
+    time_bnds = DataArray(
+        [[675333.0, 675364.0], [675364.0, 675392.0], [675392.0, 675423.0]],
+        dims=["time", "bnds"],
+        name="time_bnds",
+    )
+    ds = Dataset(coords={"time": time}, data_vars={"time_bnds": time_bnds})
+    ds = decode_cf(ds, decode_times=True)
+    expected = ds["time_bnds"].values.copy()
+    ds["time_bnds"].loc[dict(time="1850-01")] = np.nan
+    result = ds["time_bnds"].values
+    assert np.isnat(result[0]).all()
+    np.testing.assert_equal(result[1:], expected[1:])
+
+
+@requires_cftime
 def test_encode_time_bounds() -> None:
     time = pd.date_range("2000-01-16", periods=1)
     time_bounds = pd.date_range("2000-01-01", periods=2, freq="MS")

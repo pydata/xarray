@@ -84,6 +84,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Item assignment (e.g. with ``.loc``) on lazily decoded variables, such as
+  CF time bounds decoded with :py:func:`decode_cf`, now works instead of
+  raising ``TypeError`` about item assignment (:issue:`6015`).
+  By `1915rising <https://github.com/1915rising>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
