@@ -950,12 +950,15 @@ class PandasIndex(Index):
                     and len(indexer) != label.size
                 ):
                     dim = label.dims[0]
-                    coords = {
-                        k: v for k, v in label.coords.items() if dim not in v.dims
-                    }
+                    indexer = DataArray(
+                        indexer,
+                        coords={
+                            k: v for k, v in label.coords.items() if dim not in v.dims
+                        },
+                        dims=label.dims,
+                    )
                 else:
-                    coords = label.coords
-                indexer = DataArray(indexer, coords=coords, dims=label.dims)
+                    indexer = DataArray(indexer, coords=label.coords, dims=label.dims)
 
         return IndexSelResult({self.dim: indexer})
 
