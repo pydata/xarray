@@ -41,6 +41,7 @@ from xarray.core.indexing import IndexSelResult
 from xarray.core.types import ArrayLike, QueryEngineOptions, QueryParserOptions
 from xarray.core.utils import is_scalar
 from xarray.groupers import SeasonResampler, TimeResampler
+from xarray.indexes import RangeIndex
 from xarray.namedarray.pycompat import integer_types
 from xarray.testing import _assert_internal_invariants
 from xarray.tests import (
@@ -3260,6 +3261,103 @@ class TestDataset:
         assert_identical(ds.drop_sel(x=["a"]), ds.isel(x=[2, 3]))
         with pytest.raises(KeyError, match=r"not found in axis"):
             ds.drop_sel(x=("c", 1))
+
+    def test_drop_sel_non_dimension_coord(self) -> None:
+        ds = Dataset(
+            {"v": ("x", [0, 1, 2, 3])},
+            coords={"x": [10, 20, 30, 40], "label": ("x", ["a", "b", "b", "d"])},
+        )
+        assert_identical(ds.drop_sel(label=["b"]), ds.isel(x=[0, 3]))
+        assert_identical(
+            ds.drop_sel(label=["b", "missing"], errors="ignore"), ds.isel(x=[0, 3])
+        )
+        with pytest.raises(KeyError, match=r"\['missing'\] not found in axis"):
+            ds.drop_sel(label=["b", "missing"])
+
+        ds_indexed = ds.set_xindex("label")
+        assert_identical(
+            ds_indexed.drop_sel(label=["b"]),
+            ds_indexed.isel(x=[0, 3]),
+            check_default_indexes=False,
+        )
+
+    def test_drop_sel_multiindex_levels(self) -> None:
+        midx = pd.MultiIndex.from_product([[0, 1], ["x", "y"]], names=("a", "b"))
+        ds = Dataset(
+            {"v": ("m", [1, 2, 3, 4])},
+            coords=Coordinates.from_pandas_multiindex(midx, "m"),
+        )
+        assert_identical(ds.drop_sel(a=0), ds.isel(m=[2, 3]))
+        assert_identical(ds.drop_sel(a=0, b="x"), ds.isel(m=[1, 2, 3]))
+        assert_identical(ds.drop_sel(a=99, errors="ignore"), ds)
+        with pytest.raises(KeyError):
+            ds.drop_sel(a=99)
+
+    def test_drop_sel_range_index(self) -> None:
+        idx = RangeIndex.linspace(0, 1, 5, dim="x")
+        ds = Dataset({"v": ("x", np.arange(5))}, coords=Coordinates.from_xindex(idx))
+        assert_identical(ds.drop_sel(x=0.5), ds.isel(x=[0, 1, 3, 4]))
+        assert_identical(
+            ds.drop_sel(x=0.9, errors="ignore"), ds, check_default_indexes=False
+        )
+        with pytest.raises(KeyError, match=r"not found in axis"):
+            ds.drop_sel(x=0.9)
+
+    def test_drop_sel_custom_index(self) -> None:
+        class SingleDimIndex(Index):
+            def __init__(self, dim: str, values: list[str]) -> None:
+                self.dim = dim
+                self.values = values
+
+            def sel(self, labels: dict[Any, Any]) -> IndexSelResult:
+                val = labels[self.dim]
+                if val not in self.values:
+                    raise KeyError(val)
+                return IndexSelResult({self.dim: self.values.index(val)})
+
+        class CoupledTwoDimIndex(Index):
+            def sel(self, labels: dict[Any, Any]) -> IndexSelResult:
+                return IndexSelResult({"y": 0, "x": 1})
+
+        ds = Dataset({"v": ("x", [0, 1, 2])}, coords={"x": ["a", "b", "c"]})
+        ds = ds.drop_indexes("x").assign_coords(
+            Coordinates(
+                {"x": ("x", ["a", "b", "c"])},
+                indexes={"x": SingleDimIndex("x", ["a", "b", "c"])},
+            )
+        )
+        assert_identical(
+            ds.drop_sel(x="b"), ds.isel(x=[0, 2]), check_default_indexes=False
+        )
+        assert_identical(
+            ds.drop_sel(x=["b", "z"], errors="ignore"),
+            ds.isel(x=[0, 2]),
+            check_default_indexes=False,
+        )
+
+        ds2d = Dataset(
+            {"v": (("y", "x"), np.arange(4).reshape(2, 2))},
+            coords={"y": [0, 1], "x": [0, 1]},
+        )
+        coupled = CoupledTwoDimIndex()
+        ds2d = ds2d.drop_indexes(["y", "x"]).assign_coords(
+            Coordinates(
+                {"y": ("y", [0, 1]), "x": ("x", [0, 1])},
+                indexes={"y": coupled, "x": coupled},
+            )
+        )
+        with pytest.raises(ValueError, match=r"across multiple dimensions"):
+            ds2d.drop_sel(y=0, x=1)
+
+    def test_drop_sel_vectorized_multidim_raises(self) -> None:
+        da = DataArray(
+            np.arange(9).reshape(3, 3),
+            dims=("y", "x"),
+            coords={"y": [0, 1, 2], "x": [0, 1, 2]},
+        )
+        points = Variable("points", [1])
+        with pytest.raises(ValueError, match=r"across multiple dimensions"):
+            da.drop_sel(y=points, x=points)
 
     def test_drop_labels_by_keyword(self) -> None:
         data = Dataset(

@@ -233,6 +233,22 @@ class TestPandasIndex:
         with pytest.raises(ValueError, match=r"does not have a MultiIndex"):
             index.sel({"x": {"one": 0}})
 
+    def test_sel_non_unique_list(self) -> None:
+        index = PandasIndex(pd.Index(["a", "a", "b"]), "x")
+        actual = index.sel({"x": ["a", "b"]})
+        np.testing.assert_array_equal(actual.dim_indexers["x"], [0, 1, 2])
+
+        da_label = xr.DataArray(["a", "b"], dims=("q",), coords={"q": [10, 20]})
+        actual_da = index.sel({"x": da_label})
+        res = actual_da.dim_indexers["x"]
+        assert isinstance(res, xr.DataArray)
+        assert res.dims == ("q",)
+        assert "q" not in res.coords
+        np.testing.assert_array_equal(res.values, [0, 1, 2])
+
+        with pytest.raises(KeyError, match=r"not all values found"):
+            index.sel({"x": ["a", "z"]})
+
     def test_sel_boolean(self) -> None:
         # index should be ignored and indexer dtype should not be coerced
         # see https://github.com/pydata/xarray/issues/5727
