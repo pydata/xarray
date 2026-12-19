@@ -3321,7 +3321,10 @@ class TestDataset:
 
         ds = Dataset({"v": ("x", [0, 1, 2])}, coords={"x": ["a", "b", "c"]})
         ds = ds.drop_indexes("x").assign_coords(
-            Coordinates({"x": ("x", ["a", "b", "c"])}, indexes={"x": SingleDimIndex("x", ["a", "b", "c"])})
+            Coordinates(
+                {"x": ("x", ["a", "b", "c"])},
+                indexes={"x": SingleDimIndex("x", ["a", "b", "c"])},
+            )
         )
         assert_identical(
             ds.drop_sel(x="b"), ds.isel(x=[0, 2]), check_default_indexes=False

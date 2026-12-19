@@ -6697,7 +6697,10 @@ class Dataset(
                             )
                             raw_items = _unwrap_labels(dim_labels)
                             for item in raw_items:
-                                if isinstance(raw_items, np.ndarray) and raw_items.ndim == 0:
+                                if (
+                                    isinstance(raw_items, np.ndarray)
+                                    and raw_items.ndim == 0
+                                ):
                                     break
                                 try:
                                     item_res = index.sel({key: item})

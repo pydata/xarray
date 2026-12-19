@@ -919,33 +919,26 @@ class PandasIndex(Index):
 
             elif label_array.dtype.kind == "b":
                 indexer = label_array
+            elif (
+                not self.index.is_unique
+                and method is None
+                and tolerance is None
+                and label_array.ndim == 1
+            ):
+                flat_labels = (
+                    label_array.astype("float64")
+                    if label_array.dtype == "float16"
+                    else label_array
+                )
+                indexer, missing = self.index.get_indexer_non_unique(
+                    pd.Index(flat_labels)
+                )
+                if len(missing) > 0:
+                    raise KeyError(f"not all values found in index {coord_name!r}")
             else:
-                if (
-                    not self.index.is_unique
-                    and method is None
-                    and tolerance is None
-                    and label_array.ndim == 1
-                ):
-                    flat_labels = (
-                        label_array.astype("float64")
-                        if label_array.dtype == "float16"
-                        else label_array
-                    )
-                    indexer, missing = self.index.get_indexer_non_unique(
-                        pd.Index(flat_labels)
-                    )
-                    if len(missing) > 0:
-                        raise KeyError(
-                            f"not all values found in index {coord_name!r}"
-                        )
-                else:
-                    indexer = get_indexer_nd(
-                        self.index, label_array, method, tolerance
-                    )
-                    if np.any(indexer < 0):
-                        raise KeyError(
-                            f"not all values found in index {coord_name!r}"
-                        )
+                indexer = get_indexer_nd(self.index, label_array, method, tolerance)
+                if np.any(indexer < 0):
+                    raise KeyError(f"not all values found in index {coord_name!r}")
 
             # attach dimension names and/or coordinates to positional indexer
             if isinstance(label, Variable):
