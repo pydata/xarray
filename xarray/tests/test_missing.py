@@ -18,6 +18,7 @@ from xarray.core.missing import (
     _get_nan_block_lengths,
     get_clean_interp_index,
 )
+from xarray.core.types import InterpOptions
 from xarray.tests import (
     _CFTIME_CALENDARS,
     assert_allclose,
@@ -99,6 +100,55 @@ def make_interpolate_example_data(shape, frac_nan, seed=12345, non_uniform=False
     df = da.to_pandas()
 
     return da, df
+
+
+@pytest.mark.parametrize(
+    "base", [np.datetime64("2026-12-14", "ns"), np.timedelta64(-50, "ns")]
+)
+@pytest.mark.parametrize(
+    "method", ["linear", pytest.param("nearest", marks=requires_scipy)]
+)
+def test_interpolate_na_timelike_values(
+    use_dask: bool,
+    base: np.datetime64 | np.timedelta64,
+    method: InterpOptions,
+) -> None:
+    data = base + np.array(["NaT", 1, "NaT", 3, "NaT"], dtype="timedelta64[ns]")
+    middle = 2 if method == "linear" else 1
+    expected = base + np.array(["NaT", 1, middle, 3, "NaT"], dtype="timedelta64[ns]")
+    array = xr.DataArray(data, dims="x")
+    if use_dask:
+        array = array.chunk()
+
+    actual = array.interpolate_na("x", method=method)
+    assert actual.dtype == array.dtype
+    if use_dask:
+        assert isinstance(actual.data, dask_array_type)
+    xr.testing.assert_identical(actual, xr.DataArray(expected, dims="x"))
+
+
+@pytest.mark.parametrize(
+    "base", [np.datetime64("2026-12-14", "ns"), np.timedelta64(-50, "ns")]
+)
+def test_interpolate_na_timelike_fill_value(
+    base: np.datetime64 | np.timedelta64,
+) -> None:
+    data = base + np.array(["NaT", 3, "NaT", 7, "NaT"], dtype="timedelta64[ns]")
+    expected = base + np.array([1, 3, 5, 7, 9], dtype="timedelta64[ns]")
+    fill_value = (expected[0], expected[-1])
+
+    ds = xr.Dataset({"time_values": ("x", data)})
+    actual = ds.interpolate_na("x", fill_value=fill_value)
+    xr.testing.assert_identical(actual, xr.Dataset({"time_values": ("x", expected)}))
+
+
+def test_interpolate_na_wide_timedelta_range() -> None:
+    max_tick = np.iinfo(np.int64).max
+    data = np.array([-max_tick, "NaT", max_tick], dtype="timedelta64[ns]")
+    expected = np.array([-max_tick, 0, max_tick], dtype="timedelta64[ns]")
+
+    actual = xr.DataArray(data, dims="x").interpolate_na("x")
+    xr.testing.assert_identical(actual, xr.DataArray(expected, dims="x"))
 
 
 @pytest.mark.parametrize("fill_value", [None, np.nan, 47.11])

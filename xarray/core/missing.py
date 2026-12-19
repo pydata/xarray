@@ -405,7 +405,9 @@ def interp_na(
     return arr
 
 
-def func_interpolate_na(interpolator, y, x, **kwargs):
+def func_interpolate_na(
+    interpolator: Interpolator, y: np.ndarray, x: np.ndarray, **kwargs: Any
+) -> np.ndarray:
     """Apply interpolation along 1 dimension."""
     # reversed arguments are so that attrs are preserved from da, not index
     # it would be nice if this wasn't necessary, works around:
@@ -420,8 +422,43 @@ def func_interpolate_na(interpolator, y, x, **kwargs):
     if n_nans == 0 or n_nans >= len(y) - 1:
         return y
 
-    f = interpolator(x[nonans], y[nonans], **kwargs)
-    out[nans] = f(x[nans])
+    values = y[nonans]
+    is_timelike = y.dtype.kind in "mM"
+    if is_timelike:
+        ticks = values.astype(np.int64)
+        # Center the ticks before conversion to float to retain precision and
+        # keep the offsets in the signed 64-bit range.
+        offset = (int(ticks.min()) + int(ticks.max())) // 2
+        values = ticks - offset
+        fill_value = kwargs.get("fill_value")
+        if fill_value is not None and not (
+            isinstance(fill_value, str) and fill_value == "extrapolate"
+        ):
+            fill = np.asarray(fill_value).astype(y.dtype)
+            fill_ticks = fill.astype(np.int64).astype(object)
+            fill_offsets = np.where(np.isnat(fill), np.nan, fill_ticks - offset).astype(
+                float
+            )
+            if isinstance(fill_value, tuple):
+                kwargs["fill_value"] = tuple(fill_offsets)
+            else:
+                kwargs["fill_value"] = fill_offsets.tolist()
+
+    f = interpolator(x[nonans], values, **kwargs)
+    filled = f(x[nans])
+    if is_timelike:
+        rounded = np.rint(filled)
+        nat = np.iinfo(np.int64).min
+        valid = (rounded > nat - offset) & (rounded < -nat - offset)
+        # Unsigned offsets also cover extrapolations larger than int64.
+        magnitude = np.where(valid, np.abs(rounded), 0).astype(np.uint64)
+        center = np.int64(offset).view(np.uint64)
+        ticks = np.where(rounded < 0, center - magnitude, center + magnitude).view(
+            np.int64
+        )
+        filled = np.where(valid, ticks, nat).astype(y.dtype)
+
+    out[nans] = filled
     return out
 
 
