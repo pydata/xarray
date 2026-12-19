@@ -84,6 +84,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:func:`date_range` with ``use_cftime=True`` and ``periods`` now applies
+  ``inclusive`` to the bound that was not given, like :py:func:`pandas.date_range`.
+  Previously ``inclusive="left"`` or ``"neither"`` kept the last date, and
+  ``periods=1`` with ``inclusive="neither"`` raised an ``IndexError`` (:pull:`12063`).
+  By `akashdeep <https://github.com/akashdeep62992-star>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends

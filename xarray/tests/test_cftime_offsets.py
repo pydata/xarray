@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import warnings
 from itertools import product, starmap
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -34,6 +34,7 @@ from xarray.coding.cftime_offsets import (
 )
 from xarray.coding.frequencies import infer_freq
 from xarray.core.dataarray import DataArray
+from xarray.core.types import InclusiveOptions
 from xarray.tests import (
     _CFTIME_CALENDARS,
     requires_cftime,
@@ -1512,6 +1513,31 @@ def test_as_timedelta_not_implemented_error():
     tick = Tick()
     with pytest.raises(NotImplementedError):
         tick.as_timedelta()
+
+
+@pytest.mark.parametrize("inclusive", ["both", "left", "right", "neither"])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(start="2000-01-01", periods=4, freq="D"),
+        dict(end="2000-01-06", periods=4, freq="D"),
+        dict(start="2000-01-01", periods=4, freq="-1D"),
+        dict(start="2000-01-31", periods=3, freq="2ME"),
+        dict(start="2000-01-01", periods=1, freq="D"),
+    ],
+)
+@requires_pandas_3
+def test_cftime_range_inclusive_with_periods(
+    kwargs: dict[str, Any], inclusive: InclusiveOptions
+) -> None:
+    # With periods, a bound that is not given is the first or last generated
+    # date, as in pandas.date_range. Older pandas versions only applied
+    # inclusive to a given start or end, so compare with pandas >= 3 only.
+    result = date_range(**kwargs, inclusive=inclusive, use_cftime=True)
+    expected = pd.date_range(**kwargs, inclusive=inclusive)
+    assert [date.isoformat() for date in result] == [
+        date.isoformat() for date in expected.to_pydatetime()
+    ]
 
 
 def test_cftime_or_date_range_invalid_inclusive_value(use_cftime: bool) -> None:
