@@ -32,7 +32,7 @@ def _register_dask_array() -> None:
         )
 
 
-def pytest_addoption(parser: pytest.Parser):
+def pytest_addoption(parser: pytest.Parser) -> None:
     """Add command-line flags for pytest."""
     parser.addoption("--run-flaky", action="store_true", help="runs flaky tests")
     parser.addoption(
@@ -48,7 +48,7 @@ def pytest_addoption(parser: pytest.Parser):
     )
 
 
-def pytest_configure(config: pytest.Config):
+def pytest_configure(config: pytest.Config) -> None:
     if Version(np.__version__) < Version("2"):
         # raised by `numpy` < 2 for code in `h5netcdf` reading fill values. Not scoped
         # to a module because warnings re-emitted by `pytest.warns` lose their module.
@@ -69,6 +69,12 @@ def pytest_configure(config: pytest.Config):
         "skip_if_param(*, reason, condition=True, **params): skip the test cases whose "
         "parametrized arguments or fixtures equal all of the given params",
     )
+    # pytest-mypy-plugins is only installed in the typing environments, so its
+    # options cannot be set in the addopts.
+    if hasattr(config.option, "mypy_pyproject_toml_file") and not (
+        config.option.mypy_pyproject_toml_file or config.option.mypy_ini_file
+    ):
+        config.option.mypy_pyproject_toml_file = str(config.rootpath / "pyproject.toml")
     if not _use_dask_array(config):
         return
 
