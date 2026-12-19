@@ -312,6 +312,11 @@ Bug Fixes
   longer raise a ``FutureWarning`` with upcoming SciPy versions when it was seeded
   with ``np.random.seed`` (:issue:`12113`, :pull:`12114`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Outer and vectorized indexing with integer arrays now work for arrays that
+  follow the Python array API standard (2024.12 or later), e.g.
+  ``array_api_strict`` arrays, also when assigning values if the library
+  supports it (:issue:`8667`, :pull:`11991`).
+  By `Dinesh Kumar <https://github.com/dineshjingar2001>`_.
 
 Documentation
 ~~~~~~~~~~~~~
