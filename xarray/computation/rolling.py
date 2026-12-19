@@ -4,7 +4,7 @@ import functools
 import itertools
 import math
 from collections.abc import Callable, Hashable, Iterator, Mapping
-from typing import TYPE_CHECKING, Any, TypeVar, override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 
@@ -31,7 +31,6 @@ if TYPE_CHECKING:
     from xarray.core.dataset import Dataset
 
     RollingKey = Any
-    _T = TypeVar("_T")
 
 _ROLLING_REDUCE_DOCSTRING_TEMPLATE = """\
 Reduce this object's data windows by applying `{name}` along its dimension.
@@ -288,8 +287,6 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
             dim_chunks = obj_chunksizes.get(dim)
             if (
                 dim_chunks is None
-                # a strided construct changes the length of the dimension
-                or obj.sizes[dim] != self.obj.sizes[dim]
                 # NaN marks unknown chunks, which cannot be rechunked to
                 or any(math.isnan(size) for size in dim_chunks)
             ):
@@ -299,13 +296,13 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
             return obj
         return obj.chunk(chunks)
 
-    def _mapping_to_list(
+    def _mapping_to_list[T](
         self,
-        arg: _T | Mapping[Any, _T],
-        default: _T | None = None,
+        arg: T | Mapping[Any, T],
+        default: T | None = None,
         allow_default: bool = True,
         allow_allsame: bool = True,
-    ) -> list[_T]:
+    ) -> list[T]:
         if utils.is_dict_like(arg):
             if allow_default:
                 return [arg.get(d, default) for d in self.dim]
@@ -812,6 +809,34 @@ class DataArrayRolling(Rolling["DataArray"]):
             )
             del kwargs["dim"]
 
+        # Reduce booleans and integers narrower than 32 bits as float64, so that
+        # the result is float64 on every compute path (numbagg, bottleneck and
+        # numpy otherwise disagree between float32 and float64). The values are
+        # exact in float64, so only the result dtype changes. This also avoids
+        # promoting booleans to object when the windows are padded with NaN, and
+        # bottleneck's slow fallback, as it has no compiled loops for these dtypes.
+        # TODO: skip this cast on the numbagg path once
+        # https://github.com/numbagg/numbagg/issues/928 is resolved. numpy copies
+        # these dtypes to float32 before calling numbagg, so casting to float64
+        # here costs 4 more bytes per element.
+        dtype = self.obj.dtype
+        if dtype.kind == "b" or (dtype.kind in "iu" and dtype.itemsize < 4):
+            rolling = type(self)(
+                self.obj.astype(np.float64),
+                windows=dict(zip(self.dim, self.window, strict=True)),
+                min_periods=self.min_periods,
+                center=dict(zip(self.dim, self.center, strict=True)),
+            )
+            return rolling._array_reduce(
+                array_agg_func,
+                bottleneck_move_func,
+                numbagg_move_func,
+                rolling_agg_func,
+                keep_attrs,
+                fillna,
+                **kwargs,
+            )
+
         xp = duck_array_ops.get_array_namespace(self.obj.data)
         if (
             OPTIONS["use_numbagg"]
@@ -828,6 +853,8 @@ class DataArrayRolling(Rolling["DataArray"]):
             # module, so we can use the machinery in `self.reduce`.
             and self.ndim == 1
             and xp is np
+            # numbagg refuses windows larger than the array
+            and self.window[0] <= self.obj.sizes[self.dim[0]]
         ):
             import numbagg
 
@@ -996,6 +1023,15 @@ class DatasetRolling(Rolling["Dataset"]):
             sliding_window_view_kwargs=sliding_window_view_kwargs,
             **kwargs,
         )
+
+    @override
+    def _restore_input_chunks(self, obj: Dataset) -> Dataset:
+        # Variables can have different chunk boundaries on the same dimension.
+        restored = {
+            key: rolling._restore_input_chunks(obj[key]).variable
+            for key, rolling in self.rollings.items()
+        }
+        return obj.assign(restored)
 
     @override
     def _counts(self, keep_attrs: bool | None) -> Dataset:
@@ -1386,7 +1422,6 @@ class DataArrayCoarsen(Coarsen["DataArray"]):
                         self.boundary,
                         self.side,
                         keep_attrs,
-                        **kwargs,
                     )
                 else:
                     coords[c] = v
@@ -1481,7 +1516,6 @@ class DatasetCoarsen(Coarsen["Dataset"]):
                     self.boundary,
                     self.side,
                     keep_attrs=keep_attrs,
-                    **kwargs,
                 )
 
             return Dataset(reduced, coords=coords, attrs=attrs)

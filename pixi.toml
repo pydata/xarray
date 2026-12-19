@@ -3,6 +3,10 @@ preview = ["pixi-build"]
 channels = ["conda-forge", "nodefaults", "https://prefix.dev/keewis-oss"]
 platforms = ["win-64", "linux-64", "osx-arm64"]
 requires-pixi = ">=0.82.1"
+# Some free-threaded conda-forge builds have no PyPI mapping yet, so pixi would
+# install these packages a second time from PyPI for the PyPI dependencies of
+# test-py315t. Remove once their mapping exists.
+conda-pypi-map = { "conda-forge" = "ci/conda-pypi-map.json" }
 
 [package]
 name = "xarray"
@@ -156,7 +160,6 @@ pytest = "!=9.1.0"
 pytest-asyncio = "*"
 pytest-cov = "*"
 pytest-env = "*"
-pytest-mypy-plugins = ">=4.0.0"
 pytest-reportlog = "*"
 pytest-timeout = "*"
 pytest-xdist = "*"
@@ -217,7 +220,8 @@ sphinxext-rediraffe = "*"
 cfgrib = "*"
 # use the official version once https://github.com/jupyterlite/jupyterlite-sphinx/pull/346 has been resolved
 jupyterlite-sphinx = ">=0.23.0"
-jupyterlite-xeus = ">=4.4.1"
+# 8.0 solves with mambajs, which cannot install the locally built xarray conda package
+jupyterlite-xeus = ">=4.4.1,<8"
 make = "*"
 myst-nb = ">=1.4.0,<2"
 
@@ -235,6 +239,7 @@ linkcheck = { cmd = "make linkcheck", cwd = "doc", description = "Check URLs in 
 
 [feature.typing.dependencies]
 mypy = "==2.4.1"
+pytest-mypy-plugins = ">=4.0.0"
 pyright = "*"
 hypothesis = "*"
 lxml = "*"
@@ -285,7 +290,7 @@ gitpython = "*"
 cytoolz = "*"
 
 [feature.release.tasks]
-release-contributors = { cmd = "python ci/release_contributors.py", description = "Generate a list of contributors for a release." }
+release-contributors = { cmd = "python ci/release_contributors.py", description = "Generate a list of contributors for a release.", default-environment = "release" }
 
 [feature.dev.dependencies]
 ipython = ">=9.8.0,<10"
@@ -419,6 +424,61 @@ python = "*"
 [feature.py315.dependencies]
 python = "3.15.*"
 
+[feature.py315t]
+# only tested on linux in CI
+platforms = ["linux-64"]
+
+[feature.py315t.dependencies]
+python-freethreading = "3.15.*"
+
+[feature.py315t.activation.env]
+# cftime, netCDF4, google-crc32c (used by numcodecs) and lxml (used by pydap) don't
+# declare free-threading support yet, so importing them would enable the GIL for
+# the rest of the test run (cftime is imported by xarray itself). Keep it disabled.
+PYTHON_GIL = "0"
+
+# The dependencies of the test environments that have free-threaded builds.
+# numba/numbagg/sparse, h5py/h5netcdf, numexpr, iris (cf-units), cartopy, rasterio
+# and lz4 are left out until they have free-threaded builds on conda-forge.
+[feature.free-threading.dependencies]
+# backends
+netcdf4 = "*"
+zarr = "*"
+pydap = "*"
+lxml = "*"
+fsspec = "*"
+# dask (dask-core, as the dask metapackage requires pyarrow from conda-forge)
+dask-core = "*"
+# accel
+flox = "*"
+opt_einsum = "*"
+# viz
+matplotlib-base = "*"
+nc-time-axis = "*"
+seaborn-base = "*"
+# dependencies of distributed (installed from PyPI, see below)
+msgpack-python = "*"
+psutil = "*"
+tornado = "*"
+# extras
+pint = "*"
+array-api-strict = "*"
+scipy = "*"
+toolz = "*"
+pooch = "*"
+cftime = "*"
+# aiobotocore is installed from PyPI (see below) and requires python-dateutil<3
+python-dateutil = "<3"
+
+[feature.free-threading.pypi-dependencies]
+# no free-threaded builds of these (or of their dependencies cytoolz, wrapt and
+# aiohttp) on conda-forge yet; boto3 has to come from PyPI as aiobotocore pins
+# botocore exactly
+pyarrow = "*"
+bottleneck = "*"
+distributed = "*"
+aiobotocore = { version = "*", extras = ["boto3"] }
+
 [environments]
 # Testing
 # test-just-xarray = { features = ["test"] } # https://github.com/pydata/xarray/pull/10888/files#r2511336147
@@ -442,7 +502,7 @@ test-py315-no-numba = { features = [
   "extras",
 ] }
 test-py315-no-dask = { features = [
-  "py314",
+  "py315",
   "nodask",
   "test",
   "backends",
@@ -496,6 +556,8 @@ test-py312-with-typing = { features = [
   "typing",
   "typing-stubs",
 ] }
+
+test-py315t = { features = ["py315t", "test", "free-threading"] }
 
 test-py315-with-typing = { features = [
   "py315",

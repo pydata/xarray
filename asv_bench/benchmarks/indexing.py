@@ -1,4 +1,5 @@
 import os
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -200,3 +201,45 @@ class AssignmentOptimized:
     def time_assign_identical_indexes(self):
         # fastpath index comparison (same index object)
         self.ds.assign(foo=self.ds.x)
+
+
+drop_size = 1_000_000
+
+drop_label_indexers: dict[str, dict[str, Any]] = {
+    "1scalar": {"x": 5},
+    "1array": {"x": np.arange(0, drop_size, 2)},
+    "1scalar-datetime": {"t": "1970-01-02"},
+    "1scalar-multiindex": {"xy": 5},
+}
+
+drop_position_indexers: dict[str, dict[str, Any]] = {
+    "1scalar": {"x": 5},
+    "1array": {"x": np.arange(0, drop_size, 2)},
+}
+
+
+class Drop:
+    def setup(self, *args: object) -> None:
+        mindex = pd.MultiIndex.from_product(
+            [range(drop_size // 1000), range(1000)], names=["i", "j"]
+        )
+        self.ds = xr.Dataset(
+            {
+                "var1": ("x", randn(drop_size)),
+                "var2": ("t", randn(drop_size)),
+                "var3": ("xy", randn(drop_size)),
+            },
+            coords={
+                "x": np.arange(drop_size),
+                "t": pd.date_range("1970-01-01", periods=drop_size, freq="min"),
+                **xr.Coordinates.from_pandas_multiindex(mindex, "xy"),
+            },
+        )
+
+    @parameterize({"key": [list(drop_label_indexers.keys())]})
+    def time_drop_sel(self, key: str) -> None:
+        self.ds.drop_sel(drop_label_indexers[key])
+
+    @parameterize({"key": [list(drop_position_indexers.keys())]})
+    def time_drop_isel(self, key: str) -> None:
+        self.ds.drop_isel(drop_position_indexers[key])

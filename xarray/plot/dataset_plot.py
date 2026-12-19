@@ -463,7 +463,7 @@ def quiver(
     cmap_params = kwargs.pop("cmap_params")
 
     if hue:
-        args.append(ds[hue].values)
+        args.append(ds[hue].broadcast_like(dx).values)
 
         # TODO: Fix this by always returning a norm with vmin, vmax in cmap_params
         if not cmap_params["norm"]:

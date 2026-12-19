@@ -10,7 +10,7 @@ import warnings
 from io import BytesIO
 from numbers import Number
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 import numpy as np
 import pandas as pd
@@ -109,6 +109,9 @@ def test_get_default_netcdf_write_engine() -> None:
     engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4")
     assert engine == "h5netcdf"
 
+    engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
+    assert engine == "h5netcdf"
+
     engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF3_CLASSIC")
     assert engine == "scipy"
 
@@ -122,6 +125,9 @@ def test_get_default_netcdf_write_engine() -> None:
         engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4")
         assert engine == "h5netcdf"
 
+        engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
+        assert engine == "h5netcdf"
+
         engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF3_CLASSIC")
         assert engine == "scipy"
 
@@ -133,9 +139,12 @@ def test_get_default_netcdf_write_engine() -> None:
         assert engine == "h5netcdf"
 
         engine = get_default_netcdf_write_engine("", format="NETCDF4_CLASSIC")
-        assert engine == "netcdf4"
+        assert engine == "h5netcdf"
 
         engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4")
+        assert engine == "h5netcdf"
+
+        engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
         assert engine == "h5netcdf"
 
         engine = get_default_netcdf_write_engine("", format="NETCDF3_CLASSIC")
@@ -157,6 +166,12 @@ def test_default_engine_h5netcdf(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "scipy", None)
 
     engine = get_default_netcdf_write_engine("", format=None)
+    assert engine == "h5netcdf"
+
+    engine = get_default_netcdf_write_engine("", format="NETCDF4_CLASSIC")
+    assert engine == "h5netcdf"
+
+    engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
     assert engine == "h5netcdf"
 
     with pytest.raises(
@@ -550,8 +565,27 @@ def chunks(request):
 @requires_dask
 @pytest.mark.filterwarnings("ignore:use make_scale(name) instead")
 def test_open_mfdataset_manyfiles(
-    readengine, nfiles, parallel, chunks, file_cache_maxsize
-):
+    readengine: T_NetcdfEngine | Literal["zarr"],
+    nfiles: int,
+    parallel: bool,
+    chunks: int | None,
+    file_cache_maxsize: int | None,
+    request: pytest.FixtureRequest,
+) -> None:
+    if (
+        readengine == "scipy"
+        and file_cache_maxsize is not None
+        and nfiles > file_cache_maxsize
+        and not getattr(sys, "_is_gil_enabled", lambda: True)()
+    ):
+        request.applymarker(
+            pytest.mark.xfail(
+                reason="race in CachingFileManager when evicting mmapped scipy files "
+                "with dask threads and without the GIL, see "
+                "https://github.com/pydata/xarray/issues/11710",
+                strict=False,
+            )
+        )
     randdata = np.random.randn(nfiles)
     original = Dataset({"foo": ("x", randdata)})
     # test standard open_mfdataset approach with too many files
@@ -2031,15 +2065,15 @@ def test_pickle_open_mfdataset_dataset():
         assert_identical(ds, pickle.loads(pickle.dumps(ds)))
 
 
-def test_get_mtime_non_file_paths() -> None:
-    """_get_mtime should not raise on non-file paths (gh#11386)."""
-    from xarray.backends.api import _get_mtime
+def test_get_file_stamp_non_file_paths() -> None:
+    """_get_file_stamp should not raise on non-file paths (gh#11386)."""
+    from xarray.backends.api import _get_file_stamp
 
     # Non-existent local path should return None, not crash
-    assert _get_mtime("/nonexistent/path.nc") is None
+    assert _get_file_stamp("/nonexistent/path.nc") is None
 
     # GDAL virtual filesystem paths are not real files
-    assert _get_mtime("/vsicurl/https://example.com/file.nc") is None
+    assert _get_file_stamp("/vsicurl/https://example.com/file.nc") is None
 
 
 type _FileStore = (
@@ -2113,6 +2147,30 @@ def test_open_dataset_from_path_names(
         with open_dataset(filename, chunks={}) as ds:
             names.add(ds["a"].data.name)
     assert len(names) == 1
+
+
+@requires_dask
+@requires_scipy_or_netCDF4
+@pytest.mark.parametrize("in_place", [False, True])
+def test_open_dataset_replaced_file_names(tmp_path: Path, in_place: bool) -> None:
+    # GH12049: a file replaced by another one with the same mtime gets other names,
+    # whether it is renamed over the file (rsync -t) or written into it (cp -p)
+    path = tmp_path / "test.nc"
+    replacement = tmp_path / "replacement.nc"
+    Dataset({"a": ("x", np.zeros(4))}).to_netcdf(path)
+    with open_dataset(path, chunks={}) as ds:
+        name = ds["a"].data.name
+
+    Dataset({"a": ("x", np.ones(8))}).to_netcdf(replacement)
+    mtime_ns = path.stat().st_mtime_ns
+    if in_place:
+        path.write_bytes(replacement.read_bytes())
+        os.utime(path, ns=(mtime_ns, mtime_ns))
+    else:
+        os.utime(replacement, ns=(mtime_ns, mtime_ns))
+        os.replace(replacement, path)
+    with open_dataset(path, chunks={}) as ds:
+        assert ds["a"].data.name != name
 
 
 @requires_dask
