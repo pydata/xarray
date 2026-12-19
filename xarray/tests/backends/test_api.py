@@ -570,24 +570,10 @@ def test_open_mfdataset_manyfiles(
     parallel: bool,
     chunks: int | None,
     file_cache_maxsize: int | None,
-    request: pytest.FixtureRequest,
 ) -> None:
     scipy_without_gil = (
         readengine == "scipy" and not getattr(sys, "_is_gil_enabled", lambda: True)()
     )
-    if (
-        scipy_without_gil
-        and file_cache_maxsize is not None
-        and nfiles > file_cache_maxsize
-    ):
-        request.applymarker(
-            pytest.mark.xfail(
-                reason="race in CachingFileManager when evicting mmapped scipy files "
-                "with dask threads and without the GIL, see "
-                "https://github.com/pydata/xarray/issues/11710",
-                strict=False,
-            )
-        )
     randdata = np.random.randn(nfiles)
     original = Dataset({"foo": ("x", randdata)})
     # test standard open_mfdataset approach with too many files
