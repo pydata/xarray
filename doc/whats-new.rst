@@ -72,6 +72,15 @@ Breaking Changes
   now raise a ``TypeError`` if that ``_binary_op`` passes the Dataset to ``DataArray._binary_op``,
   e.g. via ``super()`` (:issue:`11829`, :pull:`11985`).
   By `Sam Evans <https://github.com/Sevans711>`_.
+- Passing positional arguments (such as ``x`` and ``y``) to the plot methods
+  :py:meth:`DataArray.plot.scatter`, :py:meth:`DataArray.plot.lines`,
+  :py:meth:`DataArray.plot.imshow`, :py:meth:`DataArray.plot.contour`,
+  :py:meth:`DataArray.plot.contourf`, :py:meth:`DataArray.plot.pcolormesh`,
+  :py:meth:`DataArray.plot.surface`, :py:meth:`Dataset.plot.lines`,
+  :py:meth:`Dataset.plot.quiver` and :py:meth:`Dataset.plot.streamplot`, deprecated
+  since v2022.11.0, now raises a ``TypeError``. Use keyword arguments instead
+  (:issue:`11721`, :pull:`12110`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Deprecations
@@ -84,6 +93,12 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
+  dimension coordinate is backed by a pandas extension array, such as
+  ``IntervalIndex``, ``CategoricalIndex``, ``PeriodIndex`` or nullable
+  ``Int64``, instead of raising ``TypeError`` or returning a broken index
+  (:issue:`11300`).
+  By `Master-Norna <https://github.com/Master-Norna>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
@@ -292,6 +307,20 @@ Bug Fixes
   drop all entries selected by a partial datetime string, like
   :py:meth:`Dataset.sel` (:issue:`6605`, :issue:`7699`, :pull:`12057`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.interpolate_na` and :py:meth:`Dataset.interpolate_na` with
+  ``method="barycentric"`` no longer depend on NumPy's global random state, and no
+  longer raise a ``FutureWarning`` with upcoming SciPy versions when it was seeded
+  with ``np.random.seed`` (:issue:`12113`, :pull:`12114`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Outer and vectorized indexing with integer arrays now work for arrays that
+  follow the Python array API standard (2024.12 or later), e.g.
+  ``array_api_strict`` arrays, also when assigning values if the library
+  supports it (:issue:`8667`, :pull:`11991`).
+  By `Dinesh Kumar <https://github.com/dineshjingar2001>`_.
+- Overwriting a netCDF3 file with ``engine="scipy"`` while it is still open lazily
+  no longer corrupts the open dataset or crashes Python with a ``SIGBUS``; the file
+  is now unlinked before it is written (:issue:`10418`, :pull:`12107`).
+  By `Som Samantray <https://github.com/SomSamantray>`_.
 - :py:meth:`DataArray.integrate`, :py:meth:`Dataset.integrate`,
   :py:meth:`DataArray.cumulative_integrate` and
   :py:meth:`Dataset.cumulative_integrate` now work on ``timedelta64`` data,
@@ -335,6 +364,9 @@ Performance
 
 Internal Changes
 ~~~~~~~~~~~~~~~~
+- Run the test suite on free-threaded Python 3.15 with the GIL disabled in CI
+  (:issue:`11710`, :pull:`12104`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 .. _whats-new.2026.12.0:
 

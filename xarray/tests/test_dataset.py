@@ -6081,6 +6081,31 @@ class TestDataset:
         ds = ser.to_xarray()
         assert ds.coords.dtypes["index"] == ser.index.dtype
 
+    def test_from_dataframe_categorical_index_interval_categories(self) -> None:
+        # GH4307
+        df = pd.DataFrame({"name": list("abcdefghijk"), "age": range(11)})
+        df["age_group"] = pd.cut(df["age"], bins=5)
+        df = df.set_index(["name", "age_group"])
+        assert isinstance(df.index, pd.MultiIndex)
+
+        ds = df.to_xarray()
+        assert ds.coords.dtypes["age_group"] == df.index.levels[1].dtype
+        assert list(ds.coords["age_group"].values) == list(df.index.levels[1])
+        assert ds.sizes["age_group"] == 5
+
+    def test_from_dataframe_categorical_index_interval_categories_single(
+        self,
+    ) -> None:
+        # GH4307, with a single-level index
+        cat = pd.CategoricalIndex(pd.cut(range(5), bins=3), name="index")
+        df = pd.DataFrame({"v": range(5)}, index=cat)
+        ds = df.to_xarray()
+        index_dtype = ds.coords["index"].dtype
+        assert isinstance(index_dtype, pd.CategoricalDtype)
+        assert index_dtype == cat.dtype
+        assert list(ds.coords["index"].values) == list(cat)
+        pd.testing.assert_frame_equal(ds.to_dataframe(), df)
+
     @requires_sparse
     def test_from_dataframe_sparse(self) -> None:
         import sparse
