@@ -14,6 +14,13 @@ v2026.12.1 (unreleased)
 
 New Features
 ~~~~~~~~~~~~
+- :py:meth:`Dataset.drop_sel` and :py:meth:`DataArray.drop_sel` now accept
+  non-dimension coordinates (indexed or unindexed), MultiIndex level names, and
+  custom single-dimension indexes via ``index.sel``, and raise a ``ValueError``
+  for coupled selections spanning multiple dimensions. ``PandasIndex.sel`` also
+  returns all matching positions for a list of labels on a non-unique index
+  instead of raising ``InvalidIndexError`` (:issue:`12119`).
+  By `saime428 <https://github.com/saime428>`_.
 - Facet grids now use matplotlib's constrained layout instead of ``tight_layout``,
   which avoids overlapping labels, colorbars and legends. Like 2D grids, 3D facet
   grids now only label the axes of the outer subplots, depending on the viewing

@@ -920,15 +920,49 @@ class PandasIndex(Index):
             elif label_array.dtype.kind == "b":
                 indexer = label_array
             else:
-                indexer = get_indexer_nd(self.index, label_array, method, tolerance)
-                if np.any(indexer < 0):
-                    raise KeyError(f"not all values found in index {coord_name!r}")
+                if (
+                    not self.index.is_unique
+                    and method is None
+                    and tolerance is None
+                    and label_array.ndim == 1
+                ):
+                    flat_labels = (
+                        label_array.astype("float64")
+                        if label_array.dtype == "float16"
+                        else label_array
+                    )
+                    indexer, missing = self.index.get_indexer_non_unique(
+                        pd.Index(flat_labels)
+                    )
+                    if len(missing) > 0:
+                        raise KeyError(
+                            f"not all values found in index {coord_name!r}"
+                        )
+                else:
+                    indexer = get_indexer_nd(
+                        self.index, label_array, method, tolerance
+                    )
+                    if np.any(indexer < 0):
+                        raise KeyError(
+                            f"not all values found in index {coord_name!r}"
+                        )
 
             # attach dimension names and/or coordinates to positional indexer
             if isinstance(label, Variable):
                 indexer = Variable(label.dims, indexer)
             elif isinstance(label, DataArray):
-                indexer = DataArray(indexer, coords=label.coords, dims=label.dims)
+                if (
+                    label.ndim == 1
+                    and isinstance(indexer, np.ndarray)
+                    and len(indexer) != label.size
+                ):
+                    dim = label.dims[0]
+                    coords = {
+                        k: v for k, v in label.coords.items() if dim not in v.dims
+                    }
+                else:
+                    coords = label.coords
+                indexer = DataArray(indexer, coords=coords, dims=label.dims)
 
         return IndexSelResult({self.dim: indexer})
 
