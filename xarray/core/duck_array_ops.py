@@ -550,6 +550,15 @@ def _create_nan_agg_method(name, coerce_strings=False, invariant_0d=False):
 
             xp = get_array_namespace(values)
             func = getattr(xp, name)
+            if name in ["std", "var"] and "ddof" in kwargs:
+                # The Array API spells ``ddof`` as ``correction``, while
+                # NumPy, Dask and CuPy use ``ddof``.
+                try:
+                    parameters = inspect.signature(func).parameters
+                except (TypeError, ValueError):
+                    parameters = {}
+                if "correction" in parameters and "ddof" not in parameters:
+                    kwargs["correction"] = kwargs.pop("ddof")
 
         try:
             with warnings.catch_warnings():
