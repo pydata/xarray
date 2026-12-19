@@ -572,11 +572,13 @@ def test_open_mfdataset_manyfiles(
     file_cache_maxsize: int | None,
     request: pytest.FixtureRequest,
 ) -> None:
+    scipy_without_gil = (
+        readengine == "scipy" and not getattr(sys, "_is_gil_enabled", lambda: True)()
+    )
     if (
-        readengine == "scipy"
+        scipy_without_gil
         and file_cache_maxsize is not None
         and nfiles > file_cache_maxsize
-        and not getattr(sys, "_is_gil_enabled", lambda: True)()
     ):
         request.applymarker(
             pytest.mark.xfail(
@@ -598,19 +600,30 @@ def test_open_mfdataset_manyfiles(
             else:  # if writeengine == "zarr":
                 subds.to_zarr(store=tmpfiles[ii])
 
-        # check that calculation on opened datasets works properly
-        with open_mfdataset(
-            tmpfiles,
-            combine="nested",
-            concat_dim="x",
-            engine=readengine,
-            parallel=parallel,
-            chunks=chunks if (not chunks and readengine != "zarr") else "auto",
-        ) as actual:
-            # check that using open_mfdataset returns dask arrays for variables
-            assert isinstance(actual["foo"].data, dask_array_type)
+        with warnings.catch_warnings():
+            if scipy_without_gil:
+                # Without the GIL, the memory-mapped buffer of a file opened in a
+                # dask thread is sometimes only freed by that thread a moment after
+                # its last reference is gone, so scipy warns that it cannot close
+                # the mmap yet. The mmap is closed once the buffer is freed.
+                warnings.filterwarnings(
+                    "ignore",
+                    "Cannot close a netcdf_file opened with mmap=True",
+                    RuntimeWarning,
+                )
+            # check that calculation on opened datasets works properly
+            with open_mfdataset(
+                tmpfiles,
+                combine="nested",
+                concat_dim="x",
+                engine=readengine,
+                parallel=parallel,
+                chunks=chunks if (not chunks and readengine != "zarr") else "auto",
+            ) as actual:
+                # check that using open_mfdataset returns dask arrays for variables
+                assert isinstance(actual["foo"].data, dask_array_type)
 
-            assert_identical(original, actual)
+                assert_identical(original, actual)
 
 
 @requires_netCDF4
