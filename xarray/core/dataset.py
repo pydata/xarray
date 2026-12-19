@@ -9170,7 +9170,12 @@ class Dataset(
             result = result._integrate_one(c, datetime_unit=datetime_unit)
         return result
 
-    def _integrate_one(self, coord, datetime_unit=None, cumulative=False):
+    def _integrate_one(
+        self,
+        coord: Hashable,
+        datetime_unit: DatetimeUnitOptions | None = None,
+        cumulative: bool = False,
+    ) -> Self:
         if coord not in self.variables and coord not in self.dims:
             variables_and_dims = tuple(set(self.variables.keys()).union(self.dims))
             raise ValueError(
@@ -9187,7 +9192,9 @@ class Dataset(
         dim = coord_var.dims[0]
         if _contains_datetime_like_objects(coord_var):
             if coord_var.dtype.kind in "mM" and datetime_unit is None:
-                datetime_unit, _ = np.datetime_data(coord_var.dtype)
+                datetime_unit = cast(
+                    "DatetimeUnitOptions", np.datetime_data(coord_var.dtype)[0]
+                )
             elif datetime_unit is None:
                 datetime_unit = "s"  # Default to seconds for cftime objects
             coord_var = coord_var._replace(
@@ -9204,7 +9211,22 @@ class Dataset(
             elif k in self.data_vars and dim in v.dims:
                 coord_data = to_like_array(coord_var.data, like=v.data)
                 if _contains_datetime_like_objects(v):
-                    v = datetime_to_numeric(v, datetime_unit=datetime_unit)
+                    if v.dtype.kind == "m":
+                        # Convert timedelta data to numeric values without
+                        # subtracting an offset, which would change the
+                        # integral (unlike a derivative).
+                        unit = cast("DatetimeUnitOptions", np.datetime_data(v.dtype)[0])
+                        v = v._to_numeric(
+                            offset=np.timedelta64(0, cast(Any, unit)),
+                            datetime_unit=datetime_unit,
+                        )
+                    else:
+                        raise TypeError(
+                            f"Cannot integrate variable {k!r} with dtype "
+                            f"{v.dtype}: the integral of absolute times is "
+                            "not meaningful. Convert the data to timedelta64 "
+                            "first, e.g. by subtracting a reference time."
+                        )
                 elif v.dtype.kind in "biu":
                     # adding neighbouring samples would overflow, or act as
                     # logical or for bool (GH12031)
@@ -9213,7 +9235,7 @@ class Dataset(
                     integ = duck_array_ops.cumulative_trapezoid(
                         v.data, coord_data, axis=v.get_axis_num(dim)
                     )
-                    v_dims = v.dims
+                    v_dims: list[Hashable] = list(v.dims)
                 else:
                     integ = duck_array_ops.trapz(
                         v.data, coord_data, axis=v.get_axis_num(dim)
