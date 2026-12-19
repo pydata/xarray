@@ -84,6 +84,12 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- The ``.str`` padding methods (:py:meth:`DataArray.str.center`,
+  :py:meth:`DataArray.str.ljust`, :py:meth:`DataArray.str.rjust` and
+  :py:meth:`DataArray.str.pad`) now raise a clear error when ``fillchar`` is not a
+  single character, instead of the self-contradictory ``"fillchar must be a
+  character, not str"`` (:pull:`12105`).
+  By `Sagudelo01 <https://github.com/Sagudelo01>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends

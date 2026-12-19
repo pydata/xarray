@@ -1430,13 +1430,17 @@ class StringAccessor[T_DataArray: DataArray]:
         fillchar = self._stringify(fillchar)
         # check here, np.strings raises a different error
         if isinstance(fillchar, str | bytes) and len(fillchar) != 1:
-            raise TypeError("fillchar must be a character, not str")
+            raise TypeError(
+                f"fillchar must be a single character, got length {len(fillchar)}"
+            )
         # np.strings requires integer widths
         width = width.astype(int) if hasattr(width, "astype") else int(width)
 
         def overfunc(x, iwidth, ifillchar):
             if len(ifillchar) != 1:
-                raise TypeError("fillchar must be a character, not str")
+                raise TypeError(
+                    f"fillchar must be a single character, got length {len(ifillchar)}"
+                )
             return func(x, iwidth, ifillchar)
 
         return self._apply(func=overfunc, np_func=np_func, func_args=(width, fillchar))
