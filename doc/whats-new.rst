@@ -84,6 +84,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- ``to_netcdf`` now writes chunked (e.g. dask) variables with ``chunksizes``
+  taken from their chunk sizes when no ``chunksizes`` encoding is given,
+  instead of dropping the chunking like ``to_zarr`` already preserved it
+  (:issue:`8385`).
+  By `1915rising <https://github.com/1915rising>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends

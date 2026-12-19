@@ -392,6 +392,15 @@ class TestNetCDF4ViaDaskData(TestNetCDF4Data):
             assert actual["x"].encoding["chunksizes"] == (50, 100)
             assert actual["y"].encoding["chunksizes"] == (100, 50)
 
+    def test_write_preserves_dask_chunks(self) -> None:
+        # GH8385: with no explicit encoding, the written variable should
+        # use the dask chunk sizes as its chunksizes
+        da = dask_array_api
+        z = da.zeros((20, 20), dtype="f4", chunks=(5, 5))
+        ds = Dataset({"z": DataArray(data=z, dims=("x", "y"), name="z")})
+        with self.roundtrip(ds) as actual:
+            assert actual["z"].encoding["chunksizes"] == (5, 5)
+
     # Flaky test. Very open to contributions on fixing this
     @pytest.mark.flaky
     def test_roundtrip_coordinates(self) -> None:
