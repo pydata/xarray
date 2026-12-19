@@ -72,6 +72,15 @@ Breaking Changes
   now raise a ``TypeError`` if that ``_binary_op`` passes the Dataset to ``DataArray._binary_op``,
   e.g. via ``super()`` (:issue:`11829`, :pull:`11985`).
   By `Sam Evans <https://github.com/Sevans711>`_.
+- Passing positional arguments (such as ``x`` and ``y``) to the plot methods
+  :py:meth:`DataArray.plot.scatter`, :py:meth:`DataArray.plot.lines`,
+  :py:meth:`DataArray.plot.imshow`, :py:meth:`DataArray.plot.contour`,
+  :py:meth:`DataArray.plot.contourf`, :py:meth:`DataArray.plot.pcolormesh`,
+  :py:meth:`DataArray.plot.surface`, :py:meth:`Dataset.plot.lines`,
+  :py:meth:`Dataset.plot.quiver` and :py:meth:`Dataset.plot.streamplot`, deprecated
+  since v2022.11.0, now raises a ``TypeError``. Use keyword arguments instead
+  (:issue:`11721`, :pull:`12110`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Deprecations
