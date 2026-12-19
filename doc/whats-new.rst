@@ -84,6 +84,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Rolling reductions of chunked arrays now keep the input chunks along the
+  rolled dimensions (:issue:`11689`, :pull:`11759`).
+  By `inchang-ing <https://github.com/inchang-ing>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
