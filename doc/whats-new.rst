@@ -292,6 +292,11 @@ Bug Fixes
   drop all entries selected by a partial datetime string, like
   :py:meth:`Dataset.sel` (:issue:`6605`, :issue:`7699`, :pull:`12057`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.interpolate_na` and :py:meth:`Dataset.interpolate_na` with
+  ``method="barycentric"`` no longer depend on NumPy's global random state, and no
+  longer raise a ``FutureWarning`` with upcoming SciPy versions when it was seeded
+  with ``np.random.seed`` (:issue:`12113`, :pull:`12114`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 Documentation
 ~~~~~~~~~~~~~
