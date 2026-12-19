@@ -84,6 +84,13 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Fixed ``to_zarr`` silently writing corrupted data when the chunk encoding
+  contained ``-1`` (meaning the full dimension size) and the variable had
+  smaller dask chunks: the ``-1`` is now resolved to the actual dimension
+  size before the chunk alignment checks, so such writes either raise the
+  usual ``safe_chunks`` error or, with ``align_chunks=True``, write the
+  correct data (:issue:`7672`).
+  By `1915rising <https://github.com/1915rising>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends

@@ -355,7 +355,7 @@ def _rectilinear_encoding_error(key: str, value, name) -> TypeError:
     )
 
 
-def _determine_zarr_chunks(enc_chunks, var_chunks, ndim, name):
+def _determine_zarr_chunks(enc_chunks, var_chunks, ndim, name, shape=None):
     """Determine the zarr chunks for a variable.
 
     Given encoding chunks (possibly None or []) and variable chunks
@@ -411,6 +411,7 @@ def _determine_zarr_chunks(enc_chunks, var_chunks, ndim, name):
             var_chunks,
             ndim,
             name,
+            shape=shape,
         )
 
     for x in enc_chunks_tuple:
@@ -423,6 +424,17 @@ def _determine_zarr_chunks(enc_chunks, var_chunks, ndim, name):
                 f"Instead found encoding['chunks']={enc_chunks_tuple!r} "
                 f"for variable named {name!r}."
             )
+
+    # Resolve -1 chunk sizes to the full size of the corresponding
+    # dimension, as zarr itself does when creating the array. Leaving -1
+    # in place would defeat the chunk alignment checks downstream, which
+    # would silently allow multiple dask chunks to be written to a single
+    # zarr chunk, corrupting the data.
+    if shape is not None:
+        enc_chunks_tuple = tuple(
+            size if chunk == -1 else chunk
+            for chunk, size in zip(enc_chunks_tuple, shape, strict=True)
+        )
 
     # if there are chunks in encoding and the variable data is a numpy array,
     # we use the specified chunks
@@ -574,6 +586,7 @@ def extract_zarr_variable_encoding(
         var_chunks=variable.chunks,
         ndim=variable.ndim,
         name=name,
+        shape=variable.shape,
     )
     if chunks is None:
         chunks = "auto"
