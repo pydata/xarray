@@ -293,6 +293,15 @@ Bug Fixes
   :py:meth:`Dataset.sel` (:issue:`6605`, :issue:`7699`, :pull:`12057`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 
+Performance
+~~~~~~~~~~~
+- :py:meth:`DataTree.copy` no longer copies every child subtree again at each
+  level, which made copying deep trees take exponential time in their depth.
+  Copying now visits each node once, iteratively instead of recursively, so
+  it also works for trees deeper than the recursion limit (:issue:`9511`).
+  By `Ayanokouji435 <https://github.com/Ayanokouji435>`_.
+
+
 Documentation
 ~~~~~~~~~~~~~
 - Note in the docstrings of the weighted reductions and in the user guide that

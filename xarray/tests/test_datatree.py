@@ -492,6 +492,29 @@ class TestUpdate:
         assert_identical(actual_node, expected_node)
 
 
+class IdentityIndex(xr.Index):
+    """Minimal custom index that keeps the coordinate variables as-is."""
+
+    @classmethod
+    def from_variables(
+        cls,
+        variables: Mapping[typing.Any, xr.Variable],
+        *,
+        options: Mapping[str, typing.Any],
+    ) -> "IdentityIndex":
+        return cls()
+
+    def create_variables(
+        self, variables: Mapping[typing.Any, xr.Variable] | None = None
+    ) -> dict[typing.Any, xr.Variable]:
+        if variables is None:
+            return {}
+        return dict(variables)
+
+    def equals(self, other: xr.Index, **kwargs: typing.Any) -> bool:
+        return isinstance(other, IdentityIndex)
+
+
 class TestCopy:
     def test_copy(self, create_test_datatree) -> None:
         dt = create_test_datatree()
@@ -543,6 +566,95 @@ class TestCopy:
         actual = tree.children["c"].copy(inherit=False)
         expected = DataTree(name="c")
         assert_identical(expected, actual)
+
+    def test_copy_copies_each_node_once(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Regression test for GH #9511: copying used to copy each child
+        # subtree again via `_set` at every level, so `_copy_node` was called
+        # far more than once per node (exponentially in the depth of a chain).
+        depth = 12
+        tree = DataTree.from_dict(
+            {"/".join(["a"] * (i + 1)): xr.Dataset({"v": i}) for i in range(depth)}
+        )
+        n_nodes = len(list(tree.subtree))
+
+        original_copy_node = DataTree._copy_node
+        n_copy_node_calls = 0
+
+        def counting_copy_node(
+            self: DataTree,
+            inherit: bool,
+            deep: bool = False,
+            memo: dict[int, typing.Any] | None = None,
+        ) -> DataTree:
+            nonlocal n_copy_node_calls
+            n_copy_node_calls += 1
+            return original_copy_node(self, inherit=inherit, deep=deep, memo=memo)
+
+        monkeypatch.setattr(DataTree, "_copy_node", counting_copy_node)
+
+        copied = tree.copy()
+
+        assert n_copy_node_calls == n_nodes
+        assert_identical(tree, copied)
+
+    def test_copy_deep_chain(self) -> None:
+        # Regression test for GH #9511: copying a subtree used to copy each
+        # child subtree again via `_set`, making this exponential in depth.
+        depth = 16
+        tree = DataTree.from_dict(
+            {"/".join(["a"] * (i + 1)): xr.Dataset({"v": i}) for i in range(depth)}
+        )
+
+        copied = tree.copy()
+
+        assert_identical(tree, copied)
+        for node, copied_node in zip(tree.subtree, copied.subtree, strict=True):
+            assert copied_node.path == node.path
+            assert copied_node is not node
+            assert copied_node.name == node.name
+            if node.is_root:
+                assert copied_node.parent is None
+            else:
+                node_parent = node.parent
+                copied_parent = copied_node.parent
+                assert node_parent is not None
+                assert copied_parent is not None
+                assert copied_parent.path == node_parent.path
+
+        # Mutating the copy does not affect the original tree.
+        copied["new_node"] = xr.Dataset()
+        assert "new_node" not in tree.children
+        assert tree["a"].parent is tree
+
+    def test_copy_deeper_than_recursion_limit(self) -> None:
+        # Copying must not recurse once per level: depth 1200 exceeds the
+        # default recursion limit (1000). On the previous implementation this
+        # raised RecursionError almost immediately, so this test was cheap
+        # to run against it; the construction via from_dict dominates here.
+        depth = 1200
+        tree = DataTree.from_dict(
+            {"/".join(["a"] * (i + 1)): xr.Dataset({"v": i}) for i in range(depth)}
+        )
+
+        copied = tree.copy(deep=False)
+
+        assert len(list(copied.subtree)) == depth + 1
+        deepest_path = "/".join(["a"] * depth)
+        assert copied[deepest_path]["v"].item() == depth - 1
+        assert_identical(tree, copied)
+
+    def test_copy_custom_index(self) -> None:
+        dataset = xr.Dataset(coords={"x": [0, 1]}).drop_indexes("x")
+        dataset = dataset.set_xindex("x", IdentityIndex)
+        tree = DataTree.from_dict(
+            {"/": dataset, "/child": xr.Dataset({"v": ("x", [1, 2])})}
+        )
+
+        copied = tree.copy()
+
+        assert isinstance(copied.xindexes["x"], IdentityIndex)
+        assert isinstance(copied["child"].xindexes["x"], IdentityIndex)
+        assert_identical(tree, copied)
 
     def test_deepcopy(self, create_test_datatree) -> None:
         dt = create_test_datatree()
