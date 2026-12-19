@@ -1049,7 +1049,10 @@ def _calc_idxminmax(
             )
             coord = coord.copy(data=coord_array)
         else:
-            coord = coord.copy(data=to_like_array(array[_dim].data, array.data))
+            coord_data = array[_dim].data
+            data = to_like_array(coord_data, array.data)
+            if data is not coord_data:
+                coord = coord.copy(data=data)
 
         _res = _da_idx._replace(coord[(_da_idx.variable,)]).rename(_dim)
         if skipna or (skipna is None and array.dtype.kind in na_dtypes):
