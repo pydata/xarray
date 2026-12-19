@@ -84,6 +84,13 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- NumPy ufunc dispatch via ``__array_ufunc__`` now maps standard Python
+  arithmetic, bitwise, comparison, and unary ufuncs (when called without
+  ufunc-specific keyword arguments) to their corresponding Python operators
+  before calling :py:func:`apply_ufunc`. This preserves duck-array precedence
+  for array libraries that do not implement ``__array_ufunc__`` (such as JAX)
+  in expressions like ``np.array(1.0) * da`` (:issue:`9952`).
+  By `Far <https://github.com/wycjyfsy888-stack>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends

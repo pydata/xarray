@@ -35,6 +35,15 @@ def test_arithmetic(arrays: tuple[xr.DataArray, xr.DataArray]) -> None:
     actual_np = actual.copy(data=np.asarray(actual.data))
     assert_equal(actual_np, expected)
 
+    # NumPy ufuncs corresponding to Python operators preserve array-API arrays (GH9952)
+    actual_mul = np.multiply(7, xp_arr)
+    assert isinstance(actual_mul.data, Array)
+    assert_equal(actual_mul.copy(data=np.asarray(actual_mul.data)), 7 * np_arr)
+
+    actual_neg = np.negative(xp_arr)
+    assert isinstance(actual_neg.data, Array)
+    assert_equal(actual_neg.copy(data=np.asarray(actual_neg.data)), -np_arr)
+
 
 def test_aggregation(arrays: tuple[xr.DataArray, xr.DataArray]) -> None:
     np_arr, xp_arr = arrays
