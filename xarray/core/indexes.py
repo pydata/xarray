@@ -891,6 +891,13 @@ class PandasIndex(Index):
                 "a dimension that does not have a MultiIndex"
             )
         else:
+            if isinstance(label, tuple) and not (
+                len(self.index) > 0 and isinstance(self.index[0], tuple)
+            ):
+                # A tuple is a scalar label only for an index whose values
+                # are themselves tuples. Otherwise treat it like a list of
+                # labels, as xarray did before 2022.06 (GH6835).
+                label = list(label)
             label_array = normalize_label(label, dtype=self.coord_dtype)
             if label_array.ndim == 0:
                 label_value = as_scalar(label_array)
