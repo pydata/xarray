@@ -2269,7 +2269,9 @@ class DataTree(
             # because Dataset.func(...) may do further func-specific processing:
             f = getattr(node.dataset, func.__name__, None)
             if f:
-                node_result = f(reduce_dims, keep_attrs=keep_attrs, **kwargs)
+                node_result = f(
+                    reduce_dims, keep_attrs=keep_attrs, keepdims=keepdims, **kwargs
+                )
             else:
                 node_result = node.dataset.reduce(
                     func,
