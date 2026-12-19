@@ -223,6 +223,22 @@ def polyfit(
         if true_dim not in var.dims:
             continue
 
+        if var.dtype.kind == "M":
+            raise TypeError(
+                "polyfit does not support datetime64 data variables. "
+                "Convert timestamps to numeric values in the desired units "
+                "before fitting."
+            )
+        elif var.dtype.kind == "m":
+            # Fit the timedelta values as numbers in their own unit, without
+            # subtracting an offset. The coefficients are returned as numbers
+            # in that unit, like integrate does for timedelta data.
+            timedelta_unit = np.datetime_data(var.dtype)[0]
+            var = var._to_numeric(
+                offset=np.timedelta64(0, timedelta_unit),
+                datetime_unit=timedelta_unit,
+            )
+
         if is_duck_dask_array(var._data) and (rank != order or full or skipna is None):
             # Current algorithm with dask and skipna=False neither supports
             # deficient ranks nor does it output the "full" info (issue dask/dask#6516)

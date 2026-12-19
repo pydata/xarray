@@ -84,6 +84,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.polyfit` and :py:meth:`Dataset.polyfit` now support
+  ``timedelta64`` data variables, fitting the values as numbers in their own
+  unit, and raise a ``TypeError`` for ``datetime64`` data variables instead of
+  an unrelated ``UFuncTypeError`` (:issue:`12062`).
+  By `1915rising <https://github.com/1915rising>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
