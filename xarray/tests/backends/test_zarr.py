@@ -2086,6 +2086,99 @@ def tmp_store(request, tmp_path):
 
 @requires_zarr
 class TestDataArrayToZarr:
+    @pytest.mark.parametrize("name", [None, "x"])
+    @pytest.mark.parametrize("zarr_format", [2, 3])
+    def test_dataarray_fallback_node_name(self, tmp_path, name, zarr_format) -> None:
+        data = DataArray([10, 20], dims="x", coords={"x": [1, 2]}, name=name)
+        with zarr.config.set(default_zarr_format=zarr_format):
+            data.to_zarr(tmp_path, consolidated=False)
+        # Updating an existing group must use its actual format, not the default.
+        with zarr.config.set(default_zarr_format=3 if zarr_format == 2 else 2):
+            data.to_zarr(tmp_path, mode="r+", consolidated=False)
+        group = zarr.open_group(tmp_path, mode="r", use_consolidated=False)
+        (key,) = set(group.array_keys()) - {"x"}
+        if zarr_format == 3:
+            assert not key.startswith("__")
+        else:
+            assert key == "__xarray_dataarray_variable__"
+        with open_dataarray(tmp_path, engine="zarr", consolidated=False) as actual:
+            assert_identical(data, actual)
+
+    def test_dataarray_zarr_fallback_name_as_coordinate(self, tmp_path) -> None:
+        coord = "_xarray_dataarray_variable_"
+        data = DataArray([10, 20], dims=coord, coords={coord: [1, 2]})
+        data.to_zarr(tmp_path, zarr_format=3, consolidated=False)
+        group = zarr.open_group(tmp_path, mode="r", use_consolidated=False)
+        (key,) = set(group.array_keys()) - {coord}
+        assert not key.startswith("__")
+        with open_dataarray(tmp_path, engine="zarr", consolidated=False) as actual:
+            assert_identical(data, actual)
+
+    def test_dataarray_zarr_named_like_fallback(self, tmp_path) -> None:
+        name = "_xarray_dataarray_variable_"
+        data = DataArray([10, 20], dims="x", name=name)
+        data.to_zarr(tmp_path, zarr_format=3, consolidated=False)
+        with open_dataarray(tmp_path, engine="zarr", consolidated=False) as actual:
+            assert_identical(data, actual)
+
+    def test_dataarray_zarr_existing_fallback_name(self, tmp_path) -> None:
+        name = "_xarray_dataarray_variable_"
+        named = DataArray([9, 8], dims="x", name=name)
+        unnamed = DataArray([1, 2], dims="x")
+        named.to_zarr(tmp_path, zarr_format=3, consolidated=False)
+        for values in [unnamed, unnamed + 1]:
+            values.to_zarr(tmp_path, mode="a", consolidated=False)
+            with open_dataset(tmp_path, engine="zarr", consolidated=False) as ds:
+                (key,) = set(ds.data_vars) - {name}
+                assert isinstance(key, str)
+                assert_identical(ds[name], named)
+            for array, drop in [(named, key), (values, name)]:
+                with open_dataarray(
+                    tmp_path, engine="zarr", consolidated=False, drop_variables=drop
+                ) as actual:
+                    assert_identical(actual, array)
+
+    def test_dataarray_zarr_explicit_name_cannot_overwrite_fallback(
+        self, tmp_path
+    ) -> None:
+        data = DataArray([1, 2], dims="x")
+        data.to_zarr(tmp_path, zarr_format=3, consolidated=False)
+        group = zarr.open_group(tmp_path, mode="r", use_consolidated=False)
+        (key,) = group.array_keys()
+        with pytest.raises(ValueError, match="generated DataArray name"):
+            (data + 1).rename(key).to_zarr(tmp_path, mode="a", consolidated=False)
+        with open_dataarray(tmp_path, engine="zarr", consolidated=False) as actual:
+            assert_identical(data, actual)
+
+    def test_dataarray_zarr_fallback_encoding(self, tmp_path) -> None:
+        data = DataArray([1, 2], dims="x")
+        encoding = {"__xarray_dataarray_variable__": {"chunks": (1,)}}
+        data.to_zarr(tmp_path, zarr_format=3, consolidated=False, encoding=encoding)
+        group = zarr.open_group(tmp_path, mode="r", use_consolidated=False)
+        ((key, stored),) = group.arrays()
+        assert not key.startswith("__")
+        assert stored.chunks == (1,)
+        assert encoding == {"__xarray_dataarray_variable__": {"chunks": (1,)}}
+
+    @requires_netCDF4
+    def test_dataarray_zarr_fallback_to_netcdf(self, tmp_path) -> None:
+        data = DataArray([1, 2], dims="x")
+        data.to_zarr(tmp_path / "store", zarr_format=3, consolidated=False)
+        with open_dataset(tmp_path / "store", engine="zarr", consolidated=False) as ds:
+            ds.to_netcdf(tmp_path / "data.nc", engine="netcdf4")
+        with open_dataarray(tmp_path / "data.nc", engine="netcdf4") as actual:
+            assert_identical(data, actual)
+
+    def test_dataarray_legacy_zarr_fallback(self, tmp_path) -> None:
+        name = "__xarray_dataarray_variable__"
+        data = DataArray([10, 20], dims="x")
+        data.to_dataset(name=name).to_zarr(tmp_path, zarr_format=3, consolidated=False)
+        with open_dataarray(tmp_path, engine="zarr", consolidated=False) as actual:
+            assert_identical(data, actual)
+        data.to_zarr(tmp_path, append_dim="x", consolidated=False)
+        with open_dataarray(tmp_path, engine="zarr", consolidated=False) as actual:
+            assert_identical(xr.concat([data, data], dim="x"), actual)
+
     @skip_if_zip_store
     def test_dataarray_to_zarr_no_name(self, tmp_store) -> None:
         original_da = DataArray(np.arange(12).reshape((3, 4)))
