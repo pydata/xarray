@@ -14,6 +14,10 @@ v2026.12.1 (unreleased)
 
 New Features
 ~~~~~~~~~~~~
+- :py:meth:`DataTree.to_netcdf` now accepts custom registered writers that
+  support netCDF4 groups, as :py:meth:`Dataset.to_netcdf` already accepts
+  registered writers (:issue:`12091`).
+  By `Amenah Saleh <https://github.com/monaaoua9>`_.
 - Facet grids now use matplotlib's constrained layout instead of ``tight_layout``,
   which avoids overlapping labels, colorbars and legends. Like 2D grids, 3D facet
   grids now only label the axes of the outer subplots, depending on the viewing
