@@ -270,15 +270,6 @@ Bug Fixes
   its default tolerances, so :py:func:`align` no longer treats differently spaced
   ranges as equal (:issue:`12047`, :pull:`12048`).
   By `mayoka0 <https://github.com/mayoka0>`_.
-- :py:meth:`DataArray.integrate`, :py:meth:`Dataset.integrate`,
-  :py:meth:`DataArray.cumulative_integrate` and
-  :py:meth:`Dataset.cumulative_integrate` now work on ``timedelta64`` data,
-  without subtracting an offset that would change the integral, and raise a
-  clear ``TypeError`` on ``datetime64`` and cftime data, where the integral of
-  absolute times is not meaningful, instead of an ``AttributeError``
-  (:issue:`12062`).
-  By `Waseem Mushtaq <https://github.com/waseem1302-x>`_.
-
 - :py:meth:`Dataset.to_netcdf` and :py:meth:`DataArray.to_netcdf` now allow
   ``"h5netcdf"`` as a default write engine when ``format="NETCDF4_CLASSIC"``,
   matching ``format="NETCDF4"`` (:issue:`12096`, :pull:`12097`).
@@ -301,6 +292,14 @@ Bug Fixes
   drop all entries selected by a partial datetime string, like
   :py:meth:`Dataset.sel` (:issue:`6605`, :issue:`7699`, :pull:`12057`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.integrate`, :py:meth:`Dataset.integrate`,
+  :py:meth:`DataArray.cumulative_integrate` and
+  :py:meth:`Dataset.cumulative_integrate` now work on ``timedelta64`` data,
+  without subtracting an offset that would change the integral, and raise a
+  clear ``TypeError`` on ``datetime64`` and cftime data, where the integral of
+  absolute times is not meaningful, instead of an ``AttributeError``
+  (:issue:`12062`, :pull:`12064`).
+  By `Waseem Mushtaq <https://github.com/waseem1302-x>`_.
 
 Documentation
 ~~~~~~~~~~~~~

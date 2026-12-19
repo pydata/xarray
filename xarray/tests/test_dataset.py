@@ -9092,27 +9092,10 @@ def test_integrate_timedelta(use_dask) -> None:
     )
 
 
-def test_integrate_datetime_data() -> None:
+def test_integrate_datetime_data(use_cftime: bool) -> None:
     # GH:issue:12062
     da = xr.DataArray(
-        np.array(
-            ["2000-01-01", "2000-01-02", "2000-01-03", "2000-01-04"],
-            dtype="datetime64[s]",
-        ),
-        dims="x",
-        coords={"x": [0.0, 1.0, 2.0, 3.0]},
-    )
-    with pytest.raises(TypeError, match="not meaningful"):
-        da.integrate("x")
-    with pytest.raises(TypeError, match="not meaningful"):
-        da.cumulative_integrate("x")
-
-
-@requires_cftime
-def test_integrate_cftime_data() -> None:
-    # GH:issue:12062
-    da = xr.DataArray(
-        xr.date_range("2000", periods=4, freq="1D", use_cftime=True),
+        xr.date_range("2000", periods=4, freq="1D", use_cftime=use_cftime),
         dims="x",
         coords={"x": [0.0, 1.0, 2.0, 3.0]},
     )
