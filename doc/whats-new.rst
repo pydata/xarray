@@ -317,6 +317,10 @@ Bug Fixes
   ``array_api_strict`` arrays, also when assigning values if the library
   supports it (:issue:`8667`, :pull:`11991`).
   By `Dinesh Kumar <https://github.com/dineshjingar2001>`_.
+- Overwriting a netCDF3 file with ``engine="scipy"`` while it is still open lazily
+  no longer corrupts the open dataset or crashes Python with a ``SIGBUS``; the file
+  is now unlinked before it is written (:issue:`10418`, :pull:`12107`).
+  By `Som Samantray <https://github.com/SomSamantray>`_.
 
 Documentation
 ~~~~~~~~~~~~~
