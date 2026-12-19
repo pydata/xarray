@@ -82,6 +82,15 @@ Deprecations
   By `Ayanokouji435 <https://github.com/Ayanokouji435>`_.
 
 
+Performance
+~~~~~~~~~~~
+- Creating a :py:class:`DataArray` from a :py:class:`Coordinates` object with many
+  coordinates, or assigning it with :py:meth:`DataArray.assign_coords` or
+  :py:meth:`Dataset.assign_coords`, is much faster. The time now grows linearly with
+  the number of coordinates instead of quadratically (:issue:`12072`, :pull:`12073`).
+  By `Eve-ning <https://github.com/Eve-ning>`_.
+
+
 Bug Fixes
 ~~~~~~~~~
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when

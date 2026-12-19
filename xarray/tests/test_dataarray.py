@@ -611,6 +611,14 @@ class TestDataArray:
         assert_identical(actual.coords, coords, check_default_indexes=False)
         assert "x_bnds" not in actual.dims
 
+    def test_constructor_coordinates_validation_errors(self) -> None:
+        # Passing a Coordinates object is validated like a mapping of variables.
+        with pytest.raises(CoordinateValidationError, match=r"not a subset of"):
+            DataArray(np.zeros(3), coords=Coordinates({"y": [1, 2, 3]}), dims="x")
+
+        with pytest.raises(CoordinateValidationError, match=r"conflicting sizes"):
+            DataArray(np.zeros(3), coords=Coordinates({"x": [1, 2]}), dims="x")
+
     def test_replace_maybe_drop_dims_keeps_reordered_coords(self) -> None:
         array = DataArray(
             np.empty((0, 2)),
