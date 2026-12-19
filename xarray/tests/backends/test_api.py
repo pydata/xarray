@@ -10,7 +10,7 @@ import warnings
 from io import BytesIO
 from numbers import Number
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 import numpy as np
 import pandas as pd
@@ -109,6 +109,9 @@ def test_get_default_netcdf_write_engine() -> None:
     engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4")
     assert engine == "h5netcdf"
 
+    engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
+    assert engine == "h5netcdf"
+
     engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF3_CLASSIC")
     assert engine == "scipy"
 
@@ -122,6 +125,9 @@ def test_get_default_netcdf_write_engine() -> None:
         engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4")
         assert engine == "h5netcdf"
 
+        engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
+        assert engine == "h5netcdf"
+
         engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF3_CLASSIC")
         assert engine == "scipy"
 
@@ -133,9 +139,12 @@ def test_get_default_netcdf_write_engine() -> None:
         assert engine == "h5netcdf"
 
         engine = get_default_netcdf_write_engine("", format="NETCDF4_CLASSIC")
-        assert engine == "netcdf4"
+        assert engine == "h5netcdf"
 
         engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4")
+        assert engine == "h5netcdf"
+
+        engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
         assert engine == "h5netcdf"
 
         engine = get_default_netcdf_write_engine("", format="NETCDF3_CLASSIC")
@@ -157,6 +166,12 @@ def test_default_engine_h5netcdf(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "scipy", None)
 
     engine = get_default_netcdf_write_engine("", format=None)
+    assert engine == "h5netcdf"
+
+    engine = get_default_netcdf_write_engine("", format="NETCDF4_CLASSIC")
+    assert engine == "h5netcdf"
+
+    engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
     assert engine == "h5netcdf"
 
     with pytest.raises(
@@ -550,8 +565,27 @@ def chunks(request):
 @requires_dask
 @pytest.mark.filterwarnings("ignore:use make_scale(name) instead")
 def test_open_mfdataset_manyfiles(
-    readengine, nfiles, parallel, chunks, file_cache_maxsize
-):
+    readengine: T_NetcdfEngine | Literal["zarr"],
+    nfiles: int,
+    parallel: bool,
+    chunks: int | None,
+    file_cache_maxsize: int | None,
+    request: pytest.FixtureRequest,
+) -> None:
+    if (
+        readengine == "scipy"
+        and file_cache_maxsize is not None
+        and nfiles > file_cache_maxsize
+        and not getattr(sys, "_is_gil_enabled", lambda: True)()
+    ):
+        request.applymarker(
+            pytest.mark.xfail(
+                reason="race in CachingFileManager when evicting mmapped scipy files "
+                "with dask threads and without the GIL, see "
+                "https://github.com/pydata/xarray/issues/11710",
+                strict=False,
+            )
+        )
     randdata = np.random.randn(nfiles)
     original = Dataset({"foo": ("x", randdata)})
     # test standard open_mfdataset approach with too many files

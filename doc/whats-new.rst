@@ -20,6 +20,19 @@ New Features
   angle, and their axis labels no longer overlap neighbouring subplots
   (:issue:`7170`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Subclasses of :py:class:`DataArray` / :py:class:`Dataset` can now keep their own type
+  in all binary operations and NumPy ufuncs involving plain xarray DataArrays / Datasets
+  (including cases where this was previously impossible,
+  such as ``xr.Dataset({"v": 1}) - MyDataArray(2)`` and
+  ``np.minimum(xr.DataArray(1), MyDataset({"v": 2}))``), and it is now sufficient for
+  subclasses to override ``_binary_op`` and ``__array_ufunc__``, without also
+  overriding all dunder methods like ``__rsub__`` (:issue:`11829`, :pull:`11985`).
+  ``xarray/tests/test_subclassing.py`` provides a reasonable template for subclasses.
+  By `Sam Evans <https://github.com/Sevans711>`_.
+- Reflected bit shifts, e.g. ``1 << da``, now work for :py:class:`Variable`,
+  :py:class:`DataArray`, :py:class:`Dataset` and :py:class:`DataTree`, instead
+  of raising a ``TypeError`` (:pull:`11985`).
+  By `Sam Evans <https://github.com/Sevans711>`_.
 
 
 Breaking Changes
@@ -49,6 +62,16 @@ Breaking Changes
   Pass ``phony_dims=None`` to retain the previous behavior, or ``phony_dims="sort"``
   for netCDF-compatible dimension naming (:issue:`10049`, :pull:`10058`, :pull:`12023`).
   By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
+- The ``output_grid`` argument of the ``pydap`` backend
+  (:py:class:`~xarray.backends.PydapBackendEntrypoint` and
+  :py:meth:`~xarray.backends.PydapDataStore.open`), deprecated since v2025.04.0
+  and already ignored, has been removed (:issue:`11721`, :pull:`12033`).
+  By `Pavan <https://github.com/pavanyn2002>`_.
+- Binary operations between a :py:class:`DataArray` subclass overriding ``_binary_op``
+  and a plain :py:class:`Dataset` (or a subclass which doesn't override ``_binary_op``)
+  now raise a ``TypeError`` if that ``_binary_op`` passes the Dataset to ``DataArray._binary_op``,
+  e.g. via ``super()`` (:issue:`11829`, :pull:`11985`).
+  By `Sam Evans <https://github.com/Sevans711>`_.
 
 
 Deprecations
@@ -61,6 +84,12 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
+  dimension coordinate is backed by a pandas extension array, such as
+  ``IntervalIndex``, ``CategoricalIndex``, ``PeriodIndex`` or nullable
+  ``Int64``, instead of raising ``TypeError`` or returning a broken index
+  (:issue:`11300`).
+  By `Master-Norna <https://github.com/Master-Norna>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
@@ -163,11 +192,6 @@ Bug Fixes
   datetime coordinate is used on an axis or as ``hue``
   (:issue:`7593`, :pull:`12025`).
   By `MSedgeMC <https://github.com/MSedgeMC>`_.
-- Outer and vectorized indexing with integer arrays now work for arrays that
-  follow the Python array API standard (2024.12 or later), e.g.
-  ``array_api_strict`` arrays, also when assigning values if the library
-  supports it (:issue:`8667`, :pull:`11991`).
-  By `Dinesh Kumar <https://github.com/dineshjingar2001>`_.
 - :py:meth:`Dataset.isel` and :py:meth:`Dataset.sel` with a :py:class:`DataArray`
   indexer no longer partially drop a multi-coordinate index of the indexer when
   one of its coordinate names already exists on the indexed object: the index is
@@ -243,7 +267,47 @@ Bug Fixes
   keeps the coordinate's dtype and unit instead of returning ``datetime64[ns]``
   (:pull:`12004`).
   By `Ooi Pin Jun <https://github.com/pinjun99>`_.
-
+- :py:func:`testing.assert_equal` and the other ``xarray.testing`` assertion
+  functions no longer turn warnings into errors when context-aware warnings are
+  enabled, which is the default in free-threaded Python builds (:pull:`12090`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:class:`~xarray.indexes.RangeIndex` equality now compares the first and last
+  values with a tolerance of a few ulps instead of :py:func:`numpy.isclose` with
+  its default tolerances, so :py:func:`align` no longer treats differently spaced
+  ranges as equal (:issue:`12047`, :pull:`12048`).
+  By `mayoka0 <https://github.com/mayoka0>`_.
+- :py:meth:`Dataset.to_netcdf` and :py:meth:`DataArray.to_netcdf` now allow
+  ``"h5netcdf"`` as a default write engine when ``format="NETCDF4_CLASSIC"``,
+  matching ``format="NETCDF4"`` (:issue:`12096`, :pull:`12097`).
+  By `Simran Gupta <https://github.com/vib3withsimran>`_.
+- :py:meth:`Dataset.swap_dims` and :py:meth:`DataArray.swap_dims` no longer
+  drop the index of indexed non-dimension coordinates, such as multi-index
+  levels, whose dimensions are not being swapped, and create a new index when
+  swapping to a coordinate whose index is along the old dimension
+  (:issue:`8646`, :issue:`8914`, :pull:`11894`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- :py:meth:`DataArray.curvefit` and :py:meth:`Dataset.curvefit` now raise a
+  ``TypeError`` for ``datetime64`` data variables instead of fitting the timestamps
+  as integers (:issue:`12062`, :pull:`12067`).
+  By `Jiahao Zhang <https://github.com/Marchematics>`_.
+- Preserve automatic char-to-string conversion for compound variables with the
+  netcdf4 backend. (:issue:`1977`, :pull:`12108`).
+  By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
+- :py:meth:`Dataset.drop_sel` and :py:meth:`DataArray.drop_sel` now work with
+  duplicated coordinate labels, dropping all entries with a given label, and
+  drop all entries selected by a partial datetime string, like
+  :py:meth:`Dataset.sel` (:issue:`6605`, :issue:`7699`, :pull:`12057`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.interpolate_na` and :py:meth:`Dataset.interpolate_na` with
+  ``method="barycentric"`` no longer depend on NumPy's global random state, and no
+  longer raise a ``FutureWarning`` with upcoming SciPy versions when it was seeded
+  with ``np.random.seed`` (:issue:`12113`, :pull:`12114`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Outer and vectorized indexing with integer arrays now work for arrays that
+  follow the Python array API standard (2024.12 or later), e.g.
+  ``array_api_strict`` arrays, also when assigning values if the library
+  supports it (:issue:`8667`, :pull:`11991`).
+  By `Dinesh Kumar <https://github.com/dineshjingar2001>`_.
 
 Documentation
 ~~~~~~~~~~~~~
@@ -279,6 +343,9 @@ Performance
 
 Internal Changes
 ~~~~~~~~~~~~~~~~
+- Run the test suite on free-threaded Python 3.15 with the GIL disabled in CI
+  (:issue:`11710`, :pull:`12104`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 .. _whats-new.2026.12.0:
 
@@ -888,6 +955,10 @@ Bug Fixes
 - Rolling reductions with bottleneck no longer fail for windows larger than the
   array, or with dask larger than its first chunk, and no longer name the result
   after the dask array (:pull:`11925`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.interpolate_na` and :py:meth:`Dataset.interpolate_na` no longer
+  lose precision for datetime coordinates far from 1970, e.g. nanosecond timestamps
+  are now distinguished (:issue:`11749`, :pull:`11958`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
