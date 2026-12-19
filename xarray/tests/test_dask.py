@@ -3,6 +3,7 @@ from __future__ import annotations
 import operator
 import pickle
 import sys
+import threading
 from contextlib import suppress
 from textwrap import dedent
 from typing import Any
@@ -1015,19 +1016,23 @@ def test_dask_kwargs_dataset(method):
 
 
 kernel_call_count = 0
+# dask calls the kernels from several threads, which can run at the same time
+# without the GIL
+_kernel_call_count_lock = threading.Lock()
 
 
-def kernel(name):
+def kernel(name: str) -> np.ndarray:
     """Dask kernel to test pickling/unpickling and __repr__.
 
     Must be global to make it pickleable.
     """
     global kernel_call_count
-    kernel_call_count += 1
+    with _kernel_call_count_lock:
+        kernel_call_count += 1
     return np.ones(1, dtype=np.int64)
 
 
-def build_dask_array(name):
+def build_dask_array(name: str) -> Any:
     global kernel_call_count
     kernel_call_count = 0
     return da.from_delayed(
