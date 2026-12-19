@@ -9215,9 +9215,8 @@ class Dataset(
                         # Convert timedelta data to numeric values without
                         # subtracting an offset, which would change the
                         # integral (unlike a derivative).
-                        unit = cast("DatetimeUnitOptions", np.datetime_data(v.dtype)[0])
                         v = v._to_numeric(
-                            offset=np.timedelta64(0, cast(Any, unit)),
+                            offset=np.zeros((), dtype=v.dtype),
                             datetime_unit=datetime_unit,
                         )
                     else:
