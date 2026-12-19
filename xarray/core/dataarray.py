@@ -3566,6 +3566,21 @@ class DataArray(
         -------
         dropped : DataArray
             A new dataarray with dropped indexes.
+
+        Examples
+        --------
+        Create a DataArray with an index on its ``x`` coordinate:
+
+        >>> array = xr.DataArray([1, 2], coords={"x": [10, 20]}, dims="x")
+        >>> array.xindexes
+        Indexes:
+            x        PandasIndex
+
+        Drop the index while retaining the coordinate values:
+
+        >>> array.drop_indexes("x").xindexes
+        Indexes:
+            *empty*
         """
         ds = self._to_temp_dataset().drop_indexes(coord_names, errors=errors)
         return self._from_temp_dataset(ds)
