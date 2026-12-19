@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+import warnings
 from typing import Any
 from unittest import mock
 
@@ -22,6 +23,7 @@ from xarray.tests import (
     assert_allclose,
     assert_array_equal,
     assert_equal,
+    assert_identical,
     dask_array_type,
     raise_if_dask_computes,
     requires_bottleneck,
@@ -151,6 +153,29 @@ def test_scipy_methods_function(method) -> None:
     else:
         actual = da.interpolate_na(method=method, dim="time")
     assert (da.count("time") <= actual.count("time")).all()
+
+
+@requires_scipy
+def test_interpolate_na_barycentric_global_rng() -> None:
+    # GH12113: scipy warns if the global RNG is seeded and no rng is passed
+    da = xr.DataArray(
+        [1.0, np.nan, 3.0, 4.0, np.nan, 2.0],
+        dims="x",
+        coords={"x": [0, 1, 2, 4, 5, 7]},
+    )
+    state = np.random.get_state()
+    try:
+        np.random.seed(0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            actual = da.interpolate_na("x", method="barycentric")
+        np.random.seed(1)
+        expected = da.interpolate_na("x", method="barycentric")
+    finally:
+        np.random.set_state(state)
+    assert_identical(actual, expected)
+    # an explicit rng is passed on to scipy
+    assert_allclose(da.interpolate_na("x", method="barycentric", rng=1), actual)
 
 
 @requires_scipy
