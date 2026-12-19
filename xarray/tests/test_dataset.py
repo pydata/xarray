@@ -3216,6 +3216,51 @@ class TestDataset:
         with pytest.raises(KeyError, match=r"not found in axis"):
             data.drop_sel(x=0)
 
+    @pytest.mark.parametrize(
+        ("labels", "expected"),
+        [(2, [0, 3, 4]), ([3], [0, 1, 2, 4]), ([2, 4], [0, 3])],
+    )
+    def test_drop_sel_duplicate_labels(
+        self, labels: int | list[int], expected: list[int]
+    ) -> None:
+        # https://github.com/pydata/xarray/issues/6605
+        ds = Dataset({"a": ("x", np.arange(5))}, coords={"x": [1, 2, 2, 3, 4]})
+
+        assert_identical(ds.drop_sel(x=labels), ds.isel(x=expected))
+
+    def test_drop_sel_duplicate_labels_errors(self) -> None:
+        ds = Dataset({"a": ("x", np.arange(5))}, coords={"x": [1, 2, 2, 3, 4]})
+
+        with pytest.raises(KeyError, match=r"\[9\] not found in axis"):
+            ds.drop_sel(x=[2, 9])
+        actual = ds.drop_sel(x=[2, 9], errors="ignore")
+        assert_identical(actual, ds.isel(x=[0, 3, 4]))
+
+    @pytest.mark.parametrize(
+        "use_cftime", [False, pytest.param(True, marks=requires_cftime)]
+    )
+    def test_drop_sel_partial_datetime_string(self, use_cftime: bool) -> None:
+        # https://github.com/pydata/xarray/issues/7699
+        time = xr.date_range("2000-01-01", periods=6, freq="12h", use_cftime=use_cftime)
+        ds = Dataset({"a": ("time", np.arange(6))}, coords={"time": time})
+
+        # Like sel, a single string selects the whole day, even if it matches a
+        # label exactly.
+        assert_identical(ds.drop_sel(time="2000-01-02"), ds.isel(time=[0, 1, 4, 5]))
+        with pytest.raises(KeyError, match=r"not found in axis"):
+            ds.drop_sel(time="2000-01-05")
+
+    def test_drop_sel_multiindex(self) -> None:
+        midx = pd.MultiIndex.from_product([["a", "b"], [1, 2]], names=["one", "two"])
+        ds = Dataset(coords=Coordinates.from_pandas_multiindex(midx, "x"))
+
+        assert_identical(ds.drop_sel(x=("a", 1)), ds.isel(x=[1, 2, 3]))
+        assert_identical(ds.drop_sel(x=[("a", 1), ("b", 2)]), ds.isel(x=[1, 2]))
+        assert_identical(ds.drop_sel(x="a"), ds.isel(x=[2, 3]))
+        assert_identical(ds.drop_sel(x=["a"]), ds.isel(x=[2, 3]))
+        with pytest.raises(KeyError, match=r"not found in axis"):
+            ds.drop_sel(x=("c", 1))
+
     def test_drop_labels_by_keyword(self) -> None:
         data = Dataset(
             {"A": (["x", "y"], np.random.randn(2, 6)), "x": ["a", "b"], "y": range(6)}
@@ -3798,6 +3843,59 @@ class TestDataset:
         assert isinstance(actual.variables["y"], IndexVariable)
         assert isinstance(actual.variables["x"], Variable)
         assert actual.xindexes["y"].equals(expected.xindexes["y"])
+
+    def test_swap_dims_keeps_unrelated_multiindex(self) -> None:
+        # regression test for GH8914: swapping one dimension dropped the index
+        # of multi-index levels along another dimension
+        midx_coords = Coordinates.from_pandas_multiindex(
+            pd.MultiIndex.from_arrays([[0, 0, 1], [0, 1, 0]], names=["a", "b"]), "t"
+        )
+        original = Dataset(
+            {"v": ("t", [1.0, 2.0, 3.0]), "w": ("p", [5])},
+            coords=midx_coords,
+        ).assign_coords(p2=("p", [6]))
+
+        actual = original.swap_dims({"p": "p2"})
+
+        _assert_internal_invariants(actual, check_default_indexes=False)
+        assert set(actual.xindexes) == {"t", "a", "b", "p2"}
+        assert actual.xindexes["a"] is original.xindexes["a"]
+        assert_identical(actual.sel(a=1).v, original.sel(a=1).v)
+
+    def test_swap_dims_to_indexed_coordinate(self) -> None:
+        # the index of the new dimension coordinate is along the old dimension
+        midx_coords = Coordinates.from_pandas_multiindex(
+            pd.MultiIndex.from_arrays([[0, 0, 1], [0, 1, 0]], names=["a", "b"]), "t"
+        )
+        original = Dataset({"v": ("t", [1.0, 2.0, 3.0])}, coords=midx_coords)
+
+        actual = original.swap_dims({"t": "a"})
+        expected = Dataset(
+            {"v": ("a", [1.0, 2.0, 3.0])},
+            coords={
+                "a": [0, 0, 1],
+                "t": ("a", original.t.values),
+                "b": ("a", [0, 1, 0]),
+            },
+        )
+        assert_identical(actual, expected)
+
+        original = Dataset(
+            {"v": ("x", [1.0, 2.0])}, coords={"y": ("x", [5, 6])}
+        ).set_xindex("y")
+        actual = original.swap_dims({"x": "y"})
+        expected = Dataset({"v": ("y", [1.0, 2.0])}, coords={"y": [5, 6]})
+        assert_identical(actual, expected)
+
+    def test_swap_dims_after_rename_vars(self) -> None:
+        # https://github.com/pydata/xarray/issues/8646
+        original = Dataset({"v": ("y", [1.0, 2.0])}, coords={"y": [1, 2]})
+        actual = original.rename_vars(y="z").swap_dims(y="z")
+        expected = Dataset({"v": ("z", [1.0, 2.0])}, coords={"z": [1, 2]})
+        assert_identical(actual, expected)
+
+        merged = xr.merge([actual, actual.rename_vars(v="w")])
+        assert set(merged.dims) == {"z"}
 
     def test_to_array_deprecated(self) -> None:
         ds = Dataset({"a": 1, "b": ("x", [1, 2, 3])}, coords={"c": 42})

@@ -7,7 +7,6 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any, Self, cast, override
 
 import numpy as np
-from packaging.version import Version
 
 from xarray.backends.common import (
     BACKEND_ENTRYPOINTS,
@@ -249,17 +248,12 @@ class H5NetCDFStore(WritableCFDataStore):
             "invalid_netcdf": invalid_netcdf,
             "decode_vlen_strings": decode_vlen_strings,
             "driver": driver,
+            "format": format,
         }
         if driver_kwds is not None:
             kwargs.update(driver_kwds)
         if phony_dims is not None:
             kwargs["phony_dims"] = phony_dims
-        if Version(h5netcdf.__version__) > Version("1.6.4"):
-            kwargs["format"] = format
-        elif format == "NETCDF4_CLASSIC":
-            raise ValueError(
-                "h5netcdf >= 1.7.0 is required to save output in NETCDF4_CLASSIC format."
-            )
 
         if lock is None:
             if mode == "r":
