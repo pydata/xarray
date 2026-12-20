@@ -10,7 +10,7 @@ import warnings
 from io import BytesIO
 from numbers import Number
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 import numpy as np
 import pandas as pd
@@ -565,8 +565,15 @@ def chunks(request):
 @requires_dask
 @pytest.mark.filterwarnings("ignore:use make_scale(name) instead")
 def test_open_mfdataset_manyfiles(
-    readengine, nfiles, parallel, chunks, file_cache_maxsize
-):
+    readengine: T_NetcdfEngine | Literal["zarr"],
+    nfiles: int,
+    parallel: bool,
+    chunks: int | None,
+    file_cache_maxsize: int | None,
+) -> None:
+    scipy_without_gil = (
+        readengine == "scipy" and not getattr(sys, "_is_gil_enabled", lambda: True)()
+    )
     randdata = np.random.randn(nfiles)
     original = Dataset({"foo": ("x", randdata)})
     # test standard open_mfdataset approach with too many files
@@ -579,19 +586,30 @@ def test_open_mfdataset_manyfiles(
             else:  # if writeengine == "zarr":
                 subds.to_zarr(store=tmpfiles[ii])
 
-        # check that calculation on opened datasets works properly
-        with open_mfdataset(
-            tmpfiles,
-            combine="nested",
-            concat_dim="x",
-            engine=readengine,
-            parallel=parallel,
-            chunks=chunks if (not chunks and readengine != "zarr") else "auto",
-        ) as actual:
-            # check that using open_mfdataset returns dask arrays for variables
-            assert isinstance(actual["foo"].data, dask_array_type)
+        with warnings.catch_warnings():
+            if scipy_without_gil:
+                # Without the GIL, the memory-mapped buffer of a file opened in a
+                # dask thread is sometimes only freed by that thread a moment after
+                # its last reference is gone, so scipy warns that it cannot close
+                # the mmap yet. The mmap is closed once the buffer is freed.
+                warnings.filterwarnings(
+                    "ignore",
+                    "Cannot close a netcdf_file opened with mmap=True",
+                    RuntimeWarning,
+                )
+            # check that calculation on opened datasets works properly
+            with open_mfdataset(
+                tmpfiles,
+                combine="nested",
+                concat_dim="x",
+                engine=readengine,
+                parallel=parallel,
+                chunks=chunks if (not chunks and readengine != "zarr") else "auto",
+            ) as actual:
+                # check that using open_mfdataset returns dask arrays for variables
+                assert isinstance(actual["foo"].data, dask_array_type)
 
-            assert_identical(original, actual)
+                assert_identical(original, actual)
 
 
 @requires_netCDF4

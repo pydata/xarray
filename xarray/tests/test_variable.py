@@ -429,6 +429,8 @@ class VariableSubclassobjects(NamedArraySubclassobjects, ABC):
             assert_identical(base_v, v << 0)
             assert_array_equal(v << 3, x << 3)
             assert_array_equal(v >> 2, x >> 2)
+            assert_array_equal(3 << v, 3 << x)
+            assert_array_equal(2 >> v, 2 >> x)
         # binary ops with numpy arrays
         assert_array_equal((v * x).values, x**2)
         assert_array_equal((x * v).values, x**2)

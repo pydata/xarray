@@ -789,7 +789,7 @@ class ZarrBase(CFEncodedBase):
         with self.create_zarr_target() as store_target:
             import numcodecs
 
-            encoding_value: Any
+            compressor: zarr.codecs.BloscCodec | numcodecs.Blosc
             if zarr.config.config["default_zarr_format"] == 3:
                 compressor = zarr.codecs.BloscCodec()
             else:

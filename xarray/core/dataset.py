@@ -230,6 +230,53 @@ def _sparse_coo_to_index(
     return mindex.get_level_values(0) if len(dims) == 1 else mindex
 
 
+def _label_positions(index: pd.Index, labels: Any, errors: ErrorOptions) -> np.ndarray:
+    """Return the positions in ``index`` of all entries matching ``labels``.
+
+    Labels are matched like in ``sel``: all positions of a duplicated label are
+    returned, and a single partial datetime string or partial key of a
+    MultiIndex matches all entries it selects. Labels that are not found raise a
+    ``KeyError`` if ``errors="raise"`` and are ignored otherwise.
+    """
+    # A tuple is a single label (of a MultiIndex), like in pandas.
+    scalar = utils.is_scalar(labels) or isinstance(labels, tuple)
+    target = pd.Index([labels] if scalar else labels)
+    positions = np.arange(len(index))
+
+    if scalar and isinstance(
+        index, pd.MultiIndex | pd.DatetimeIndex | pd.PeriodIndex | CFTimeIndex
+    ):
+        # get_loc matches more than the exact label for these indexes.
+        try:
+            return np.atleast_1d(positions[index.get_loc(labels)])
+        except KeyError:
+            if errors == "raise":
+                raise KeyError(f"{[labels]} not found in axis") from None
+            return np.array([], dtype=np.intp)
+
+    if index.is_unique:
+        indexer = index.get_indexer(target)
+        missing = np.flatnonzero(indexer < 0)
+    else:
+        indexer, missing = index.get_indexer_non_unique(target)
+    found = [indexer[indexer >= 0]]
+    not_found = target[missing]
+
+    if isinstance(index, pd.MultiIndex) and len(not_found):
+        # Partial keys of a MultiIndex, like in pandas' MultiIndex.drop.
+        partial_keys, not_found_list = not_found, []
+        for label in partial_keys:
+            try:
+                found.append(np.atleast_1d(positions[index.get_loc(label)]))
+            except KeyError:
+                not_found_list.append(label)
+        not_found = pd.Index(not_found_list, dtype=object)
+
+    if len(not_found) and errors == "raise":
+        raise KeyError(f"{list(not_found)} not found in axis")
+    return np.concatenate(found)
+
+
 class Dataset(
     DataWithCoords,
     DatasetAggregations,
@@ -6461,7 +6508,11 @@ class Dataset(
         return self.drop_sel(labels, errors=errors)
 
     def drop_sel(
-        self, labels=None, *, errors: ErrorOptions = "raise", **labels_kwargs
+        self,
+        labels: Mapping[Any, Any] | None = None,
+        *,
+        errors: ErrorOptions = "raise",
+        **labels_kwargs: Any,
     ) -> Self:
         """Drop index labels from this dataset.
 
@@ -6470,9 +6521,8 @@ class Dataset(
         labels : mapping of hashable to Any
             Index labels to drop
         errors : {"raise", "ignore"}, default: "raise"
-            If 'raise', raises a ValueError error if
-            any of the index labels passed are not
-            in the dataset. If 'ignore', any given labels that are in the
+            If 'raise', raises a KeyError if any of the index labels passed
+            are not in the dataset. If 'ignore', any given labels that are in the
             dataset are dropped and no error is raised.
         **labels_kwargs : {dim: label, ...}, optional
             The keyword arguments form of ``dim`` and ``labels``
@@ -6518,12 +6568,9 @@ class Dataset(
 
         labels = either_dict_or_kwargs(labels, labels_kwargs, "drop_sel")
 
-        ds = self
+        # Work with positions because the labels may not be unique.
+        remaining = {}
         for dim, labels_for_dim in labels.items():
-            # Don't cast to set, as it would harm performance when labels
-            # is a large numpy array
-            if utils.is_scalar(labels_for_dim):
-                labels_for_dim = [labels_for_dim]
             # Most conversion to arrays is better handled in the indexer, however
             # DataArrays are a special case where the underlying libraries don't provide
             # a good conversition.
@@ -6535,9 +6582,9 @@ class Dataset(
                 raise ValueError(
                     f"dimension {dim!r} does not have coordinate labels"
                 ) from err
-            new_index = index.drop(labels_for_dim, errors=errors)
-            ds = ds.loc[{dim: new_index}]
-        return ds
+            positions = _label_positions(index, labels_for_dim, errors)
+            remaining[dim] = np.delete(np.arange(len(index)), positions)
+        return self.isel(remaining)
 
     def drop_isel(
         self, indexers: Mapping[Any, Any] | None = None, **indexers_kwargs: Any
@@ -8306,6 +8353,18 @@ class Dataset(
         from xarray.core.groupby import GroupBy
 
         if isinstance(other, DataTree | GroupBy):
+            return NotImplemented
+        if (
+            isinstance(other, DataArray)
+            and type(other)._binary_op is not DataArray._binary_op
+            and type(self)._binary_op is Dataset._binary_op
+        ) or (
+            isinstance(other, Dataset)
+            and type(other)._binary_op is not Dataset._binary_op
+            and type(self)._binary_op is Dataset._binary_op
+        ):
+            # Defer to any xarray subclass which overrides _binary_op (see #11829),
+            # unless self is also a subclass that overrides _binary_op.
             return NotImplemented
         align_type = OPTIONS["arithmetic_join"] if join is None else join
         if isinstance(other, DataArray | Dataset):

@@ -5230,6 +5230,13 @@ class DataArray(
         if isinstance(other, DataTree | Dataset | GroupBy):
             return NotImplemented
         if isinstance(other, DataArray):
+            if (
+                type(other)._binary_op is not DataArray._binary_op
+                and type(self)._binary_op is DataArray._binary_op
+            ):
+                # Defer to any DataArray subclass which overrides _binary_op (see #11829),
+                # unless self is also a subclass that overrides _binary_op.
+                return NotImplemented
             align_type = OPTIONS["arithmetic_join"]
             self, other = align(self, other, join=align_type, copy=False)
         other_variable_or_arraylike: DaCompatible = getattr(other, "variable", other)

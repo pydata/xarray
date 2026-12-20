@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import gzip
+import sys
 import warnings
 from io import BytesIO
 from pathlib import Path
@@ -13,7 +14,11 @@ import pytest
 import xarray as xr
 from xarray import Dataset, backends, open_dataset
 from xarray.backends.file_manager import _close_unless_pinned
-from xarray.backends.scipy_ import ScipyArrayWrapper, ScipyBackendEntrypoint
+from xarray.backends.scipy_ import (
+    ScipyArrayWrapper,
+    ScipyBackendEntrypoint,
+    _open_scipy_netcdf,
+)
 from xarray.core import indexing
 from xarray.core.indexes import PandasIndex
 from xarray.tests import (
@@ -276,3 +281,92 @@ def test_scipy_entrypoint(tmp_path: Path) -> None:
     assert not entrypoint.guess_can_open("something.zarr.gz")
     assert not entrypoint.guess_can_open("something.tar.gz")
     assert not entrypoint.guess_can_open("something.txt.gz")
+
+
+@requires_scipy
+def test_scipy_overwrite_open_dataset_does_not_corrupt_memory(tmp_path: Path) -> None:
+    # GH10418: overwriting a file still memory-mapped by an open scipy dataset
+    # previously truncated the file in place, corrupting data or crashing with
+    # SIGBUS when the new file was smaller.
+    path = tmp_path / "big.nc"
+    original = Dataset(
+        {"y": ("dim", np.arange(100000.0))},
+        coords={"dim": np.arange(100000)},
+    )
+    replacement = Dataset({"z": 1})
+    original.to_netcdf(path, engine="scipy")
+
+    with open_dataset(path, engine="scipy") as lazy:
+        if sys.platform == "win32":
+            with pytest.raises(PermissionError):
+                replacement.to_netcdf(path, engine="scipy")
+        else:
+            replacement.to_netcdf(path, engine="scipy")
+            assert_identical(lazy, original)
+            with open_dataset(path, engine="scipy") as reopened:
+                assert_identical(reopened, replacement)
+
+
+@requires_scipy
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges")
+def test_scipy_overwrite_open_dataset_through_symlink(tmp_path: Path) -> None:
+    # GH10418: the symlink must be kept and the new data written to its target
+    target = tmp_path / "target.nc"
+    link = tmp_path / "link.nc"
+    original = Dataset({"y": ("dim", np.arange(100.0))})
+    replacement = Dataset({"z": 1})
+    original.to_netcdf(target, engine="scipy")
+    link.symlink_to(target)
+
+    with open_dataset(link, engine="scipy") as lazy:
+        replacement.to_netcdf(link, engine="scipy")
+        assert_identical(lazy, original)
+    assert link.is_symlink()
+    with open_dataset(target, engine="scipy") as reopened:
+        assert_identical(reopened, replacement)
+
+
+@requires_scipy
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def test_scipy_overwrite_open_dataset_keeps_permissions(tmp_path: Path) -> None:
+    # GH10418: the file is recreated, which must not change its permissions
+    path = tmp_path / "private.nc"
+    Dataset({"y": ("dim", np.arange(100.0))}).to_netcdf(path, engine="scipy")
+    path.chmod(0o600)
+
+    with open_dataset(path, engine="scipy"):
+        Dataset({"z": 1}).to_netcdf(path, engine="scipy")
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+@requires_scipy
+def test_scipy_load_then_overwrite(tmp_path: Path) -> None:
+    path = tmp_path / "data.nc"
+    original = Dataset({"x": ("a", [1, 2, 3])})
+    replacement = Dataset({"x": ("a", [4, 5, 6])})
+    original.to_netcdf(path, engine="scipy")
+
+    with open_dataset(path, engine="scipy") as ds:
+        loaded = ds.load()
+        assert_identical(loaded, original)
+
+    replacement.to_netcdf(path, engine="scipy")
+    with open_dataset(path, engine="scipy") as reopened:
+        assert_identical(reopened, replacement)
+
+
+@requires_scipy
+def test_scipy_close_while_buffer_is_freed(tmp_path: Path) -> None:
+    # Without the GIL, the thread that opened a memory-mapped file can still be
+    # freeing its buffer when another thread closes the file, so closing the mmap
+    # raises a BufferError. Closing the file must not fail and still close it.
+    class BusyMmap:
+        def close(self) -> None:
+            raise BufferError("cannot close exported pointers exist")
+
+    path = tmp_path / "data.nc"
+    Dataset({"x": ("a", [1, 2, 3])}).to_netcdf(path, engine="scipy")
+    nc = _open_scipy_netcdf(str(path), mode="r", mmap=True, version=2)
+    nc._mm = BusyMmap()
+    nc.close()
+    assert nc.fp.closed
