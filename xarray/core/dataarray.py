@@ -1684,30 +1684,15 @@ class DataArray(
         >>> da.chunk(x=1).chunk(x=-1).chunks
         ((3,), (4,))
         """
-        chunk_mapping: T_ChunksFreq
-        if chunks is None:
-            raise TypeError("chunks=None is not supported. Use chunks={} instead.")
-
-        if isinstance(chunks, float | str | int):
-            # ignoring type; unclear why it won't accept a Literal into the value.
-            chunk_mapping = dict.fromkeys(self.dims, chunks)
-        elif isinstance(chunks, tuple | list):
-            raise TypeError(
-                "Supplying chunks as a dimension-ordered tuple or list is not "
-                "supported. Use a dict with dimension names as keys instead, "
-                "e.g. chunks={'x': 5, 'y': 5}."
-            )
-        else:
-            chunk_mapping = either_dict_or_kwargs(chunks, chunks_kwargs, "chunk")
-
         ds = self._to_temp_dataset().chunk(
-            chunk_mapping,
+            chunks,
             name_prefix=name_prefix,
             token=token,
             lock=lock,
             inline_array=inline_array,
             chunked_array_type=chunked_array_type,
             from_array_kwargs=from_array_kwargs,
+            **chunks_kwargs,
         )
         return self._from_temp_dataset(ds)
 

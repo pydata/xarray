@@ -2736,19 +2736,25 @@ class Dataset(
         """
         from xarray.groupers import Resampler
 
-        if chunks is None and not chunks_kwargs:
-            raise TypeError("chunks=None is not supported. Use chunks={} instead.")
         chunks_mapping: Mapping[Any, Any]
-        if not isinstance(chunks, Mapping) and chunks is not None:
-            if isinstance(chunks, tuple | list):
-                raise TypeError(
-                    "Supplying chunks as a dimension-ordered tuple or list is not "
-                    "supported. Use a dict with dimension names as keys instead, "
-                    "e.g. chunks={'x': 5, 'y': 5}."
-                )
-            chunks_mapping = dict.fromkeys(self.dims, chunks)
-        else:
+        if isinstance(chunks, Mapping):
             chunks_mapping = either_dict_or_kwargs(chunks, chunks_kwargs, "chunk")
+        elif isinstance(chunks, str | Number | Resampler):
+            chunks_mapping = dict.fromkeys(self.dims, chunks)
+        elif chunks is None:
+            raise TypeError("chunks=None is not supported. Use chunks={} instead.")
+        elif isinstance(chunks, tuple | list):
+            raise TypeError(
+                "Supplying chunks as a dimension-ordered tuple or list is not "
+                "supported. Use a dict with dimension names as keys instead, "
+                "e.g. chunks={'x': 5, 'y': 5}."
+            )
+        else:
+            raise TypeError(
+                f"invalid type for chunks: {type(chunks)}. Only mappings and "
+                'single chunk specifications (e.g. 5 or "auto") to be applied '
+                "to every dimension are supported."
+            )
 
         bad_dims = chunks_mapping.keys() - self.sizes.keys()
         if bad_dims:

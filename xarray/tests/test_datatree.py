@@ -2859,10 +2859,10 @@ class TestDask:
         assert_identical(actual, expected)
         assert actual.chunksizes == expected.chunksizes
 
-        with pytest.raises(TypeError, match="invalid type"):
+        with pytest.raises(TypeError, match="chunks=None is not supported"):
             tree.chunk(None)  # type: ignore[arg-type]
 
-        with pytest.raises(TypeError, match="invalid type"):
+        with pytest.raises(TypeError, match="dimension-ordered tuple or list"):
             tree.chunk((1, 2))  # type: ignore[arg-type]
 
         with pytest.raises(ValueError, match="not found in data dimensions"):
