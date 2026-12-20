@@ -32,8 +32,10 @@ nc_time_axis_available = module_available("nc_time_axis")
 
 try:
     import cftime
+
+    cftime_available = True
 except ImportError:
-    cftime = None
+    cftime_available = False
 
 
 if TYPE_CHECKING:
@@ -716,7 +718,7 @@ def _ensure_plottable(*args) -> None:
     )
     other_types: tuple[type[object], ...] = (datetime, date)
     cftime_datetime_types: tuple[type[object], ...] = (
-        () if cftime is None else (cftime.datetime,)
+        (cftime.datetime,) if cftime_available else ()
     )
     other_types += cftime_datetime_types
 
