@@ -5,6 +5,8 @@ import pandas as pd
 import pytest
 
 import xarray as xr
+from xarray.namedarray.pycompat import to_numpy
+from xarray.testing import assert_allclose
 from xarray.tests import (
     get_dask_chunkmanager,
     has_dask_array_expr,
@@ -99,8 +101,6 @@ NAMESPACE_ARRAYS = {
             "idxmax": "no nan skipping version",
             "idxmin": "no nan skipping version",
             "median": "no nan skipping version",
-            "std": "no nan skipping version",
-            "var": "no nan skipping version",
             "cumsum": "no cumsum",
             "cumprod": "no cumprod",
             "argsort": "no argsort",
@@ -108,6 +108,10 @@ NAMESPACE_ARRAYS = {
             "searchsorted": "no searchsorted",
             "shift": "pad constant_values must be fill_value",
             "pad": "pad constant_values must be fill_value",
+        },
+        "skipna_xfails": {
+            "std": "no nan skipping version",
+            "var": "no nan skipping version",
         },
     },
 }
@@ -156,6 +160,13 @@ class _BaseTest:
         if xarray_method in NAMESPACE_ARRAYS[namespace]["xfails"]:
             reason = NAMESPACE_ARRAYS[namespace]["xfails"][xarray_method]
             pytest.xfail(f"xfail for {self.namespace}: {reason}")
+        skipna = getattr(
+            request.node, "callspec", None
+        ) and request.node.callspec.params.get("skipna")
+        skipna_xfails = NAMESPACE_ARRAYS[namespace].get("skipna_xfails", {})
+        if skipna and xarray_method in skipna_xfails:
+            reason = skipna_xfails[xarray_method]
+            pytest.xfail(f"xfail for {self.namespace} with skipna=True: {reason}")
 
     def get_test_dataarray(self):
         data = np.asarray([[1, 2, 3, np.nan, 5]])
@@ -452,15 +463,25 @@ class TestDataArrayMethods(_BaseTest):
         result = self.x.sum(dim="x", skipna=skipna)
         assert isinstance(result.data, self.Array)
 
+    @pytest.mark.parametrize("ddof", [0, 1])
     @pytest.mark.parametrize("skipna", [True, False])
-    def test_std(self, skipna):
-        result = self.x.std(dim="x", skipna=skipna)
+    def test_std(self, skipna: bool, ddof: int) -> None:
+        result = self.x.std(dim="x", skipna=skipna, ddof=ddof)
         assert isinstance(result.data, self.Array)
+        expected = self.x.copy(data=to_numpy(self.x.data)).std(
+            dim="x", skipna=skipna, ddof=ddof
+        )
+        assert_allclose(result.copy(data=to_numpy(result.data)), expected)
 
+    @pytest.mark.parametrize("ddof", [0, 1])
     @pytest.mark.parametrize("skipna", [True, False])
-    def test_var(self, skipna):
-        result = self.x.var(dim="x", skipna=skipna)
+    def test_var(self, skipna: bool, ddof: int) -> None:
+        result = self.x.var(dim="x", skipna=skipna, ddof=ddof)
         assert isinstance(result.data, self.Array)
+        expected = self.x.copy(data=to_numpy(self.x.data)).var(
+            dim="x", skipna=skipna, ddof=ddof
+        )
+        assert_allclose(result.copy(data=to_numpy(result.data)), expected)
 
     @pytest.mark.parametrize("skipna", [True, False])
     def test_cumsum(self, skipna):
