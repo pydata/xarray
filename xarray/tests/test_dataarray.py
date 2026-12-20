@@ -5935,6 +5935,31 @@ class TestReduce1D(TestReduce):
             assert_identical(result2[key], expected2[key])
 
 
+@pytest.mark.parametrize("func", ["idxmin", "idxmax"])
+@pytest.mark.parametrize(
+    "coord",
+    [
+        pd.IntervalIndex.from_breaks([0, 1, 2, 3]),
+        pd.CategoricalIndex(["a", "b", "c"]),
+        pd.period_range("2020-01", periods=3, freq="M"),
+        pd.Index([1, 2, 3], dtype="Int64"),
+    ],
+    ids=["interval", "categorical", "period", "Int64"],
+)
+def test_idxminmax_extension_array_coord(func: str, coord: pd.Index) -> None:
+    # GH11300: idxmin/idxmax returned a broken array for extension array coordinates
+    array = xr.DataArray([1.0, 3.0, 2.0], dims="x", coords={"x": coord})
+    result = getattr(array, func)()
+    index = 1 if func == "idxmax" else 0
+    expected = array.x.isel(x=index)
+
+    assert result.dims == expected.dims == ()
+    assert result.shape == expected.shape == ()
+    assert result.name == "x"
+    assert result.variable.identical(expected.variable)
+    assert result.item() == coord[index]
+
+
 @pytest.mark.parametrize(
     ["x", "minindex", "maxindex", "nanindex"],
     [
