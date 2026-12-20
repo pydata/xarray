@@ -3216,6 +3216,51 @@ class TestDataset:
         with pytest.raises(KeyError, match=r"not found in axis"):
             data.drop_sel(x=0)
 
+    @pytest.mark.parametrize(
+        ("labels", "expected"),
+        [(2, [0, 3, 4]), ([3], [0, 1, 2, 4]), ([2, 4], [0, 3])],
+    )
+    def test_drop_sel_duplicate_labels(
+        self, labels: int | list[int], expected: list[int]
+    ) -> None:
+        # https://github.com/pydata/xarray/issues/6605
+        ds = Dataset({"a": ("x", np.arange(5))}, coords={"x": [1, 2, 2, 3, 4]})
+
+        assert_identical(ds.drop_sel(x=labels), ds.isel(x=expected))
+
+    def test_drop_sel_duplicate_labels_errors(self) -> None:
+        ds = Dataset({"a": ("x", np.arange(5))}, coords={"x": [1, 2, 2, 3, 4]})
+
+        with pytest.raises(KeyError, match=r"\[9\] not found in axis"):
+            ds.drop_sel(x=[2, 9])
+        actual = ds.drop_sel(x=[2, 9], errors="ignore")
+        assert_identical(actual, ds.isel(x=[0, 3, 4]))
+
+    @pytest.mark.parametrize(
+        "use_cftime", [False, pytest.param(True, marks=requires_cftime)]
+    )
+    def test_drop_sel_partial_datetime_string(self, use_cftime: bool) -> None:
+        # https://github.com/pydata/xarray/issues/7699
+        time = xr.date_range("2000-01-01", periods=6, freq="12h", use_cftime=use_cftime)
+        ds = Dataset({"a": ("time", np.arange(6))}, coords={"time": time})
+
+        # Like sel, a single string selects the whole day, even if it matches a
+        # label exactly.
+        assert_identical(ds.drop_sel(time="2000-01-02"), ds.isel(time=[0, 1, 4, 5]))
+        with pytest.raises(KeyError, match=r"not found in axis"):
+            ds.drop_sel(time="2000-01-05")
+
+    def test_drop_sel_multiindex(self) -> None:
+        midx = pd.MultiIndex.from_product([["a", "b"], [1, 2]], names=["one", "two"])
+        ds = Dataset(coords=Coordinates.from_pandas_multiindex(midx, "x"))
+
+        assert_identical(ds.drop_sel(x=("a", 1)), ds.isel(x=[1, 2, 3]))
+        assert_identical(ds.drop_sel(x=[("a", 1), ("b", 2)]), ds.isel(x=[1, 2]))
+        assert_identical(ds.drop_sel(x="a"), ds.isel(x=[2, 3]))
+        assert_identical(ds.drop_sel(x=["a"]), ds.isel(x=[2, 3]))
+        with pytest.raises(KeyError, match=r"not found in axis"):
+            ds.drop_sel(x=("c", 1))
+
     def test_drop_labels_by_keyword(self) -> None:
         data = Dataset(
             {"A": (["x", "y"], np.random.randn(2, 6)), "x": ["a", "b"], "y": range(6)}
@@ -6046,6 +6091,31 @@ class TestDataset:
         ser = pd.Series(1, index=cat)
         ds = ser.to_xarray()
         assert ds.coords.dtypes["index"] == ser.index.dtype
+
+    def test_from_dataframe_categorical_index_interval_categories(self) -> None:
+        # GH4307
+        df = pd.DataFrame({"name": list("abcdefghijk"), "age": range(11)})
+        df["age_group"] = pd.cut(df["age"], bins=5)
+        df = df.set_index(["name", "age_group"])
+        assert isinstance(df.index, pd.MultiIndex)
+
+        ds = df.to_xarray()
+        assert ds.coords.dtypes["age_group"] == df.index.levels[1].dtype
+        assert list(ds.coords["age_group"].values) == list(df.index.levels[1])
+        assert ds.sizes["age_group"] == 5
+
+    def test_from_dataframe_categorical_index_interval_categories_single(
+        self,
+    ) -> None:
+        # GH4307, with a single-level index
+        cat = pd.CategoricalIndex(pd.cut(range(5), bins=3), name="index")
+        df = pd.DataFrame({"v": range(5)}, index=cat)
+        ds = df.to_xarray()
+        index_dtype = ds.coords["index"].dtype
+        assert isinstance(index_dtype, pd.CategoricalDtype)
+        assert index_dtype == cat.dtype
+        assert list(ds.coords["index"].values) == list(cat)
+        pd.testing.assert_frame_equal(ds.to_dataframe(), df)
 
     @requires_sparse
     def test_from_dataframe_sparse(self) -> None:
