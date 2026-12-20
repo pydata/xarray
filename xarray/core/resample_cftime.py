@@ -145,7 +145,7 @@ class CFTimeGrouper:
         else:
             self.offset = None
 
-    def first_items(self, index: CFTimeIndex):
+    def first_items(self, index: CFTimeIndex) -> tuple[pd.Series, np.ndarray]:
         """Get the first item of each resampling bin.
 
         Meant to reproduce the results of the following
@@ -171,7 +171,7 @@ class CFTimeGrouper:
         first_items = pd.Series(integer_bins[:-1], labels, copy=False)
 
         # Mask duplicate values with NaNs, preserving the last values
-        non_duplicate = ~first_items.duplicated("last")
+        non_duplicate = ~first_items.duplicated(keep="last")
         return first_items.where(non_duplicate), codes
 
 
