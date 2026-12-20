@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import operator
 import pickle
-import sys
 import threading
 from contextlib import suppress
 from textwrap import dedent
@@ -46,9 +45,6 @@ def dask_compute_patch_target():
     if has_dask_array_expr:
         return "dask.compute"
     return "dask.array.compute"
-
-
-ON_WINDOWS = sys.platform == "win32"
 
 
 def test_raise_if_dask_computes():
@@ -1801,7 +1797,7 @@ def test_recursive_token():
 
 @requires_scipy_or_netCDF4
 def test_normalize_token_with_backend(map_ds):
-    with create_tmp_file(allow_cleanup_failure=ON_WINDOWS) as tmp_file:
+    with create_tmp_file() as tmp_file:
         map_ds.to_netcdf(tmp_file)
         read = xr.open_dataset(tmp_file)
         assert dask.base.tokenize(map_ds) != dask.base.tokenize(read)

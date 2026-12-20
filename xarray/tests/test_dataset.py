@@ -3493,6 +3493,17 @@ class TestDataset:
 
         assert calls == [None, None]
 
+    def test_getitem_preserves_close(self) -> None:
+        calls: list[None] = []
+        data = create_test_data()
+        data.set_close(lambda: calls.append(None))
+
+        array = data["var1"]
+        data.close()
+        array.close()
+
+        assert calls == [None, None]
+
     def test_copy_with_data(self) -> None:
         orig = create_test_data()
         new_data = {k: np.random.randn(*v.shape) for k, v in orig.data_vars.items()}

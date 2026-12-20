@@ -220,6 +220,12 @@ Bug Fixes
   datetime coordinate is used on an axis or as ``hue``
   (:issue:`7593`, :pull:`12025`).
   By `MSedgeMC <https://github.com/MSedgeMC>`_.
+- :py:meth:`Dataset.__getitem__` now attaches the dataset's close callback to the
+  returned :py:class:`DataArray`, so closing a data variable taken from an open
+  dataset, for example after unpickling it, drops its reference to the underlying
+  file handle instead of keeping the file open until garbage collection
+  (:issue:`1668`, :pull:`12054`).
+  By `Ayanokouji435 <https://github.com/Ayanokouji435>`_.
 - :py:meth:`Dataset.isel` and :py:meth:`Dataset.sel` with a :py:class:`DataArray`
   indexer no longer partially drop a multi-coordinate index of the indexer when
   one of its coordinate names already exists on the indexed object: the index is

@@ -55,9 +55,7 @@ class TestScipyInMemoryData(CFEncodedBase, NetCDF3Only, InMemoryNetCDF):
         yield backends.ScipyDataStore(fobj, "w")
 
     @contextlib.contextmanager
-    def roundtrip(
-        self, data, save_kwargs=None, open_kwargs=None, allow_cleanup_failure=False
-    ):
+    def roundtrip(self, data, save_kwargs=None, open_kwargs=None):
         if save_kwargs is None:
             save_kwargs = {}
         if open_kwargs is None:
@@ -84,9 +82,7 @@ class TestScipyFileObject(CFEncodedBase, NetCDF3Only, FileObjectNetCDF):
         yield backends.ScipyDataStore(fobj, "w")
 
     @contextlib.contextmanager
-    def roundtrip(
-        self, data, save_kwargs=None, open_kwargs=None, allow_cleanup_failure=False
-    ):
+    def roundtrip(self, data, save_kwargs=None, open_kwargs=None):
         if save_kwargs is None:
             save_kwargs = {}
         if open_kwargs is None:
@@ -204,7 +200,7 @@ class TestScipyFilePath(NetCDF3Only, CFEncodedBase):
 
     @requires_netCDF4
     def test_nc4_scipy(self) -> None:
-        with create_tmp_file(allow_cleanup_failure=True) as tmp_file:
+        with create_tmp_file() as tmp_file:
             with nc4.Dataset(tmp_file, "w", format="NETCDF4") as rootgrp:
                 rootgrp.createGroup("foo")
 
