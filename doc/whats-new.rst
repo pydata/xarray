@@ -169,6 +169,12 @@ Bug Fixes
   they had size 1 along them, without broadcasting their data against the
   weights (:issue:`7027`, :issue:`8679`, :pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.chunk` now chunks data extracted from an indexed coordinate,
+  while preserving eager coordinate indexes (:issue:`6204`). Unsupported pandas
+  extension dtypes raise the same error as ordinary data instead of silently
+  remaining unchunked.
+  By `Zackary Loevseth <https://github.com/ZackaryLoevseth>`_.
+
 - :py:meth:`DataArray.curvefit` and :py:meth:`Dataset.curvefit` now convert
   datetime and cftime coordinates to numbers the same way as :py:meth:`DataArray.polyfit`.
   Before, the fitted coefficients depended on the resolution of a ``datetime64``
