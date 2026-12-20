@@ -20,6 +20,11 @@ New Features
   angle, and their axis labels no longer overlap neighbouring subplots
   (:issue:`7170`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Adds a new option ``chunks="preserve"`` when opening a dataset and to
+  :py:meth:`Dataset.chunk`, :py:meth:`DataArray.chunk` and :py:meth:`DataTree.chunk`.
+  This option guarantees that chunks in xarray match on-disk chunks (or existing
+  chunks) or multiples of them. No chunk splitting allowed (:pull:`11060`).
+  By `Julia Signell <https://github.com/jsignell>`_.
 - Subclasses of :py:class:`DataArray` / :py:class:`Dataset` can now keep their own type
   in all binary operations and NumPy ufuncs involving plain xarray DataArrays / Datasets
   (including cases where this was previously impossible,

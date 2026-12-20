@@ -1627,9 +1627,12 @@ class DataArray(
 
         Parameters
         ----------
-        chunks : int, "auto", tuple of int or mapping of hashable to int or a pandas frequency string, optional
+        chunks : int, "auto", "preserve", tuple of int or mapping of hashable to int or a pandas frequency string, optional
             Chunk sizes along each dimension, e.g., ``5``, ``"auto"``, ``(5, 5)`` or
             ``{"x": 5, "y": 5}`` or ``{"x": 5, "time": "YE"}``.
+            ``"preserve"`` never splits existing chunks, but combines them into larger
+            chunks close to the target size (dask's ``array.chunk-size``). Data that is
+            not chunked yet becomes a single chunk.
         name_prefix : str, optional
             Prefix for the name of the new dask array.
         token : str, optional

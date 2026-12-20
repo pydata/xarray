@@ -1267,6 +1267,12 @@ def test_auto_chunk_da_cftime():
     assert actual.chunks == expected.chunks
 
 
+@pytest.mark.parametrize("obj", [make_ds()])
+def test_preserve_chunks_ds(obj):
+    actual = obj.chunk("preserve")
+    assert actual.chunks == {"x": (10,), "y": (20,), "z": (4,)}
+
+
 @requires_cftime
 @pytest.mark.parametrize(
     ("chunks", "expected"),
