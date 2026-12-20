@@ -40,7 +40,7 @@ Breaking Changes
 - Supplying chunks as a dimension-ordered tuple or list to
   :py:meth:`Dataset.chunk` or :py:meth:`DataArray.chunk`, deprecated since
   v2023.11.0, now raises a ``TypeError``. Use a dict with dimension names as
-  keys instead (:issue:`11721`).
+  keys instead (:issue:`11721`, :pull:`12130`).
   By `Edward Zhang <https://github.com/Edwardz42>`_.
 - The cftime frequency aliases deprecated in v2023.11.0 (``"Y"`` in
   v2024.01.1) now raise a ``ValueError``, e.g. in :py:func:`date_range`,
