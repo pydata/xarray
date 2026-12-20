@@ -75,6 +75,12 @@ Breaking Changes
   ``.astype(object)`` or a fixed-width dtype such as ``.astype("U10")`` instead
   (:issue:`11785`, :pull:`11843`).
   By `Senanur Çetin <https://github.com/senanurcetin>`_.
+- Passing keyword-only arguments of :py:meth:`Variable.rolling_window`,
+  :py:meth:`~xarray.computation.rolling.DataArrayRolling.construct`, and
+  :py:meth:`~xarray.computation.rolling.DatasetRolling.construct` positionally,
+  deprecated since v2024.11.0, now raises a ``TypeError`` (:issue:`11721`,
+  :pull:`11996`).
+  By `abdul hamid <https://github.com/abdulhamid999>`_.
 - Binary operations between a :py:class:`DataArray` subclass overriding ``_binary_op``
   and a plain :py:class:`Dataset` (or a subclass which doesn't override ``_binary_op``)
   now raise a ``TypeError`` if that ``_binary_op`` passes the Dataset to ``DataArray._binary_op``,
@@ -364,6 +370,10 @@ Performance
   vectorized :py:meth:`DataArray.interp`, loop over these dimensions with less
   overhead, as fast as ``vectorize=True`` (:pull:`12061`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Plotting computes the data and the coordinates that are plotted together, so that
+  tasks they share (e.g. reading the same file) are computed only once, and no
+  longer computes unrelated coordinates (:issue:`5589`, :pull:`12115`).
+  By `Yoruxyv <https://github.com/Yoruxyv>`_.
 
 
 Internal Changes
