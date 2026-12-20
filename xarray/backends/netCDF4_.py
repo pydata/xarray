@@ -4,7 +4,7 @@ import functools
 import operator
 import os
 from collections.abc import Iterable
-from contextlib import AbstractContextManager, nullcontext, suppress
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from io import IOBase
 from typing import TYPE_CHECKING, Any, Self, override
@@ -112,8 +112,8 @@ class NetCDF4ArrayWrapper(BaseNetCDF4Array):
         ds = self.datastore._acquire(needs_lock)
         variable = ds.variables[self.variable_name]
         variable.set_auto_maskandscale(False)
-        # only added in netCDF4-python v1.2.8
-        with suppress(AttributeError):
+        # let netcdf4-python handle chartostring (GH1977)
+        if getattr(variable.dtype, "fields", None) is None:
             variable.set_auto_chartostring(False)
         return variable
 
