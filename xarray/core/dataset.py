@@ -230,6 +230,53 @@ def _sparse_coo_to_index(
     return mindex.get_level_values(0) if len(dims) == 1 else mindex
 
 
+def _label_positions(index: pd.Index, labels: Any, errors: ErrorOptions) -> np.ndarray:
+    """Return the positions in ``index`` of all entries matching ``labels``.
+
+    Labels are matched like in ``sel``: all positions of a duplicated label are
+    returned, and a single partial datetime string or partial key of a
+    MultiIndex matches all entries it selects. Labels that are not found raise a
+    ``KeyError`` if ``errors="raise"`` and are ignored otherwise.
+    """
+    # A tuple is a single label (of a MultiIndex), like in pandas.
+    scalar = utils.is_scalar(labels) or isinstance(labels, tuple)
+    target = pd.Index([labels] if scalar else labels)
+    positions = np.arange(len(index))
+
+    if scalar and isinstance(
+        index, pd.MultiIndex | pd.DatetimeIndex | pd.PeriodIndex | CFTimeIndex
+    ):
+        # get_loc matches more than the exact label for these indexes.
+        try:
+            return np.atleast_1d(positions[index.get_loc(labels)])
+        except KeyError:
+            if errors == "raise":
+                raise KeyError(f"{[labels]} not found in axis") from None
+            return np.array([], dtype=np.intp)
+
+    if index.is_unique:
+        indexer = index.get_indexer(target)
+        missing = np.flatnonzero(indexer < 0)
+    else:
+        indexer, missing = index.get_indexer_non_unique(target)
+    found = [indexer[indexer >= 0]]
+    not_found = target[missing]
+
+    if isinstance(index, pd.MultiIndex) and len(not_found):
+        # Partial keys of a MultiIndex, like in pandas' MultiIndex.drop.
+        partial_keys, not_found_list = not_found, []
+        for label in partial_keys:
+            try:
+                found.append(np.atleast_1d(positions[index.get_loc(label)]))
+            except KeyError:
+                not_found_list.append(label)
+        not_found = pd.Index(not_found_list, dtype=object)
+
+    if len(not_found) and errors == "raise":
+        raise KeyError(f"{list(not_found)} not found in axis")
+    return np.concatenate(found)
+
+
 class Dataset(
     DataWithCoords,
     DatasetAggregations,
@@ -2823,7 +2870,9 @@ class Dataset(
             else:
                 raise TypeError(type(v))
 
-    def _get_indexers_coords_and_indexes(self, indexers):
+    def _get_indexers_coords_and_indexes(
+        self, indexers: Mapping[Any, Any]
+    ) -> tuple[dict[Hashable, Variable], dict[Hashable, Index]]:
         """Extract coordinates and indexes from indexers.
 
         Only coordinate with a name different from any of self.variables will
@@ -2831,7 +2880,7 @@ class Dataset(
         """
         from xarray.core.dataarray import DataArray
 
-        coords_list = []
+        coords_list: list[Coordinates] = []
         for k, v in indexers.items():
             if isinstance(v, DataArray):
                 if v.dtype.kind == "b":
@@ -2854,10 +2903,18 @@ class Dataset(
         coords, indexes = merge_coordinates_without_align(coords_list)
         assert_coordinate_consistent(self, coords)
 
-        # silently drop the conflicted variables.
-        attached_coords = {k: v for k, v in coords.items() if k not in self._variables}
-        attached_indexes = {
-            k: v for k, v in indexes.items() if k not in self._variables
+        # silently drop the conflicted variables and any index that loses one of
+        # its coordinates; index coordinates equal to the existing ones are kept
+        attached_coords = {
+            k: v
+            for k, v in coords.items()
+            if k not in self._variables
+            or (k in indexes and self._variables[k].equals(v))
+        }
+        attached_indexes = filter_indexes_from_coords(indexes, set(attached_coords))
+        attached_coords = {
+            k: v if k in attached_indexes else v.to_base_variable()
+            for k, v in attached_coords.items()
         }
         return attached_coords, attached_indexes
 
@@ -2951,6 +3008,18 @@ class Dataset(
         Data variables:
             math_scores     int64 8B 78
             english_scores  int64 8B 75
+
+        # Lists with one position keep the dimensions
+
+        >>> dataset.isel(student=[1], test=[0])
+        <xarray.Dataset> Size: 68B
+        Dimensions:         (student: 1, test: 1)
+        Coordinates:
+          * student         (student) <U7 28B 'Bob'
+          * test            (test) <U6 24B 'Test 1'
+        Data variables:
+            math_scores     (student, test) int64 8B 78
+            english_scores  (student, test) int64 8B 75
 
         # Indexing with a slice using isel
 
@@ -3140,6 +3209,62 @@ class Dataset(
 
         :doc:`xarray-tutorial:fundamentals/02.1_indexing_Basic`
             Tutorial material on basics of indexing
+
+        Examples
+        --------
+        >>> dataset = xr.Dataset(
+        ...     {
+        ...         "math_scores": (
+        ...             ["student", "test"],
+        ...             [[90, 85, 92], [78, 80, 85], [95, 92, 98]],
+        ...         ),
+        ...         "english_scores": (
+        ...             ["student", "test"],
+        ...             [[88, 90, 92], [75, 82, 79], [93, 96, 91]],
+        ...         ),
+        ...     },
+        ...     coords={
+        ...         "student": ["Alice", "Bob", "Charlie"],
+        ...         "test": ["Test 1", "Test 2", "Test 3"],
+        ...     },
+        ... )
+
+        Selecting a single label drops the dimension and keeps the label as a
+        scalar coordinate:
+
+        >>> dataset.sel(student="Bob")
+        <xarray.Dataset> Size: 148B
+        Dimensions:         (test: 3)
+        Coordinates:
+          * test            (test) <U6 72B 'Test 1' 'Test 2' 'Test 3'
+            student         <U7 28B 'Bob'
+        Data variables:
+            math_scores     (test) int64 24B 78 80 85
+            english_scores  (test) int64 24B 75 82 79
+
+        To keep the dimension, pass a list with one label:
+
+        >>> dataset.sel(student=["Bob"])
+        <xarray.Dataset> Size: 148B
+        Dimensions:         (student: 1, test: 3)
+        Coordinates:
+          * student         (student) <U7 28B 'Bob'
+          * test            (test) <U6 72B 'Test 1' 'Test 2' 'Test 3'
+        Data variables:
+            math_scores     (student, test) int64 24B 78 80 85
+            english_scores  (student, test) int64 24B 75 82 79
+
+        Slices of labels include both ends:
+
+        >>> dataset.sel(student=slice("Alice", "Bob"), test="Test 2")
+        <xarray.Dataset> Size: 112B
+        Dimensions:         (student: 2)
+        Coordinates:
+          * student         (student) <U7 56B 'Alice' 'Bob'
+            test            <U6 24B 'Test 2'
+        Data variables:
+            math_scores     (student) int64 16B 85 80
+            english_scores  (student) int64 16B 90 82
         """
         indexers = either_dict_or_kwargs(indexers, indexers_kwargs, "sel")
         query_results = map_index_queries(
@@ -4671,7 +4796,7 @@ class Dataset(
         return self._replace(variables, coord_names, dims=dims, indexes=indexes)
 
     def swap_dims(
-        self, dims_dict: Mapping[Any, Hashable] | None = None, **dims_kwargs
+        self, dims_dict: Mapping[Any, Hashable] | None = None, **dims_kwargs: Hashable
     ) -> Self:
         """Return a new object with swapped dimensions.
 
@@ -4754,22 +4879,39 @@ class Dataset(
         coord_names = self._coord_names.copy()
         coord_names.update({dim for dim in dims_dict.values() if dim in self.variables})
 
+        # keep the indexes whose coordinates are all along dimensions that are not
+        # swapped, all other indexes are dropped
+        kept_indexes = filter_indexes_from_coords(
+            self._indexes,
+            {
+                name
+                for name, var in self._variables.items()
+                if dims_dict.keys().isdisjoint(var.dims)
+            },
+        )
+
         variables: dict[Hashable, Variable] = {}
         indexes: dict[Hashable, Index] = {}
         for current_name, current_variable in self.variables.items():
             dims = tuple(dims_dict.get(dim, dim) for dim in current_variable.dims)
             var: Variable
-            if current_name in result_dims:
+            if current_name in kept_indexes:
+                indexes[current_name] = kept_indexes[current_name]
+                variables[current_name] = current_variable
+            elif current_name in result_dims:
                 var = current_variable.to_index_variable()
                 var.dims = dims
+                index: Index
                 if current_name in self._indexes:
-                    indexes[current_name] = self._indexes[current_name]
-                    variables[current_name] = var
+                    # its index along the old dimension was dropped above, e.g. it
+                    # was a multi-index level: index its values along the new one
+                    index = PandasIndex.from_variables({current_name: var}, options={})
+                    index_vars = index.create_variables({current_name: var})
                 else:
                     index, index_vars = create_default_index_implicit(var)
-                    indexes.update(dict.fromkeys(index_vars, index))
-                    variables.update(index_vars)
-                    coord_names.update(index_vars)
+                indexes.update(dict.fromkeys(index_vars, index))
+                variables.update(index_vars)
+                coord_names.update(index_vars)
             else:
                 var = current_variable.to_base_variable()
                 var.dims = dims
@@ -6363,7 +6505,11 @@ class Dataset(
         return self.drop_sel(labels, errors=errors)
 
     def drop_sel(
-        self, labels=None, *, errors: ErrorOptions = "raise", **labels_kwargs
+        self,
+        labels: Mapping[Any, Any] | None = None,
+        *,
+        errors: ErrorOptions = "raise",
+        **labels_kwargs: Any,
     ) -> Self:
         """Drop index labels from this dataset.
 
@@ -6372,9 +6518,8 @@ class Dataset(
         labels : mapping of hashable to Any
             Index labels to drop
         errors : {"raise", "ignore"}, default: "raise"
-            If 'raise', raises a ValueError error if
-            any of the index labels passed are not
-            in the dataset. If 'ignore', any given labels that are in the
+            If 'raise', raises a KeyError if any of the index labels passed
+            are not in the dataset. If 'ignore', any given labels that are in the
             dataset are dropped and no error is raised.
         **labels_kwargs : {dim: label, ...}, optional
             The keyword arguments form of ``dim`` and ``labels``
@@ -6420,12 +6565,9 @@ class Dataset(
 
         labels = either_dict_or_kwargs(labels, labels_kwargs, "drop_sel")
 
-        ds = self
+        # Work with positions because the labels may not be unique.
+        remaining = {}
         for dim, labels_for_dim in labels.items():
-            # Don't cast to set, as it would harm performance when labels
-            # is a large numpy array
-            if utils.is_scalar(labels_for_dim):
-                labels_for_dim = [labels_for_dim]
             # Most conversion to arrays is better handled in the indexer, however
             # DataArrays are a special case where the underlying libraries don't provide
             # a good conversition.
@@ -6437,11 +6579,13 @@ class Dataset(
                 raise ValueError(
                     f"dimension {dim!r} does not have coordinate labels"
                 ) from err
-            new_index = index.drop(labels_for_dim, errors=errors)
-            ds = ds.loc[{dim: new_index}]
-        return ds
+            positions = _label_positions(index, labels_for_dim, errors)
+            remaining[dim] = np.delete(np.arange(len(index)), positions)
+        return self.isel(remaining)
 
-    def drop_isel(self, indexers=None, **indexers_kwargs) -> Self:
+    def drop_isel(
+        self, indexers: Mapping[Any, Any] | None = None, **indexers_kwargs: Any
+    ) -> Self:
         """Drop index positions from this Dataset.
 
         Parameters
@@ -6491,19 +6635,12 @@ class Dataset(
         """
         indexers = either_dict_or_kwargs(indexers, indexers_kwargs, "drop_isel")
 
-        ds = self
-        dimension_index = {}
-        for dim, pos_for_dim in indexers.items():
-            # Don't cast to set, as it would harm performance when labels
-            # is a large numpy array
-            if utils.is_scalar(pos_for_dim):
-                pos_for_dim = [pos_for_dim]
-            pos_for_dim = np.asarray(pos_for_dim)
-            index = self.get_index(dim)
-            new_index = index.delete(pos_for_dim)
-            dimension_index[dim] = new_index
-        ds = ds.loc[dimension_index]
-        return ds
+        # Keep positions throughout because coordinate labels may not be unique.
+        remaining = {
+            dim: np.delete(np.arange(self.sizes[dim]), np.asarray(positions))
+            for dim, positions in indexers.items()
+        }
+        return self.isel(remaining)
 
     def drop_dims(
         self,
@@ -8229,6 +8366,18 @@ class Dataset(
 
         if isinstance(other, DataTree | GroupBy):
             return NotImplemented
+        if (
+            isinstance(other, DataArray)
+            and type(other)._binary_op is not DataArray._binary_op
+            and type(self)._binary_op is Dataset._binary_op
+        ) or (
+            isinstance(other, Dataset)
+            and type(other)._binary_op is not Dataset._binary_op
+            and type(self)._binary_op is Dataset._binary_op
+        ):
+            # Defer to any xarray subclass which overrides _binary_op (see #11829),
+            # unless self is also a subclass that overrides _binary_op.
+            return NotImplemented
         align_type = OPTIONS["arithmetic_join"] if join is None else join
         if isinstance(other, DataArray | Dataset):
             self, other = align(self, other, join=align_type, copy=False)
@@ -8813,10 +8962,14 @@ class Dataset(
 
         q = np.asarray(q, dtype=np.float64)
 
+        # scalar variables have no dimension to reduce over, so they only get a
+        # quantile dimension when reducing over all dimensions
+        reduce_scalars = dim is None or dim is ...
+
         variables = {}
         for name, var in self.variables.items():
             reduce_dims = [d for d in var.dims if d in dims]
-            if reduce_dims or not var.dims:
+            if reduce_dims or (reduce_scalars and not var.dims):
                 if name not in self.coords and (
                     not numeric_only
                     or np.issubdtype(var.dtype, np.number)
@@ -9067,6 +9220,10 @@ class Dataset(
                 coord_data = to_like_array(coord_var.data, like=v.data)
                 if _contains_datetime_like_objects(v):
                     v = datetime_to_numeric(v, datetime_unit=datetime_unit)
+                elif v.dtype.kind in "biu":
+                    # adding neighbouring samples would overflow, or act as
+                    # logical or for bool (GH12031)
+                    v = v.astype(float)
                 if cumulative:
                     integ = duck_array_ops.cumulative_trapezoid(
                         v.data, coord_data, axis=v.get_axis_num(dim)
@@ -10324,6 +10481,9 @@ class Dataset(
         """Curve fitting optimization for arbitrary functions.
 
         Wraps :py:func:`scipy.optimize.curve_fit` with :py:func:`~xarray.apply_ufunc`.
+
+        For datetime64 dependent values, convert them to numeric values in the
+        desired units before fitting. Datetime64 coordinates are supported.
 
         Parameters
         ----------
