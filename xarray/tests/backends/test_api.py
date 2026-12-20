@@ -570,22 +570,10 @@ def test_open_mfdataset_manyfiles(
     parallel: bool,
     chunks: int | None,
     file_cache_maxsize: int | None,
-    request: pytest.FixtureRequest,
 ) -> None:
-    if (
-        readengine == "scipy"
-        and file_cache_maxsize is not None
-        and nfiles > file_cache_maxsize
-        and not getattr(sys, "_is_gil_enabled", lambda: True)()
-    ):
-        request.applymarker(
-            pytest.mark.xfail(
-                reason="race in CachingFileManager when evicting mmapped scipy files "
-                "with dask threads and without the GIL, see "
-                "https://github.com/pydata/xarray/issues/11710",
-                strict=False,
-            )
-        )
+    scipy_without_gil = (
+        readengine == "scipy" and not getattr(sys, "_is_gil_enabled", lambda: True)()
+    )
     randdata = np.random.randn(nfiles)
     original = Dataset({"foo": ("x", randdata)})
     # test standard open_mfdataset approach with too many files
@@ -598,19 +586,30 @@ def test_open_mfdataset_manyfiles(
             else:  # if writeengine == "zarr":
                 subds.to_zarr(store=tmpfiles[ii])
 
-        # check that calculation on opened datasets works properly
-        with open_mfdataset(
-            tmpfiles,
-            combine="nested",
-            concat_dim="x",
-            engine=readengine,
-            parallel=parallel,
-            chunks=chunks if (not chunks and readengine != "zarr") else "auto",
-        ) as actual:
-            # check that using open_mfdataset returns dask arrays for variables
-            assert isinstance(actual["foo"].data, dask_array_type)
+        with warnings.catch_warnings():
+            if scipy_without_gil:
+                # Without the GIL, the memory-mapped buffer of a file opened in a
+                # dask thread is sometimes only freed by that thread a moment after
+                # its last reference is gone, so scipy warns that it cannot close
+                # the mmap yet. The mmap is closed once the buffer is freed.
+                warnings.filterwarnings(
+                    "ignore",
+                    "Cannot close a netcdf_file opened with mmap=True",
+                    RuntimeWarning,
+                )
+            # check that calculation on opened datasets works properly
+            with open_mfdataset(
+                tmpfiles,
+                combine="nested",
+                concat_dim="x",
+                engine=readengine,
+                parallel=parallel,
+                chunks=chunks if (not chunks and readengine != "zarr") else "auto",
+            ) as actual:
+                # check that using open_mfdataset returns dask arrays for variables
+                assert isinstance(actual["foo"].data, dask_array_type)
 
-            assert_identical(original, actual)
+                assert_identical(original, actual)
 
 
 @requires_netCDF4

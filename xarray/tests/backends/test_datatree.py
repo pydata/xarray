@@ -30,6 +30,9 @@ from xarray.tests import (
 from xarray.tests.backends.test_netCDF4 import TestNetCDF4Data as _TestNetCDF4Data
 
 if TYPE_CHECKING:
+    from numcodecs.blosc import Blosc
+    from zarr.codecs import BloscCodec
+
     from xarray.backends.writers import T_DataTreeNetcdfEngine
 
 with contextlib.suppress(ImportError):
@@ -781,21 +784,22 @@ class TestZarrDatatreeIO:
     @pytest.mark.filterwarnings(
         "ignore:Numcodecs codecs are not in the Zarr version 3 specification"
     )
-    def test_zarr_encoding(self, tmpdir, simple_datatree, zarr_format) -> None:
-        filepath = str(tmpdir / "test.zarr")
+    def test_zarr_encoding(
+        self, tmp_path: Path, simple_datatree: DataTree, zarr_format: Literal[2, 3]
+    ) -> None:
+        filepath = str(tmp_path / "test.zarr")
         original_dt = simple_datatree
 
+        codec: Blosc | BloscCodec
         if zarr_format == 2:
             from numcodecs.blosc import Blosc
 
             codec = Blosc(cname="zstd", clevel=3, shuffle=2)
-            comp = {"compressors": (codec,)}
         elif zarr_format == 3:
-            import zarr.codecs
+            from zarr.codecs import BloscCodec
 
-            comp = {
-                "compressors": (zarr.codecs.BloscCodec(cname="zstd", clevel=3),),
-            }
+            codec = BloscCodec(cname="zstd", clevel=3)
+        comp = {"compressors": (codec,)}
 
         enc = {"/set2": dict.fromkeys(original_dt["/set2"].dataset.data_vars, comp)}
         original_dt.to_zarr(filepath, encoding=enc, zarr_format=zarr_format)

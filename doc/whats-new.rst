@@ -321,6 +321,10 @@ Bug Fixes
   no longer corrupts the open dataset or crashes Python with a ``SIGBUS``; the file
   is now unlinked before it is written (:issue:`10418`, :pull:`12107`).
   By `Som Samantray <https://github.com/SomSamantray>`_.
+- Closing a memory-mapped file opened with ``engine="scipy"`` in another thread, e.g.
+  when it is evicted from the file cache while dask reads other files, no longer
+  raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 Documentation
 ~~~~~~~~~~~~~
