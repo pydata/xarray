@@ -72,6 +72,12 @@ Breaking Changes
   :py:meth:`~xarray.backends.PydapDataStore.open`), deprecated since v2025.04.0
   and already ignored, has been removed (:issue:`11721`, :pull:`12033`).
   By `Pavan <https://github.com/pavanyn2002>`_.
+- Passing keyword-only arguments of :py:meth:`Variable.rolling_window`,
+  :py:meth:`~xarray.computation.rolling.DataArrayRolling.construct`, and
+  :py:meth:`~xarray.computation.rolling.DatasetRolling.construct` positionally,
+  deprecated since v2024.11.0, now raises a ``TypeError`` (:issue:`11721`,
+  :pull:`11996`).
+  By `abdul hamid <https://github.com/abdulhamid999>`_.
 - Binary operations between a :py:class:`DataArray` subclass overriding ``_binary_op``
   and a plain :py:class:`Dataset` (or a subclass which doesn't override ``_binary_op``)
   now raise a ``TypeError`` if that ``_binary_op`` passes the Dataset to ``DataArray._binary_op``,
