@@ -916,13 +916,11 @@ class TestPlot1D(PlotTestCase):
         title = plt.gca().get_title()
         assert "d = [10.009]" == title
 
-    def test_warns_for_few_positional_args(self) -> None:
-        with pytest.warns(FutureWarning, match="Using positional arguments"):
-            self.darray.plot.scatter("period")
-
-    def test_raises_for_too_many_positional_args(self) -> None:
-        with pytest.raises(ValueError, match="Using positional arguments"):
-            self.darray.plot.scatter("period", "foo", "bar", "blue", {})
+    def test_does_not_allow_positional_args(self) -> None:
+        with pytest.raises(TypeError, match="takes 1 positional argument"):
+            self.darray.plot.scatter("period")  # type: ignore[call-overload]
+        with pytest.raises(TypeError, match="takes 1 positional argument"):
+            xplt.scatter(self.darray, "period")  # type: ignore[call-overload]
 
 
 class TestPlotStep(PlotTestCase):
@@ -1839,18 +1837,11 @@ class Common2dMixin:
         with pytest.raises(ValueError):
             self.darray.plot(norm=norm, vmax=2)  # type: ignore[call-arg]
 
-    def test_plot_warns_for_2_positional_args(self) -> None:
-        da = xr.DataArray(
-            np.random.randn(2, 6, 6),
-            dims=("time", "x", "y"),
-            coords={"x": np.arange(6), "y": np.arange(6)},
-        )
-        with pytest.warns(FutureWarning, match="Using positional arguments"):
-            self.plotfunc(da, "x", "y", col="time")
-
-    def test_plot_raises_too_many_for_positional_args(self) -> None:
-        with pytest.raises(ValueError, match="Using positional arguments"):
-            self.plotmethod("x", "y", (12, 4))
+    def test_does_not_allow_positional_args(self) -> None:
+        with pytest.raises(TypeError, match="takes 1 positional argument"):
+            self.plotfunc(self.darray, "x", "y")
+        with pytest.raises(TypeError, match="takes 1 positional argument"):
+            self.plotmethod("x", "y")
 
 
 @pytest.mark.slow
@@ -2821,6 +2812,11 @@ class TestDatasetQuiverPlots(PlotTestCase):
                 x="x", y="y", u="u", v="v", hue="mag", hue_style="discrete"
             )
 
+    def test_does_not_allow_positional_args(self) -> None:
+        ds = self.ds.isel(row=0, col=0)
+        with pytest.raises(TypeError, match="takes 1 positional argument"):
+            ds.plot.quiver("x", "y", "u", "v")  # type: ignore[call-overload]
+
     def test_quiver_aligns_hue_with_vectors(self) -> None:
         ds = Dataset(
             {
@@ -2922,6 +2918,11 @@ class TestDatasetStreamplotPlots(PlotTestCase):
             self.ds.isel(row=0, col=0).plot.streamplot(
                 x="x", y="y", u="u", v="v", hue="mag", hue_style="discrete"
             )
+
+    def test_does_not_allow_positional_args(self) -> None:
+        ds = self.ds.isel(row=0, col=0)
+        with pytest.raises(TypeError, match="takes 1 positional argument"):
+            ds.plot.streamplot("x", "y", "u", "v")  # type: ignore[call-overload]
 
     def test_facetgrid(self) -> None:
         with figure_context():
@@ -3059,7 +3060,7 @@ class TestDatasetScatterPlots(PlotTestCase):
 
     def test_does_not_allow_positional_args(self) -> None:
         with pytest.raises(TypeError, match="takes 1 positional argument"):
-            self.ds.plot.scatter("A", "B")
+            self.ds.plot.scatter("A", "B")  # type: ignore[call-overload]
 
     def test_datetime_hue(self) -> None:
         ds2 = self.ds.copy()
