@@ -1307,6 +1307,12 @@ class TestDataset:
         with pytest.raises(TypeError, match=r"chunks=None is not supported"):
             data.chunk(None)  # type: ignore[arg-type]
 
+    @pytest.mark.parametrize("chunks", [(3, 3), [3, 3]])
+    def test_chunk_sequence_raises(self, chunks: tuple | list) -> None:
+        data = create_test_data()
+        with pytest.raises(TypeError, match=r"dimension-ordered tuple or list"):
+            data.chunk(chunks)  # type: ignore[arg-type]
+
     @requires_dask
     def test_chunk(self) -> None:
         data = create_test_data()

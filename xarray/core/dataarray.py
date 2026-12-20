@@ -1627,8 +1627,8 @@ class DataArray(
 
         Parameters
         ----------
-        chunks : int, "auto", tuple of int or mapping of hashable to int or a pandas frequency string, optional
-            Chunk sizes along each dimension, e.g., ``5``, ``"auto"``, ``(5, 5)`` or
+        chunks : int, "auto" or mapping of hashable to int or a pandas frequency string, optional
+            Chunk sizes along each dimension, e.g., ``5``, ``"auto"``,
             ``{"x": 5, "y": 5}`` or ``{"x": 5, "time": "YE"}``.
         name_prefix : str, optional
             Prefix for the name of the new dask array.
@@ -1692,17 +1692,11 @@ class DataArray(
             # ignoring type; unclear why it won't accept a Literal into the value.
             chunk_mapping = dict.fromkeys(self.dims, chunks)
         elif isinstance(chunks, tuple | list):
-            utils.emit_user_level_warning(
-                "Supplying chunks as dimension-order tuples is deprecated. "
-                "It will raise an error in the future. Instead use a dict with dimension names as keys.",
-                category=FutureWarning,
+            raise TypeError(
+                "Supplying chunks as a dimension-ordered tuple or list is not "
+                "supported. Use a dict with dimension names as keys instead, "
+                "e.g. chunks={'x': 5, 'y': 5}."
             )
-            if len(chunks) != len(self.dims):
-                raise ValueError(
-                    f"chunks must have the same number of elements as dimensions. "
-                    f"Expected {len(self.dims)} elements, got {len(chunks)}."
-                )
-            chunk_mapping = dict(zip(self.dims, chunks, strict=True))
         else:
             chunk_mapping = either_dict_or_kwargs(chunks, chunks_kwargs, "chunk")
 
