@@ -93,6 +93,12 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Scalar indexing such as ``.isel(x=0)`` of a :py:class:`Variable` or
+  :py:class:`DataArray` backed by a pandas extension array (e.g. categorical,
+  interval, period or nullable ``Int64`` data) now returns a 0-d numpy array
+  holding the scalar instead of an invalid 0-d extension array, which broke
+  printing and most subsequent operations (:issue:`12111`).
+  By `Vadim Lazuk <https://github.com/Inf1mum>`_.
 - :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
   dimension coordinate is backed by a pandas extension array, such as
   ``IntervalIndex``, ``CategoricalIndex``, ``PeriodIndex`` or nullable

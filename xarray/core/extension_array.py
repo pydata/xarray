@@ -15,6 +15,7 @@ from xarray.core.utils import (
     NDArrayMixin,
     is_allowed_extension_array,
     is_allowed_extension_array_dtype,
+    to_0d_array,
 )
 
 HANDLED_EXTENSION_ARRAY_FUNCTIONS: dict[Callable, Callable] = {}
@@ -276,11 +277,23 @@ class PandasExtensionArray[T_ExtensionArray: pd.api.extensions.ExtensionArray](
         return ufunc(*inputs, **kwargs)
 
     @override
-    def __getitem__(self, key) -> PandasExtensionArray[T_ExtensionArray]:
+    def __getitem__(self, key) -> PandasExtensionArray[T_ExtensionArray] | np.ndarray:
         if (
             isinstance(key, tuple) and len(key) == 1
         ):  # pyarrow type arrays can't handle single-length tuples
             (key,) = key
+        elif (
+            isinstance(key, tuple)
+            and len(key) == 2
+            and key[-1] is Ellipsis
+            and isinstance(key[0], (int, np.integer))
+        ):
+            # xarray's scalar indexing (e.g. ``isel(x=0)``) appends an ellipsis to
+            # make the key a tuple. Pandas extension arrays are 1-D, so passing
+            # the tuple on to pandas indexes its internal arrays and returns an
+            # invalid 0-d extension array. Convert the selected scalar to a 0-d
+            # numpy array instead, like indexing a numpy array does.
+            return to_0d_array(self.array[key[0]])
         item = self.array[key]
         if is_allowed_extension_array(item):
             return PandasExtensionArray(item)

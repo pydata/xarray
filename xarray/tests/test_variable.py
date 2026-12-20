@@ -3075,6 +3075,33 @@ class TestBackendIndexing:
         lazy = Variable(dims=("x"), data=LazilyIndexedArray(self.cat))
         assert (lazy[[0, 1, 5]] == ["a", "b", "b"]).all()
 
+    @pytest.mark.parametrize(
+        ["data", "expected"],
+        [
+            pytest.param(pd.Categorical(["a", "b", "c"]), "a", id="categorical"),
+            pytest.param(
+                pd.IntervalIndex.from_breaks([0, 1, 2]).array,
+                pd.Interval(0, 1),
+                id="interval",
+            ),
+            pytest.param(
+                pd.period_range("2026-01", periods=3, freq="M").array,
+                pd.Period("2026-01", freq="M"),
+                id="period",
+            ),
+            pytest.param(pd.array([1, 2, 3], dtype="Int64"), 1, id="int64"),
+        ],
+    )
+    def test_extension_array_scalar_indexing(self, data, expected):
+        # scalar selection must produce a 0-d numpy array, not an invalid
+        # 0-d pandas extension array (GH12111)
+        v = Variable(dims=("x"), data=data)
+        actual = v.isel(x=0)
+        assert actual.dims == ()
+        assert isinstance(actual.data, np.ndarray)
+        assert actual.data.ndim == 0
+        assert actual.values.item() == expected
+
     @pytest.mark.asyncio
     @pytest.mark.parametrize("load_async", [True, False])
     async def test_LazilyIndexedArray(self, load_async):
