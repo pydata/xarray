@@ -1,3 +1,4 @@
+import pickle
 import re
 import sys
 import typing
@@ -1261,14 +1262,33 @@ class TestDatasetView:
         ds = xr.Dataset({"a": ("x", [1.0, np.nan, 3.0])}, coords={"x": [0, 1, 2]})
         dt = DataTree(dataset=ds)
 
-        result = func(dt.dataset)
+        view = dt.dataset
+        result = func(view)
         assert type(result) is xr.Dataset
         xr.testing.assert_identical(result, func(ds))
+
+        # the view stays immutable and the node is unchanged
+        assert type(view) is DatasetView
+        with pytest.raises(AttributeError, match="Mutation of the DatasetView"):
+            view["b"] = 1
+        xr.testing.assert_identical(dt.to_dataset(), ds)
 
     def test_init_returns_dataset(self) -> None:
         result = DatasetView({"a": ("x", [1, 2])})
         assert type(result) is xr.Dataset
         xr.testing.assert_identical(result, xr.Dataset({"a": ("x", [1, 2])}))
+
+    def test_pickle_returns_dataset(self) -> None:
+        dt = DataTree.from_dict(
+            {
+                "/": xr.Dataset(coords={"x": [0, 1]}),
+                "/child": xr.Dataset({"a": ("x", [1, 2])}, attrs={"n": 1}),
+            }
+        )
+        view = dt["child"].dataset
+        result = pickle.loads(pickle.dumps(view))
+        assert type(result) is xr.Dataset
+        xr.testing.assert_identical(result, dt["child"].to_dataset())
 
 
 class TestAccess:
