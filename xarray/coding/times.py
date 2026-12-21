@@ -6,7 +6,7 @@ import warnings
 from collections.abc import Callable, Hashable
 from datetime import datetime, timedelta
 from functools import partial
-from typing import TYPE_CHECKING, Literal, Union, cast, override
+from typing import TYPE_CHECKING, Any, Literal, Union, cast, override
 
 import numpy as np
 import pandas as pd
@@ -34,8 +34,10 @@ from xarray.namedarray.utils import is_duck_dask_array
 
 try:
     import cftime
+
+    cftime_available = True
 except ImportError:
-    cftime = None
+    cftime_available = False
 
 from xarray.core.types import (
     CFCalendar,
@@ -323,13 +325,15 @@ def _unpack_time_unit_and_ref_date(
     return time_unit, ref_date
 
 
-def _unpack_time_units_and_ref_date_cftime(units: str, calendar: str):
+def _unpack_time_units_and_ref_date_cftime(
+    units: str, calendar: str
+) -> tuple[str, CFTimeDatetime]:
     # same as _unpack_netcdf_time_units but finalizes ref_date for
     # processing in encode_cf_datetime
-    time_units, ref_date = _unpack_netcdf_time_units(units)
+    time_units, ref_date_str = _unpack_netcdf_time_units(units)
     ref_date = cftime.num2date(
         0,
-        units=f"microseconds since {ref_date}",
+        units=f"microseconds since {ref_date_str}",
         calendar=calendar,
         only_use_cftime_datetimes=True,
     )
@@ -845,20 +849,20 @@ def _time_units_to_timedelta(units: str) -> timedelta:
     return timedelta(microseconds=_US_PER_TIME_DELTA[units])
 
 
-def infer_calendar_name(dates) -> CFCalendar:
+def infer_calendar_name(dates: Any) -> CFCalendar:
     """Given an array of datetimes, infer the CF calendar name."""
     if is_np_datetime_like(dates.dtype):
         return "proleptic_gregorian"
     elif dates.dtype == np.dtype("O") and dates.size > 0:
         # Logic copied from core.common.contains_cftime_datetimes.
-        if cftime is not None:
+        if cftime_available:
             sample = np.asarray(dates).flat[0]
             if is_duck_dask_array(sample):
                 sample = sample.compute()
                 if isinstance(sample, np.ndarray):
                     sample = sample.item()
             if isinstance(sample, cftime.datetime):
-                return sample.calendar
+                return cast(CFCalendar, sample.calendar)
 
     # Error raise if dtype is neither datetime or "O", if cftime is not importable, and if element of 'O' dtype is not cftime.
     raise ValueError("Array does not contain datetime objects.")
@@ -1265,16 +1269,20 @@ def _eagerly_encode_cf_datetime(
             num = reshape(num.values, dates.shape)
 
     except (OutOfBoundsDatetime, OverflowError, ValueError):
-        time_units, ref_date = _unpack_time_units_and_ref_date_cftime(units, calendar)
+        time_units, ref_date_cftime = _unpack_time_units_and_ref_date_cftime(
+            units, calendar
+        )
         time_delta_cftime = _time_units_to_timedelta(time_units)
-        needed_units = _infer_needed_units_cftime(ref_date, data_units, calendar)
+        needed_units = _infer_needed_units_cftime(ref_date_cftime, data_units, calendar)
         needed_time_delta_cftime = _time_units_to_timedelta(needed_units)
 
         if (
             np.issubdtype(dtype, np.integer)
             and time_delta_cftime > needed_time_delta_cftime
         ):
-            new_units = f"{needed_units} since {format_cftime_datetime(ref_date)}"
+            new_units = (
+                f"{needed_units} since {format_cftime_datetime(ref_date_cftime)}"
+            )
             if allow_units_modification:
                 emit_user_level_warning(
                     f"Times can't be serialized faithfully to int64 with requested units {units!r}. "

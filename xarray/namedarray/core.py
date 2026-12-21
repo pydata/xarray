@@ -554,7 +554,7 @@ class NamedArray(
 
         See Also
         --------
-        ndarray.dtype
+        numpy.ndarray.dtype
         numpy.dtype
         """
         return self._data.dtype
