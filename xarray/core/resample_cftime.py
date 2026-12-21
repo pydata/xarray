@@ -61,7 +61,7 @@ from xarray.core.types import SideOptions
 from xarray.core.utils import emit_user_level_warning
 
 if typing.TYPE_CHECKING:
-    from xarray.core.types import CFTimeDatetime, ResampleCompatible
+    from xarray.core.types import CFTimeDatetime, DatetimeLike, ResampleCompatible
 
 
 class CFTimeGrouper:
@@ -76,7 +76,7 @@ class CFTimeGrouper:
     closed: SideOptions
     label: SideOptions
     loffset: str | datetime.timedelta | BaseCFTimeOffset | None
-    origin: str | CFTimeDatetime
+    origin: str | DatetimeLike
     offset: datetime.timedelta | None
 
     def __init__(
@@ -84,9 +84,9 @@ class CFTimeGrouper:
         freq: ResampleCompatible | BaseCFTimeOffset,
         closed: SideOptions | None = None,
         label: SideOptions | None = None,
-        origin: str | CFTimeDatetime = "start_day",
+        origin: str | DatetimeLike = "start_day",
         offset: str | datetime.timedelta | BaseCFTimeOffset | None = None,
-    ):
+    ) -> None:
         self.freq = to_offset(freq)
         self.origin = origin
 
@@ -145,7 +145,7 @@ class CFTimeGrouper:
         else:
             self.offset = None
 
-    def first_items(self, index: CFTimeIndex):
+    def first_items(self, index: CFTimeIndex) -> tuple[pd.Series, np.ndarray]:
         """Get the first item of each resampling bin.
 
         Meant to reproduce the results of the following
@@ -171,7 +171,7 @@ class CFTimeGrouper:
         first_items = pd.Series(integer_bins[:-1], labels, copy=False)
 
         # Mask duplicate values with NaNs, preserving the last values
-        non_duplicate = ~first_items.duplicated("last")
+        non_duplicate = ~first_items.duplicated(keep="last")
         return first_items.where(non_duplicate), codes
 
 
@@ -180,9 +180,9 @@ def _get_time_bins(
     freq: BaseCFTimeOffset,
     closed: SideOptions,
     label: SideOptions,
-    origin: str | CFTimeDatetime,
+    origin: str | DatetimeLike,
     offset: datetime.timedelta | None,
-):
+) -> tuple[CFTimeIndex, CFTimeIndex]:
     """Obtain the bins and their respective labels for resampling operations.
 
     Parameters
@@ -304,9 +304,9 @@ def _get_range_edges(
     last: CFTimeDatetime,
     freq: BaseCFTimeOffset,
     closed: SideOptions = "left",
-    origin: str | CFTimeDatetime = "start_day",
+    origin: str | DatetimeLike = "start_day",
     offset: datetime.timedelta | None = None,
-):
+) -> tuple[CFTimeDatetime, CFTimeDatetime]:
     """Get the correct starting and ending datetimes for the resampled CFTimeIndex.
 
     Parameters
@@ -364,9 +364,9 @@ def _adjust_dates_anchored(
     last: CFTimeDatetime,
     freq: Tick,
     closed: SideOptions = "right",
-    origin: str | CFTimeDatetime = "start_day",
+    origin: str | DatetimeLike = "start_day",
     offset: datetime.timedelta | None = None,
-):
+) -> tuple[CFTimeDatetime, CFTimeDatetime]:
     """Adjust the first and last dates, anchored at the origin.
 
     First and last offsets should be calculated from the start day to fix
@@ -460,7 +460,9 @@ def _adjust_dates_anchored(
     return fresult, lresult
 
 
-def exact_cftime_datetime_difference(a: CFTimeDatetime, b: CFTimeDatetime):
+def exact_cftime_datetime_difference(
+    a: CFTimeDatetime, b: CFTimeDatetime
+) -> datetime.timedelta:
     """Compute b - a exactly.
 
     Assumes:
@@ -494,8 +496,8 @@ def exact_cftime_datetime_difference(a: CFTimeDatetime, b: CFTimeDatetime):
     -------
     datetime.timedelta
     """
-    seconds = b.replace(microsecond=0) - a.replace(microsecond=0)
-    seconds = round(seconds.total_seconds())
+    delta = b.replace(microsecond=0) - a.replace(microsecond=0)
+    seconds = round(delta.total_seconds())
     microseconds = b.microsecond - a.microsecond
     return datetime.timedelta(seconds=seconds, microseconds=microseconds)
 
