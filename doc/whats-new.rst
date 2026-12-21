@@ -112,6 +112,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+
+- Preserve standard-calendar dates outside the NumPy range when infinite time
+  offsets are present, including in chunked arrays (:issue:`11988`).
 - :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
   dimension coordinate is backed by a pandas extension array, such as
   ``IntervalIndex``, ``CategoricalIndex``, ``PeriodIndex`` or nullable
