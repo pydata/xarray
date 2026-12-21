@@ -17,12 +17,43 @@ import numpy as np
 from numpy.exceptions import RankWarning
 
 from xarray.computation.apply_ufunc import apply_ufunc
-from xarray.computation.computation import _ensure_numeric, where
+from xarray.computation.computation import _ensure_numeric, dot, where
 from xarray.core.dataarray import DataArray
 from xarray.core.duck_array_ops import is_duck_dask_array, least_squares
 from xarray.core.types import Dims, ErrorOptions
 from xarray.core.variable import Variable
 from xarray.structure.alignment import broadcast
+
+
+def _inv_or_nan(a: np.ndarray) -> np.ndarray:
+    """Invert a stack of matrices, returning NaN for the singular ones."""
+    try:
+        return np.linalg.inv(a)
+    except np.linalg.LinAlgError:
+        if a.ndim == 2:
+            return np.full_like(a, np.nan)
+        return np.stack([_inv_or_nan(m) for m in a])
+
+
+def _polyfit_unscaled_cov(lhs: np.ndarray, valid: Variable, dim: Hashable) -> Variable:
+    """Compute inv(X.T @ X) for each series, using only its valid points."""
+    order = lhs.shape[1]
+    outer = Variable(
+        (dim, "cov_i", "cov_j"), lhs[:, :, np.newaxis] * lhs[:, np.newaxis]
+    )
+    gram = dot(outer, valid.astype(lhs.dtype), dim=[dim])
+    # With fewer points than coefficients the matrix is singular, but rounding
+    # can hide that from `inv`.
+    gram = where(valid.sum([dim]) >= order, gram, np.nan)
+    vbase = apply_ufunc(
+        _inv_or_nan,
+        gram,
+        input_core_dims=[["cov_i", "cov_j"]],
+        output_core_dims=[["cov_i", "cov_j"]],
+        dask="parallelized",
+        output_dtypes=[lhs.dtype],
+    )
+    return vbase.transpose("cov_i", "cov_j", ...)
 
 
 def _get_func_args(func, param_names):
@@ -277,8 +308,16 @@ def polyfit(
 
         fac: Variable | int
         if cov:
-            Vbase = np.linalg.inv(np.dot(lhs.T, lhs))
-            Vbase /= np.outer(scale, scale)
+            nobs: Variable | int
+            if skipna_da:
+                # Each series is fitted on its own valid points only
+                valid = rhs.notnull()
+                nobs = valid.sum([true_dim])
+                Vbase = _polyfit_unscaled_cov(lhs, valid, true_dim)
+            else:
+                nobs = x.shape[0]
+                Vbase = Variable(("cov_i", "cov_j"), np.linalg.inv(np.dot(lhs.T, lhs)))
+            Vbase = Vbase / Variable(("cov_i", "cov_j"), np.outer(scale, scale))
             if cov == "unscaled":
                 fac = 1
             else:
@@ -286,10 +325,8 @@ def polyfit(
                     raise ValueError(
                         "The number of data points must exceed order to scale the covariance matrix."
                     )
-                fac = variables[name + "polyfit_residuals"] / (x.shape[0] - order)
-            variables[name + "polyfit_covariance"] = (
-                Variable(data=Vbase, dims=("cov_i", "cov_j")) * fac
-            )
+                fac = variables[name + "polyfit_residuals"] / (nobs - order)
+            variables[name + "polyfit_covariance"] = Vbase * fac
 
     return type(obj)(
         data_vars=variables,

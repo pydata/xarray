@@ -350,6 +350,11 @@ Bug Fixes
   when it is evicted from the file cache while dask reads other files, no longer
   raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`Dataset.polyfit` and :py:meth:`DataArray.polyfit` now ignore missing
+  values when computing the covariance matrix, instead of counting them as valid
+  points, which usually made the uncertainties too small. With ``cov="unscaled"``
+  and ``skipna``, the result now has one covariance matrix per series.
+  By `Swayam Prajapati <https://github.com/Swayam-27>`_.
 
 Documentation
 ~~~~~~~~~~~~~

@@ -4924,6 +4924,57 @@ class TestDataArray:
         expected = da.compute().polyfit("time", 1, skipna=False)
         assert_allclose(actual, expected)
 
+    @pytest.mark.parametrize(
+        "use_dask", [pytest.param(True, marks=requires_dask), False]
+    )
+    @pytest.mark.parametrize("weighted", [True, False])
+    @pytest.mark.parametrize("cov", [True, "unscaled"])
+    def test_polyfit_cov_missing_values(self, use_dask, weighted, cov) -> None:
+        # Each series has its own missing points, so the covariance has to match
+        # np.polyfit on the valid points of that series.
+        rng = np.random.default_rng(0)
+        x = np.arange(12.0)
+        w = np.linspace(1, 2, 12) if weighted else None
+        y = 2 * x + rng.normal(size=(3, 12))
+        y[1, [2, 5, 6]] = np.nan
+        y[2, 6:] = np.nan
+        da = DataArray(y, dims=("s", "x"), coords={"x": x})
+        if use_dask:
+            da = da.chunk({"s": 2, "x": 5})
+
+        actual = da.polyfit("x", 1, w=w, cov=cov).polyfit_covariance
+        assert actual.dims == ("cov_i", "cov_j", "s")
+        for i in range(3):
+            ok = ~np.isnan(y[i])
+            _, expected = np.polyfit(
+                x[ok], y[i, ok], 1, w=None if w is None else w[ok], cov=cov
+            )
+            np.testing.assert_allclose(actual.isel(s=i), expected)
+            single = da.isel(s=i).polyfit("x", 1, w=w, cov=cov).polyfit_covariance
+            np.testing.assert_allclose(single, expected)
+
+    @pytest.mark.parametrize(
+        "use_dask", [pytest.param(True, marks=requires_dask), False]
+    )
+    def test_polyfit_cov_too_few_valid_points(self, use_dask) -> None:
+        # Series with 5, 2, 1 and 0 valid points, fitted with 2 coefficients
+        y = np.array([1.0, 2.5, 2.8, 4.1, 5.3]) * np.ones((4, 1))
+        y[1, 2:] = np.nan
+        y[2, 1:] = np.nan
+        y[3] = np.nan
+        da = DataArray(y, dims=("s", "x"), coords={"x": np.arange(5.0)})
+        if use_dask:
+            da = da.chunk({"s": 2})
+
+        scaled = da.polyfit("x", 1, cov=True).polyfit_covariance.compute()
+        unscaled = da.polyfit("x", 1, cov="unscaled").polyfit_covariance.compute()
+
+        # No degrees of freedom are left with 2 points, so the scale is unknown
+        assert scaled.isel(s=0).notnull().all()
+        assert scaled.isel(s=[1, 2, 3]).isnull().all()
+        assert unscaled.isel(s=[0, 1]).notnull().all()
+        assert unscaled.isel(s=[2, 3]).isnull().all()
+
     def test_pad_constant(self) -> None:
         ar = DataArray(np.arange(3 * 4 * 5).reshape(3, 4, 5))
         actual = ar.pad(dim_0=(1, 3))
