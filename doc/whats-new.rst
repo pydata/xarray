@@ -112,6 +112,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Assigning a :py:class:`DataArray` to a :py:class:`Dataset` now aligns matching
+  MultiIndexes by label and reports conflicting indexes without silently
+  dropping MultiIndex levels (:issue:`7921`).
 - :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
   dimension coordinate is backed by a pandas extension array, such as
   ``IntervalIndex``, ``CategoricalIndex``, ``PeriodIndex`` or nullable
