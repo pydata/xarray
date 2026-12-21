@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+import warnings
 from typing import Any
 from unittest import mock
 
@@ -22,6 +23,7 @@ from xarray.tests import (
     assert_allclose,
     assert_array_equal,
     assert_equal,
+    assert_identical,
     dask_array_type,
     raise_if_dask_computes,
     requires_bottleneck,
@@ -154,6 +156,29 @@ def test_scipy_methods_function(method) -> None:
 
 
 @requires_scipy
+def test_interpolate_na_barycentric_global_rng() -> None:
+    # GH12113: scipy warns if the global RNG is seeded and no rng is passed
+    da = xr.DataArray(
+        [1.0, np.nan, 3.0, 4.0, np.nan, 2.0],
+        dims="x",
+        coords={"x": [0, 1, 2, 4, 5, 7]},
+    )
+    state = np.random.get_state()
+    try:
+        np.random.seed(0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            actual = da.interpolate_na("x", method="barycentric")
+        np.random.seed(1)
+        expected = da.interpolate_na("x", method="barycentric")
+    finally:
+        np.random.set_state(state)
+    assert_identical(actual, expected)
+    # an explicit rng is passed on to scipy
+    assert_allclose(da.interpolate_na("x", method="barycentric", rng=1), actual)
+
+
+@requires_scipy
 def test_interpolate_pd_compat_non_uniform_index():
     shapes = [(8, 8), (1, 20), (20, 1), (100, 100)]
     frac_nans = [0, 0.5, 1]
@@ -179,7 +204,9 @@ def test_interpolate_pd_compat_non_uniform_index():
             expected_values = expected.values.copy()
             expected_values[pd.isnull(actual.values)] = np.nan
 
-            np.testing.assert_allclose(actual.values, expected_values)
+            # pandas < 3.2 loses precision when converting the datetime index to float,
+            # which only shows in a relative comparison of values close to zero
+            np.testing.assert_allclose(actual.values, expected_values, atol=1e-10)
 
 
 @requires_scipy
@@ -646,6 +673,15 @@ def test_get_clean_interp_index_potential_overflow():
         },
     )
     get_clean_interp_index(da, "time")
+
+
+def test_interpolate_na_datetime_precision() -> None:
+    # nanosecond timestamps far from 1970 are not exact in float64
+    t = pd.Timestamp("2020-01-01").as_unit("ns")
+    times = pd.DatetimeIndex([t, t + pd.Timedelta(1, "ns"), t + pd.Timedelta(3, "ns")])
+    da = xr.DataArray([0.0, np.nan, 3.0], dims="time", coords={"time": times})
+    actual = da.interpolate_na("time")
+    assert_equal(actual, da.copy(data=[0.0, 1.0, 3.0]))
 
 
 @pytest.mark.parametrize("index", ([0, 2, 1], [0, 1, 1]))
