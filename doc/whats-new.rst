@@ -25,6 +25,24 @@ New Features
   ``__setitem__`` and ``in``. Concrete filesystem paths (:py:class:`pathlib.Path`)
   are not supported (:issue:`9253`).
   By `barust-a <https://github.com/barust-a>`_.
+- Adds a new option ``chunks="preserve"`` when opening a dataset and to
+  :py:meth:`Dataset.chunk`, :py:meth:`DataArray.chunk` and :py:meth:`DataTree.chunk`.
+  This option guarantees that chunks in xarray match on-disk chunks (or existing
+  chunks) or multiples of them. No chunk splitting allowed (:pull:`11060`).
+  By `Julia Signell <https://github.com/jsignell>`_.
+- Subclasses of :py:class:`DataArray` / :py:class:`Dataset` can now keep their own type
+  in all binary operations and NumPy ufuncs involving plain xarray DataArrays / Datasets
+  (including cases where this was previously impossible,
+  such as ``xr.Dataset({"v": 1}) - MyDataArray(2)`` and
+  ``np.minimum(xr.DataArray(1), MyDataset({"v": 2}))``), and it is now sufficient for
+  subclasses to override ``_binary_op`` and ``__array_ufunc__``, without also
+  overriding all dunder methods like ``__rsub__`` (:issue:`11829`, :pull:`11985`).
+  ``xarray/tests/test_subclassing.py`` provides a reasonable template for subclasses.
+  By `Sam Evans <https://github.com/Sevans711>`_.
+- Reflected bit shifts, e.g. ``1 << da``, now work for :py:class:`Variable`,
+  :py:class:`DataArray`, :py:class:`Dataset` and :py:class:`DataTree`, instead
+  of raising a ``TypeError`` (:pull:`11985`).
+  By `Sam Evans <https://github.com/Sevans711>`_.
 
 
 Breaking Changes
@@ -54,6 +72,39 @@ Breaking Changes
   Pass ``phony_dims=None`` to retain the previous behavior, or ``phony_dims="sort"``
   for netCDF-compatible dimension naming (:issue:`10049`, :pull:`10058`, :pull:`12023`).
   By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
+- The ``output_grid`` argument of the ``pydap`` backend
+  (:py:class:`~xarray.backends.PydapBackendEntrypoint` and
+  :py:meth:`~xarray.backends.PydapDataStore.open`), deprecated since v2025.04.0
+  and already ignored, has been removed (:issue:`11721`, :pull:`12033`).
+  By `Pavan <https://github.com/pavanyn2002>`_.
+- Coordinates created from a pandas ``StringDtype`` index (the default for strings
+  in pandas 3), e.g. by :py:meth:`Dataset.from_dataframe` or when passing a
+  :py:class:`pandas.Index` as a coordinate, now consistently have NumPy's
+  ``StringDType`` (keeping the missing-value marker) instead of ``object`` dtype.
+  NumPy does not support ``.astype(str)`` for ``StringDType``; use
+  ``.astype(object)`` or a fixed-width dtype such as ``.astype("U10")`` instead
+  (:issue:`11785`, :pull:`11843`).
+  By `Senanur Çetin <https://github.com/senanurcetin>`_.
+- Passing keyword-only arguments of :py:meth:`Variable.rolling_window`,
+  :py:meth:`~xarray.computation.rolling.DataArrayRolling.construct`, and
+  :py:meth:`~xarray.computation.rolling.DatasetRolling.construct` positionally,
+  deprecated since v2024.11.0, now raises a ``TypeError`` (:issue:`11721`,
+  :pull:`11996`).
+  By `abdul hamid <https://github.com/abdulhamid999>`_.
+- Binary operations between a :py:class:`DataArray` subclass overriding ``_binary_op``
+  and a plain :py:class:`Dataset` (or a subclass which doesn't override ``_binary_op``)
+  now raise a ``TypeError`` if that ``_binary_op`` passes the Dataset to ``DataArray._binary_op``,
+  e.g. via ``super()`` (:issue:`11829`, :pull:`11985`).
+  By `Sam Evans <https://github.com/Sevans711>`_.
+- Passing positional arguments (such as ``x`` and ``y``) to the plot methods
+  :py:meth:`DataArray.plot.scatter`, :py:meth:`DataArray.plot.lines`,
+  :py:meth:`DataArray.plot.imshow`, :py:meth:`DataArray.plot.contour`,
+  :py:meth:`DataArray.plot.contourf`, :py:meth:`DataArray.plot.pcolormesh`,
+  :py:meth:`DataArray.plot.surface`, :py:meth:`Dataset.plot.lines`,
+  :py:meth:`Dataset.plot.quiver` and :py:meth:`Dataset.plot.streamplot`, deprecated
+  since v2022.11.0, now raises a ``TypeError``. Use keyword arguments instead
+  (:issue:`11721`, :pull:`12110`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Deprecations
@@ -66,6 +117,12 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
+  dimension coordinate is backed by a pandas extension array, such as
+  ``IntervalIndex``, ``CategoricalIndex``, ``PeriodIndex`` or nullable
+  ``Int64``, instead of raising ``TypeError`` or returning a broken index
+  (:issue:`11300`).
+  By `Master-Norna <https://github.com/Master-Norna>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
@@ -168,6 +225,12 @@ Bug Fixes
   datetime coordinate is used on an axis or as ``hue``
   (:issue:`7593`, :pull:`12025`).
   By `MSedgeMC <https://github.com/MSedgeMC>`_.
+- :py:meth:`Dataset.__getitem__` now attaches the dataset's close callback to the
+  returned :py:class:`DataArray`, so closing a data variable taken from an open
+  dataset, for example after unpickling it, drops its reference to the underlying
+  file handle instead of keeping the file open until garbage collection
+  (:issue:`1668`, :pull:`12054`).
+  By `Ayanokouji435 <https://github.com/Ayanokouji435>`_.
 - :py:meth:`Dataset.isel` and :py:meth:`Dataset.sel` with a :py:class:`DataArray`
   indexer no longer partially drop a multi-coordinate index of the indexer when
   one of its coordinate names already exists on the indexed object: the index is
@@ -256,6 +319,42 @@ Bug Fixes
   ``"h5netcdf"`` as a default write engine when ``format="NETCDF4_CLASSIC"``,
   matching ``format="NETCDF4"`` (:issue:`12096`, :pull:`12097`).
   By `Simran Gupta <https://github.com/vib3withsimran>`_.
+- :py:meth:`Dataset.swap_dims` and :py:meth:`DataArray.swap_dims` no longer
+  drop the index of indexed non-dimension coordinates, such as multi-index
+  levels, whose dimensions are not being swapped, and create a new index when
+  swapping to a coordinate whose index is along the old dimension
+  (:issue:`8646`, :issue:`8914`, :pull:`11894`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- :py:meth:`DataArray.curvefit` and :py:meth:`Dataset.curvefit` now raise a
+  ``TypeError`` for ``datetime64`` data variables instead of fitting the timestamps
+  as integers (:issue:`12062`, :pull:`12067`).
+  By `Jiahao Zhang <https://github.com/Marchematics>`_.
+- Preserve automatic char-to-string conversion for compound variables with the
+  netcdf4 backend. (:issue:`1977`, :pull:`12108`).
+  By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
+- :py:meth:`Dataset.drop_sel` and :py:meth:`DataArray.drop_sel` now work with
+  duplicated coordinate labels, dropping all entries with a given label, and
+  drop all entries selected by a partial datetime string, like
+  :py:meth:`Dataset.sel` (:issue:`6605`, :issue:`7699`, :pull:`12057`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.interpolate_na` and :py:meth:`Dataset.interpolate_na` with
+  ``method="barycentric"`` no longer depend on NumPy's global random state, and no
+  longer raise a ``FutureWarning`` with upcoming SciPy versions when it was seeded
+  with ``np.random.seed`` (:issue:`12113`, :pull:`12114`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Outer and vectorized indexing with integer arrays now work for arrays that
+  follow the Python array API standard (2024.12 or later), e.g.
+  ``array_api_strict`` arrays, also when assigning values if the library
+  supports it (:issue:`8667`, :pull:`11991`).
+  By `Dinesh Kumar <https://github.com/dineshjingar2001>`_.
+- Overwriting a netCDF3 file with ``engine="scipy"`` while it is still open lazily
+  no longer corrupts the open dataset or crashes Python with a ``SIGBUS``; the file
+  is now unlinked before it is written (:issue:`10418`, :pull:`12107`).
+  By `Som Samantray <https://github.com/SomSamantray>`_.
+- Closing a memory-mapped file opened with ``engine="scipy"`` in another thread, e.g.
+  when it is evicted from the file cache while dask reads other files, no longer
+  raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 Documentation
 ~~~~~~~~~~~~~
@@ -287,10 +386,17 @@ Performance
   vectorized :py:meth:`DataArray.interp`, loop over these dimensions with less
   overhead, as fast as ``vectorize=True`` (:pull:`12061`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Plotting computes the data and the coordinates that are plotted together, so that
+  tasks they share (e.g. reading the same file) are computed only once, and no
+  longer computes unrelated coordinates (:issue:`5589`, :pull:`12115`).
+  By `Yoruxyv <https://github.com/Yoruxyv>`_.
 
 
 Internal Changes
 ~~~~~~~~~~~~~~~~
+- Run the test suite on free-threaded Python 3.15 with the GIL disabled in CI
+  (:issue:`11710`, :pull:`12104`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 .. _whats-new.2026.12.0:
 

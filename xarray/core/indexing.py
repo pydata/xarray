@@ -30,6 +30,7 @@ from xarray.core.utils import (
     is_full_slice,
     is_scalar,
     is_valid_numpy_dtype,
+    pandas_string_dtype_to_numpy,
     to_0d_array,
 )
 from xarray.namedarray.parallelcompat import get_chunked_array_type
@@ -1855,31 +1856,52 @@ class ArrayApiIndexingAdapter(IndexingAdapter):
             )
         self.array = array
 
+    def _to_array_namespace(self, key: Any) -> Any:
+        """Convert an integer array indexer to the namespace of the array."""
+        if isinstance(self.array, array_type("sparse")):
+            # sparse only supports numpy arrays as indexers
+            return np.asarray(key)
+        xp = self.array.__array_namespace__()
+        return xp.asarray(key, device=getattr(self.array, "device", None))
+
+    def _vectorized_key(self, indexer: VectorizedIndexer) -> tuple[Any, ...]:
+        # the array API doesn't allow mixing slices and integer arrays
+        key = _arrayize_vectorized_indexer(indexer, self.shape).tuple
+        return tuple(self._to_array_namespace(k) for k in key)
+
     @override
-    def _oindex_get(self, indexer: OuterIndexer):
-        # manual orthogonal indexing (implemented like DaskIndexingAdapter)
-        key = indexer.tuple
+    def _oindex_get(self, indexer: OuterIndexer) -> Any:
+        # manual orthogonal indexing, one axis at a time
+        xp = self.array.__array_namespace__()
         value = self.array
-        for axis, subkey in reversed(list(enumerate(key))):
-            value = value[(slice(None),) * axis + (subkey, Ellipsis)]
+        for axis, subkey in reversed(list(enumerate(indexer.tuple))):
+            if is_duck_array(subkey) and hasattr(xp, "take"):
+                # the array API doesn't allow mixing slices and integer arrays
+                value = xp.take(value, self._to_array_namespace(subkey), axis=axis)
+            else:
+                value = value[(slice(None),) * axis + (subkey, Ellipsis)]
         return value
 
     @override
-    def _vindex_get(self, indexer: VectorizedIndexer):
-        raise TypeError("Vectorized indexing is not supported")
+    def _vindex_get(self, indexer: VectorizedIndexer) -> Any:
+        return self.array[self._vectorized_key(indexer)]
 
     @override
-    def __getitem__(self, indexer: ExplicitIndexer):
+    def __getitem__(self, indexer: ExplicitIndexer) -> Any:
         self._check_and_raise_if_non_basic_indexer(indexer)
         return self.array[indexer.tuple]
 
     @override
     def _oindex_set(self, indexer: OuterIndexer, value: Any) -> None:
-        self.array[indexer.tuple] = value
+        if any(is_duck_array(k) for k in indexer.tuple):
+            # several integer arrays would be indexed together (vectorized)
+            self._vindex_set(_outer_to_vectorized_indexer(indexer, self.shape), value)
+        else:
+            self.array[indexer.tuple] = value
 
     @override
     def _vindex_set(self, indexer: VectorizedIndexer, value: Any) -> None:
-        raise TypeError("Vectorized indexing is not supported")
+        self.array[self._vectorized_key(indexer)] = value
 
     def __setitem__(self, indexer: ExplicitIndexer, value: Any) -> None:
         self._check_and_raise_if_non_basic_indexer(indexer)
@@ -2017,7 +2039,7 @@ class PandasIndexingAdapter(IndexingAdapter):
         elif is_allowed_extension_array_dtype(dtype):
             self._dtype = cast(pd.api.extensions.ExtensionDtype, dtype)
         elif isinstance(dtype, pd.StringDtype):
-            self._dtype = np.dtypes.StringDType(na_object=dtype.na_value)
+            self._dtype = pandas_string_dtype_to_numpy(dtype)
         else:
             self._dtype = np.dtype(cast(DTypeLike, dtype))
 

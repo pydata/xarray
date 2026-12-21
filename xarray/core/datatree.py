@@ -2808,10 +2808,13 @@ class DataTree(
 
         Parameters
         ----------
-        chunks : int, "auto" or mapping of hashable to int or a TimeResampler, optional
+        chunks : int, "auto", "preserve" or mapping of hashable to int or a TimeResampler, optional
             Chunk sizes along each dimension, e.g., ``5``, ``"auto"``, or
             ``{"x": 5, "y": 5}`` or ``{"x": 5, "time": TimeResampler(freq="YE")}``.
             A single value is applied to every dimension in the tree.
+            ``"preserve"`` never splits existing chunks, but combines them into larger
+            chunks close to the target size (dask's ``array.chunk-size``). Data that is
+            not chunked yet becomes a single chunk.
         name_prefix : str, default: "xarray-"
             Prefix for the name of any new dask arrays.
         token : str, optional

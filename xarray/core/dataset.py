@@ -230,6 +230,53 @@ def _sparse_coo_to_index(
     return mindex.get_level_values(0) if len(dims) == 1 else mindex
 
 
+def _label_positions(index: pd.Index, labels: Any, errors: ErrorOptions) -> np.ndarray:
+    """Return the positions in ``index`` of all entries matching ``labels``.
+
+    Labels are matched like in ``sel``: all positions of a duplicated label are
+    returned, and a single partial datetime string or partial key of a
+    MultiIndex matches all entries it selects. Labels that are not found raise a
+    ``KeyError`` if ``errors="raise"`` and are ignored otherwise.
+    """
+    # A tuple is a single label (of a MultiIndex), like in pandas.
+    scalar = utils.is_scalar(labels) or isinstance(labels, tuple)
+    target = pd.Index([labels] if scalar else labels)
+    positions = np.arange(len(index))
+
+    if scalar and isinstance(
+        index, pd.MultiIndex | pd.DatetimeIndex | pd.PeriodIndex | CFTimeIndex
+    ):
+        # get_loc matches more than the exact label for these indexes.
+        try:
+            return np.atleast_1d(positions[index.get_loc(labels)])
+        except KeyError:
+            if errors == "raise":
+                raise KeyError(f"{[labels]} not found in axis") from None
+            return np.array([], dtype=np.intp)
+
+    if index.is_unique:
+        indexer = index.get_indexer(target)
+        missing = np.flatnonzero(indexer < 0)
+    else:
+        indexer, missing = index.get_indexer_non_unique(target)
+    found = [indexer[indexer >= 0]]
+    not_found = target[missing]
+
+    if isinstance(index, pd.MultiIndex) and len(not_found):
+        # Partial keys of a MultiIndex, like in pandas' MultiIndex.drop.
+        partial_keys, not_found_list = not_found, []
+        for label in partial_keys:
+            try:
+                found.append(np.atleast_1d(positions[index.get_loc(label)]))
+            except KeyError:
+                not_found_list.append(label)
+        not_found = pd.Index(not_found_list, dtype=object)
+
+    if len(not_found) and errors == "raise":
+        raise KeyError(f"{list(not_found)} not found in axis")
+    return np.concatenate(found)
+
+
 class Dataset(
     DataWithCoords,
     DatasetAggregations,
@@ -1367,7 +1414,11 @@ class Dataset(
 
         indexes = filter_indexes_from_coords(self._indexes, set(coords))
 
-        return DataArray(variable, coords, name=name, indexes=indexes, fastpath=True)
+        data_array = DataArray(
+            variable, coords, name=name, indexes=indexes, fastpath=True
+        )
+        data_array.set_close(self._close)
+        return data_array
 
     @override
     @property
@@ -2628,10 +2679,13 @@ class Dataset(
 
         Parameters
         ----------
-        chunks : int, tuple of int, "auto" or mapping of hashable to int or a Resampler, optional
+        chunks : int, tuple of int, "auto", "preserve" or mapping of hashable to int or a Resampler, optional
             Chunk sizes along each dimension, e.g., ``5``, ``"auto"``, or
             ``{"x": 5, "y": 5}`` or ``{"x": 5, "time": TimeResampler(freq="YE")}`` or
             ``{"time": SeasonResampler(["DJF", "MAM", "JJA", "SON"])}``.
+            ``"preserve"`` never splits existing chunks, but combines them into larger
+            chunks close to the target size (dask's ``array.chunk-size``). Data that is
+            not chunked yet becomes a single chunk.
         name_prefix : str, default: "xarray-"
             Prefix for the name of any new dask arrays.
         token : str, optional
@@ -2746,11 +2800,11 @@ class Dataset(
                 k,
                 v,
                 chunks_mapping_ints,
+                chunkmanager,
                 token,
                 lock,
                 name_prefix,
                 inline_array=inline_array,
-                chunked_array_type=chunkmanager,
                 from_array_kwargs=from_array_kwargs.copy(),
             )
             for k, v in self.variables.items()
@@ -4749,7 +4803,7 @@ class Dataset(
         return self._replace(variables, coord_names, dims=dims, indexes=indexes)
 
     def swap_dims(
-        self, dims_dict: Mapping[Any, Hashable] | None = None, **dims_kwargs
+        self, dims_dict: Mapping[Any, Hashable] | None = None, **dims_kwargs: Hashable
     ) -> Self:
         """Return a new object with swapped dimensions.
 
@@ -4832,22 +4886,39 @@ class Dataset(
         coord_names = self._coord_names.copy()
         coord_names.update({dim for dim in dims_dict.values() if dim in self.variables})
 
+        # keep the indexes whose coordinates are all along dimensions that are not
+        # swapped, all other indexes are dropped
+        kept_indexes = filter_indexes_from_coords(
+            self._indexes,
+            {
+                name
+                for name, var in self._variables.items()
+                if dims_dict.keys().isdisjoint(var.dims)
+            },
+        )
+
         variables: dict[Hashable, Variable] = {}
         indexes: dict[Hashable, Index] = {}
         for current_name, current_variable in self.variables.items():
             dims = tuple(dims_dict.get(dim, dim) for dim in current_variable.dims)
             var: Variable
-            if current_name in result_dims:
+            if current_name in kept_indexes:
+                indexes[current_name] = kept_indexes[current_name]
+                variables[current_name] = current_variable
+            elif current_name in result_dims:
                 var = current_variable.to_index_variable()
                 var.dims = dims
+                index: Index
                 if current_name in self._indexes:
-                    indexes[current_name] = self._indexes[current_name]
-                    variables[current_name] = var
+                    # its index along the old dimension was dropped above, e.g. it
+                    # was a multi-index level: index its values along the new one
+                    index = PandasIndex.from_variables({current_name: var}, options={})
+                    index_vars = index.create_variables({current_name: var})
                 else:
                     index, index_vars = create_default_index_implicit(var)
-                    indexes.update(dict.fromkeys(index_vars, index))
-                    variables.update(index_vars)
-                    coord_names.update(index_vars)
+                indexes.update(dict.fromkeys(index_vars, index))
+                variables.update(index_vars)
+                coord_names.update(index_vars)
             else:
                 var = current_variable.to_base_variable()
                 var.dims = dims
@@ -6441,7 +6512,11 @@ class Dataset(
         return self.drop_sel(labels, errors=errors)
 
     def drop_sel(
-        self, labels=None, *, errors: ErrorOptions = "raise", **labels_kwargs
+        self,
+        labels: Mapping[Any, Any] | None = None,
+        *,
+        errors: ErrorOptions = "raise",
+        **labels_kwargs: Any,
     ) -> Self:
         """Drop index labels from this dataset.
 
@@ -6450,9 +6525,8 @@ class Dataset(
         labels : mapping of hashable to Any
             Index labels to drop
         errors : {"raise", "ignore"}, default: "raise"
-            If 'raise', raises a ValueError error if
-            any of the index labels passed are not
-            in the dataset. If 'ignore', any given labels that are in the
+            If 'raise', raises a KeyError if any of the index labels passed
+            are not in the dataset. If 'ignore', any given labels that are in the
             dataset are dropped and no error is raised.
         **labels_kwargs : {dim: label, ...}, optional
             The keyword arguments form of ``dim`` and ``labels``
@@ -6498,12 +6572,9 @@ class Dataset(
 
         labels = either_dict_or_kwargs(labels, labels_kwargs, "drop_sel")
 
-        ds = self
+        # Work with positions because the labels may not be unique.
+        remaining = {}
         for dim, labels_for_dim in labels.items():
-            # Don't cast to set, as it would harm performance when labels
-            # is a large numpy array
-            if utils.is_scalar(labels_for_dim):
-                labels_for_dim = [labels_for_dim]
             # Most conversion to arrays is better handled in the indexer, however
             # DataArrays are a special case where the underlying libraries don't provide
             # a good conversition.
@@ -6515,9 +6586,9 @@ class Dataset(
                 raise ValueError(
                     f"dimension {dim!r} does not have coordinate labels"
                 ) from err
-            new_index = index.drop(labels_for_dim, errors=errors)
-            ds = ds.loc[{dim: new_index}]
-        return ds
+            positions = _label_positions(index, labels_for_dim, errors)
+            remaining[dim] = np.delete(np.arange(len(index)), positions)
+        return self.isel(remaining)
 
     def drop_isel(
         self, indexers: Mapping[Any, Any] | None = None, **indexers_kwargs: Any
@@ -7774,6 +7845,21 @@ class Dataset(
                 self._variables[k].set_dims(ordered_dims).values.reshape(-1)
                 for k in non_extension_array_columns
             ]
+            # NumPy StringDType arrays are otherwise converted to object
+            # columns by pandas; preserve the missing-value convention.
+            for i, k in enumerate(non_extension_array_columns):
+                dtype = self._variables[k].dtype
+                if isinstance(dtype, np.dtypes.StringDType):
+                    na_value = dtype.na_object
+                    # pandas StringDtype rejects custom markers, including
+                    # NumPy float32 NaN, but accepts Python/float64 NaN.
+                    if na_value is pd.NA or (
+                        isinstance(na_value, float) and np.isnan(na_value)
+                    ):
+                        # pandas-stubs versions differ on the na_value
+                        # constructor and the pd.array overloads.
+                        string_dtype = cast(Any, pd.StringDtype)(na_value=na_value)
+                        data[i] = cast(Any, pd.array)(data[i], dtype=string_dtype)
             index = self.coords.to_index([*ordered_dims])
         broadcasted_df = pd.DataFrame(
             {
@@ -8286,6 +8372,18 @@ class Dataset(
         from xarray.core.groupby import GroupBy
 
         if isinstance(other, DataTree | GroupBy):
+            return NotImplemented
+        if (
+            isinstance(other, DataArray)
+            and type(other)._binary_op is not DataArray._binary_op
+            and type(self)._binary_op is Dataset._binary_op
+        ) or (
+            isinstance(other, Dataset)
+            and type(other)._binary_op is not Dataset._binary_op
+            and type(self)._binary_op is Dataset._binary_op
+        ):
+            # Defer to any xarray subclass which overrides _binary_op (see #11829),
+            # unless self is also a subclass that overrides _binary_op.
             return NotImplemented
         align_type = OPTIONS["arithmetic_join"] if join is None else join
         if isinstance(other, DataArray | Dataset):
@@ -10391,6 +10489,9 @@ class Dataset(
 
         Wraps :py:func:`scipy.optimize.curve_fit` with :py:func:`~xarray.apply_ufunc`.
 
+        For datetime64 dependent values, convert them to numeric values in the
+        desired units before fitting. Datetime64 coordinates are supported.
+
         Parameters
         ----------
         coords : hashable, DataArray, or sequence of hashable or DataArray
@@ -10810,10 +10911,10 @@ class Dataset(
         Execute a reduction
 
         >>> ds.groupby("letters").sum()
-        <xarray.Dataset> Size: 64B
+        <xarray.Dataset> Size: 80B
         Dimensions:  (letters: 2, y: 3)
         Coordinates:
-          * letters  (letters) object 16B 'a' 'b'
+          * letters  (letters) StringDType(na_object=nan) 32B 'a' 'b'
         Dimensions without coordinates: y
         Data variables:
             foo      (letters, y) int64 48B 9 11 13 9 11 13
@@ -10830,11 +10931,11 @@ class Dataset(
         >>> from xarray.groupers import BinGrouper, UniqueGrouper
         >>>
         >>> ds.groupby(x=BinGrouper(bins=[5, 15, 25]), letters=UniqueGrouper()).sum()
-        <xarray.Dataset> Size: 144B
+        <xarray.Dataset> Size: 160B
         Dimensions:  (y: 3, x_bins: 2, letters: 2)
         Coordinates:
           * x_bins   (x_bins) interval[int64, right] 32B (5, 15] (15, 25]
-          * letters  (letters) object 16B 'a' 'b'
+          * letters  (letters) StringDType(na_object=nan) 32B 'a' 'b'
         Dimensions without coordinates: y
         Data variables:
             foo      (y, x_bins, letters) float64 96B 0.0 nan nan 3.0 ... nan nan 5.0

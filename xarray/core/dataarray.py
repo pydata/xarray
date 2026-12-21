@@ -1627,9 +1627,12 @@ class DataArray(
 
         Parameters
         ----------
-        chunks : int, "auto", tuple of int or mapping of hashable to int or a pandas frequency string, optional
+        chunks : int, "auto", "preserve", tuple of int or mapping of hashable to int or a pandas frequency string, optional
             Chunk sizes along each dimension, e.g., ``5``, ``"auto"``, ``(5, 5)`` or
             ``{"x": 5, "y": 5}`` or ``{"x": 5, "time": "YE"}``.
+            ``"preserve"`` never splits existing chunks, but combines them into larger
+            chunks close to the target size (dask's ``array.chunk-size``). Data that is
+            not chunked yet becomes a single chunk.
         name_prefix : str, optional
             Prefix for the name of the new dask array.
         token : str, optional
@@ -5227,6 +5230,13 @@ class DataArray(
         if isinstance(other, DataTree | Dataset | GroupBy):
             return NotImplemented
         if isinstance(other, DataArray):
+            if (
+                type(other)._binary_op is not DataArray._binary_op
+                and type(self)._binary_op is DataArray._binary_op
+            ):
+                # Defer to any DataArray subclass which overrides _binary_op (see #11829),
+                # unless self is also a subclass that overrides _binary_op.
+                return NotImplemented
             align_type = OPTIONS["arithmetic_join"]
             self, other = align(self, other, join=align_type, copy=False)
         other_variable_or_arraylike: DaCompatible = getattr(other, "variable", other)
@@ -6934,6 +6944,9 @@ class DataArray(
 
         Wraps :py:func:`scipy.optimize.curve_fit` with :py:func:`~xarray.apply_ufunc`.
 
+        For datetime64 dependent values, convert them to numeric values in the
+        desired units before fitting. Datetime64 coordinates are supported.
+
         Parameters
         ----------
         coords : Hashable, DataArray, or sequence of DataArray or Hashable
@@ -7464,7 +7477,7 @@ class DataArray(
         array([[ 9, 11, 13],
                [ 9, 11, 13]])
         Coordinates:
-          * letters  (letters) object 16B 'a' 'b'
+          * letters  (letters) StringDType(na_object=nan) 32B 'a' 'b'
         Dimensions without coordinates: y
 
         Grouping by multiple variables
@@ -7487,7 +7500,7 @@ class DataArray(
                 [ 3.,  4.,  5.]]])
         Coordinates:
           * x_bins   (x_bins) interval[int64, right] 32B (5, 15] (15, 25]
-          * letters  (letters) object 16B 'a' 'b'
+          * letters  (letters) StringDType(na_object=nan) 32B 'a' 'b'
         Dimensions without coordinates: y
         """
         from xarray.core.groupby import (
