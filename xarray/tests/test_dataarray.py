@@ -5194,10 +5194,39 @@ class TestDataArray:
         np.testing.assert_allclose(fit.values, expected.values, rtol=1e-6)
 
     @requires_scipy
-    def test_curvefit_datetime_data(self) -> None:
+    def test_curvefit_datetime_data(self, use_dask: bool) -> None:
         da = DataArray(pd.date_range("2000-01-01", periods=3), dims="x")
+        if use_dask:
+            da = da.chunk()
         with pytest.raises(TypeError, match="datetime64 data variables"):
             da.curvefit("x", lambda x, a: a * x)
+        with pytest.raises(TypeError, match="datetime64 data variables"):
+            da.to_dataset(name="v").curvefit("x", lambda x, a: a * x)
+
+    @requires_scipy
+    def test_curvefit_timedelta_data(self, use_dask: bool) -> None:
+        def linear(x: np.ndarray, a: float, b: float) -> np.ndarray:
+            return a * x + b
+
+        x = np.arange(4.0)
+        td = DataArray(
+            np.array([10, 20, "NaT", 40], dtype="m8[s]"),
+            dims="x",
+            coords={"x": x},
+        )
+        numeric = DataArray([10.0, 20.0, np.nan, 40.0], dims="x", coords={"x": x})
+        if use_dask:
+            td = td.chunk()
+            numeric = numeric.chunk()
+
+        expected = numeric.curvefit("x", linear).curvefit_coefficients
+        assert_allclose(td.curvefit("x", linear).curvefit_coefficients, expected)
+        assert_allclose(
+            td.to_dataset(name="v").curvefit("x", linear).v_curvefit_coefficients,
+            expected,
+        )
+        with pytest.raises(ValueError, match="infs or NaNs"):
+            td.curvefit("x", linear, skipna=False).compute()
 
     @requires_scipy
     @requires_cftime

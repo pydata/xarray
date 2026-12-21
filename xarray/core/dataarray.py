@@ -6946,6 +6946,7 @@ class DataArray(
 
         For datetime64 dependent values, convert them to numeric values in the
         desired units before fitting. Datetime64 coordinates are supported.
+        Timedelta64 dependent values are fitted as numbers in their native unit.
 
         Parameters
         ----------

@@ -497,6 +497,11 @@ def curvefit(
                 "curvefit does not support datetime64 data variables. "
                 "Convert timestamps to numeric values in the desired units before fitting."
             )
+        if da.dtype.kind == "m":
+            # Fit timedeltas as numbers in their native unit. NaT becomes NaN so
+            # skipna matches numeric data; a raw timedelta NaT is a large sentinel
+            # and curve_fit can silently return the initial guess.
+            da = _ensure_numeric(da)
         if name is _THIS_ARRAY:
             # When curvefit is called on a DataArray, ensure the resulting
             # dataset is backwards compatible with previous behavior
