@@ -468,6 +468,26 @@ def test_decode_abbreviation() -> None:
     assert_array_equal(actual, expected)
 
 
+@requires_cftime
+def test_decode_cf_datetime_cftime_fallback_preserves_missing_value(
+    use_dask: bool,
+) -> None:
+    # The abbreviated unit forces the decoder to fall back to cftime.
+    attrs = {
+        "units": "msecs since 2000-01-01",
+        "calendar": "standard",
+        "_FillValue": -99999.0,
+    }
+    encoded = Dataset({"time": ("x", [-99999.0, 0.0, 10_000.0], attrs)})
+    if use_dask:
+        encoded = encoded.chunk(x=2)
+    expected = np.array(
+        ["NaT", "2000-01-01", "2000-01-01T00:00:10"], dtype="datetime64[ns]"
+    )
+
+    assert_array_equal(decode_cf(encoded)["time"].values, expected)
+
+
 @arm_xfail
 @requires_cftime
 @pytest.mark.parametrize(

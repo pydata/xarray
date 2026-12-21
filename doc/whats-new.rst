@@ -112,6 +112,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+
+- Preserve missing values as ``NaT`` when standard-calendar times are decoded
+  through ``cftime`` into NumPy datetimes (:issue:`11988`).
 - :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
   dimension coordinate is backed by a pandas extension array, such as
   ``IntervalIndex``, ``CategoricalIndex``, ``PeriodIndex`` or nullable
