@@ -353,7 +353,7 @@ Bug Fixes
 - :py:meth:`DataArray.curvefit` and :py:meth:`Dataset.curvefit` now convert
   ``timedelta64`` data variables to numbers in their native unit before fitting,
   so ``NaT`` is treated as missing instead of a large sentinel that could make
-  the fit silently return the initial guess (:issue:`12062`).
+  the fit silently return the initial guess (:issue:`12062`, :pull:`12141`).
   By `hxyng <https://github.com/hxyng>`_.
 
 Documentation
