@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from xarray.computation.apply_ufunc import apply_ufunc
-from xarray.core import utils
+from xarray.core import dtypes, utils
 from xarray.core.common import _contains_datetime_like_objects, ones_like
 from xarray.core.duck_array_ops import (
     astype,
@@ -765,7 +765,11 @@ def interpolate_variable(
     output_sizes = {k: result_sizes[k] for k in output_core_dims}
 
     # scipy.interpolate.interp1d always forces to float.
-    dtype = np.dtype(float) if not issubclass(var.dtype.type, np.inexact) else var.dtype
+    dtype = (
+        var.dtype
+        if dtypes.isdtype(var.dtype, ("real floating", "complex floating"))
+        else np.dtype(float)
+    )
     result = apply_ufunc(
         _interpnd,
         var,
