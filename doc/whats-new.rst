@@ -112,6 +112,8 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Fix order-dependent coordinate checks in :py:func:`concat` with
+  ``coords="different"`` (:issue:`7763`).
 - :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
   dimension coordinate is backed by a pandas extension array, such as
   ``IntervalIndex``, ``CategoricalIndex``, ``PeriodIndex`` or nullable
