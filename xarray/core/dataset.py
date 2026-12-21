@@ -1414,7 +1414,11 @@ class Dataset(
 
         indexes = filter_indexes_from_coords(self._indexes, set(coords))
 
-        return DataArray(variable, coords, name=name, indexes=indexes, fastpath=True)
+        data_array = DataArray(
+            variable, coords, name=name, indexes=indexes, fastpath=True
+        )
+        data_array.set_close(self._close)
+        return data_array
 
     @override
     @property
@@ -2675,10 +2679,13 @@ class Dataset(
 
         Parameters
         ----------
-        chunks : int, tuple of int, "auto" or mapping of hashable to int or a Resampler, optional
+        chunks : int, tuple of int, "auto", "preserve" or mapping of hashable to int or a Resampler, optional
             Chunk sizes along each dimension, e.g., ``5``, ``"auto"``, or
             ``{"x": 5, "y": 5}`` or ``{"x": 5, "time": TimeResampler(freq="YE")}`` or
             ``{"time": SeasonResampler(["DJF", "MAM", "JJA", "SON"])}``.
+            ``"preserve"`` never splits existing chunks, but combines them into larger
+            chunks close to the target size (dask's ``array.chunk-size``). Data that is
+            not chunked yet becomes a single chunk.
         name_prefix : str, default: "xarray-"
             Prefix for the name of any new dask arrays.
         token : str, optional
@@ -2793,11 +2800,11 @@ class Dataset(
                 k,
                 v,
                 chunks_mapping_ints,
+                chunkmanager,
                 token,
                 lock,
                 name_prefix,
                 inline_array=inline_array,
-                chunked_array_type=chunkmanager,
                 from_array_kwargs=from_array_kwargs.copy(),
             )
             for k, v in self.variables.items()
@@ -7838,6 +7845,21 @@ class Dataset(
                 self._variables[k].set_dims(ordered_dims).values.reshape(-1)
                 for k in non_extension_array_columns
             ]
+            # NumPy StringDType arrays are otherwise converted to object
+            # columns by pandas; preserve the missing-value convention.
+            for i, k in enumerate(non_extension_array_columns):
+                dtype = self._variables[k].dtype
+                if isinstance(dtype, np.dtypes.StringDType):
+                    na_value = dtype.na_object
+                    # pandas StringDtype rejects custom markers, including
+                    # NumPy float32 NaN, but accepts Python/float64 NaN.
+                    if na_value is pd.NA or (
+                        isinstance(na_value, float) and np.isnan(na_value)
+                    ):
+                        # pandas-stubs versions differ on the na_value
+                        # constructor and the pd.array overloads.
+                        string_dtype = cast(Any, pd.StringDtype)(na_value=na_value)
+                        data[i] = cast(Any, pd.array)(data[i], dtype=string_dtype)
             index = self.coords.to_index([*ordered_dims])
         broadcasted_df = pd.DataFrame(
             {
@@ -10910,10 +10932,10 @@ class Dataset(
         Execute a reduction
 
         >>> ds.groupby("letters").sum()
-        <xarray.Dataset> Size: 64B
+        <xarray.Dataset> Size: 80B
         Dimensions:  (letters: 2, y: 3)
         Coordinates:
-          * letters  (letters) object 16B 'a' 'b'
+          * letters  (letters) StringDType(na_object=nan) 32B 'a' 'b'
         Dimensions without coordinates: y
         Data variables:
             foo      (letters, y) int64 48B 9 11 13 9 11 13
@@ -10930,11 +10952,11 @@ class Dataset(
         >>> from xarray.groupers import BinGrouper, UniqueGrouper
         >>>
         >>> ds.groupby(x=BinGrouper(bins=[5, 15, 25]), letters=UniqueGrouper()).sum()
-        <xarray.Dataset> Size: 144B
+        <xarray.Dataset> Size: 160B
         Dimensions:  (y: 3, x_bins: 2, letters: 2)
         Coordinates:
           * x_bins   (x_bins) interval[int64, right] 32B (5, 15] (15, 25]
-          * letters  (letters) object 16B 'a' 'b'
+          * letters  (letters) StringDType(na_object=nan) 32B 'a' 'b'
         Dimensions without coordinates: y
         Data variables:
             foo      (y, x_bins, letters) float64 96B 0.0 nan nan 3.0 ... nan nan 5.0

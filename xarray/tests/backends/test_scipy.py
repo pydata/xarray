@@ -14,7 +14,11 @@ import pytest
 import xarray as xr
 from xarray import Dataset, backends, open_dataset
 from xarray.backends.file_manager import _close_unless_pinned
-from xarray.backends.scipy_ import ScipyArrayWrapper, ScipyBackendEntrypoint
+from xarray.backends.scipy_ import (
+    ScipyArrayWrapper,
+    ScipyBackendEntrypoint,
+    _open_scipy_netcdf,
+)
 from xarray.core import indexing
 from xarray.core.indexes import PandasIndex
 from xarray.tests import (
@@ -51,9 +55,7 @@ class TestScipyInMemoryData(CFEncodedBase, NetCDF3Only, InMemoryNetCDF):
         yield backends.ScipyDataStore(fobj, "w")
 
     @contextlib.contextmanager
-    def roundtrip(
-        self, data, save_kwargs=None, open_kwargs=None, allow_cleanup_failure=False
-    ):
+    def roundtrip(self, data, save_kwargs=None, open_kwargs=None):
         if save_kwargs is None:
             save_kwargs = {}
         if open_kwargs is None:
@@ -80,9 +82,7 @@ class TestScipyFileObject(CFEncodedBase, NetCDF3Only, FileObjectNetCDF):
         yield backends.ScipyDataStore(fobj, "w")
 
     @contextlib.contextmanager
-    def roundtrip(
-        self, data, save_kwargs=None, open_kwargs=None, allow_cleanup_failure=False
-    ):
+    def roundtrip(self, data, save_kwargs=None, open_kwargs=None):
         if save_kwargs is None:
             save_kwargs = {}
         if open_kwargs is None:
@@ -200,7 +200,7 @@ class TestScipyFilePath(NetCDF3Only, CFEncodedBase):
 
     @requires_netCDF4
     def test_nc4_scipy(self) -> None:
-        with create_tmp_file(allow_cleanup_failure=True) as tmp_file:
+        with create_tmp_file() as tmp_file:
             with nc4.Dataset(tmp_file, "w", format="NETCDF4") as rootgrp:
                 rootgrp.createGroup("foo")
 
@@ -349,3 +349,20 @@ def test_scipy_load_then_overwrite(tmp_path: Path) -> None:
     replacement.to_netcdf(path, engine="scipy")
     with open_dataset(path, engine="scipy") as reopened:
         assert_identical(reopened, replacement)
+
+
+@requires_scipy
+def test_scipy_close_while_buffer_is_freed(tmp_path: Path) -> None:
+    # Without the GIL, the thread that opened a memory-mapped file can still be
+    # freeing its buffer when another thread closes the file, so closing the mmap
+    # raises a BufferError. Closing the file must not fail and still close it.
+    class BusyMmap:
+        def close(self) -> None:
+            raise BufferError("cannot close exported pointers exist")
+
+    path = tmp_path / "data.nc"
+    Dataset({"x": ("a", [1, 2, 3])}).to_netcdf(path, engine="scipy")
+    nc = _open_scipy_netcdf(str(path), mode="r", mmap=True, version=2)
+    nc._mm = BusyMmap()
+    nc.close()
+    assert nc.fp.closed
