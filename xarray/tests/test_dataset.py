@@ -9239,6 +9239,65 @@ class TestDropDuplicates:
         ):
             ds.drop_duplicates("space", keep=keep)
 
+    @pytest.mark.parametrize(
+        ("keep", "kept"), [("first", [0, 1]), ("last", [3, 4]), (False, [])]
+    )
+    def test_drop_duplicates_non_dim_index(
+        self, keep: Literal["first", "last", False], kept: list[int]
+    ) -> None:
+        # https://github.com/pydata/xarray/issues/8499
+        ds = xr.Dataset(
+            {"a": ("sample", [0, 1, 2, 3, 4])},
+            coords={"x": ("sample", [1, 2, 1, 2, 1]), "y": ("sample", [0] * 5)},
+        )
+        one_index = ds.set_xindex("x").drop_duplicates("sample", keep=keep)
+        assert_identical(
+            one_index,
+            ds.set_xindex("x").isel(sample=kept),
+            check_default_indexes=False,
+            check_indexes=True,
+        )
+
+        two_indexes = ds.set_xindex("x").set_xindex("y")
+        assert_identical(
+            two_indexes.drop_duplicates("sample", keep=keep),
+            two_indexes.isel(sample=kept),
+            check_default_indexes=False,
+            check_indexes=True,
+        )
+        # matches a multi-index made of the same coordinates
+        multi_index = ds.set_xindex(["x", "y"])
+        assert_identical(
+            multi_index.drop_duplicates("sample", keep=keep),
+            multi_index.isel(sample=kept),
+            check_default_indexes=False,
+            check_indexes=True,
+        )
+
+    def test_drop_duplicates_non_dim_index_uses_all_indexes(self) -> None:
+        ds = xr.Dataset(
+            {"a": ("sample", [0, 1, 2])},
+            coords={"x": ("sample", [1, 1, 1]), "y": ("sample", [0, 1, 0])},
+        ).set_xindex("x")
+        # only indexed coordinates count: "y" has no index
+        assert_identical(
+            ds.drop_duplicates("sample"),
+            ds.isel(sample=[0]),
+            check_default_indexes=False,
+            check_indexes=True,
+        )
+        ds = ds.set_xindex("y")
+        assert_identical(
+            ds.drop_duplicates("sample"),
+            ds.isel(sample=[0, 1]),
+            check_default_indexes=False,
+            check_indexes=True,
+        )
+
+    def test_drop_duplicates_no_index(self) -> None:
+        ds = xr.Dataset({"a": ("sample", [1, 1, 1])})
+        assert_identical(ds.drop_duplicates("sample"), ds)
+
 
 class TestNumpyCoercion:
     def test_from_numpy(self) -> None:

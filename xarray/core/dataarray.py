@@ -7123,6 +7123,8 @@ class DataArray(
         ----------
         dim : dimension label or labels
             Pass `...` to drop duplicates along all dimensions.
+            Labels come from the dimension coordinate or, if there is none,
+            from all indexed coordinates along the dimension.
         keep : {"first", "last", False}, default: "first"
             Determines which duplicates (if any) to keep.
 
