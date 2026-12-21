@@ -1170,9 +1170,24 @@ def _combine_indexers(old_key, shape: Shape, new_key) -> VectorizedIndexer:
     else:
         new_key = _outer_to_vectorized_indexer(new_key, new_shape)
 
-    return VectorizedIndexer(
-        tuple(o[new_key.tuple] for o in np.broadcast_arrays(*old_key.tuple))
-    )
+    out_shape = np.broadcast_shapes(*(k.shape for k in new_key.tuple))
+    ndim = len(new_shape)
+    combined = []
+    for o in old_key.tuple:
+        if o.ndim < ndim:
+            o = o.reshape((1,) * (ndim - o.ndim) + o.shape)
+        key = tuple(
+            n if s != 1 else 0 for s, n in zip(o.shape, new_key.tuple, strict=True)
+        )
+        indexed = o[key]
+        if indexed.ndim == 0 and out_shape:
+            indexed = indexed.reshape((1,) * len(out_shape))
+        combined.append(indexed)
+
+    if np.broadcast_shapes(*(k.shape for k in combined)) != out_shape:
+        combined[0] = np.broadcast_to(combined[0], out_shape)
+
+    return VectorizedIndexer(tuple(combined))
 
 
 @enum.unique

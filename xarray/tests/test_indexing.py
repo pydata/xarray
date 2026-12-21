@@ -1379,3 +1379,36 @@ def test_pandas_StringDtype_index_coerces_to_numpy() -> None:
     da = DataArray([0, 1], coords={"x": ["x1", "x2"]})
     actual = concat([da, da], dim=pd.Index(["y1", "y2"], name="y"))
     assert isinstance(actual["y"].dtype, np.dtypes.StringDType)
+
+
+def test_combine_indexers_preserves_orthogonal_shapes() -> None:
+    # GH#12136
+    data = np.arange(10 * 20 * 30).reshape(10, 20, 30)
+    old_key = indexing.VectorizedIndexer(
+        (
+            np.arange(10)[::-1].reshape(10, 1, 1),
+            np.arange(20).reshape(1, 20, 1),
+            np.arange(30)[::-1].reshape(1, 1, 30),
+        )
+    )
+    new_key = indexing.OuterIndexer((slice(None), slice(2, 8), np.array([1, 3, 5])))
+    combined = indexing._combine_indexers(old_key, (10, 20, 30), new_key)
+    assert tuple(k.shape for k in combined.tuple) == ((10, 1, 1), (1, 6, 1), (1, 1, 3))
+
+    adapter = indexing.NumpyIndexingAdapter(data)
+    expected = indexing.NumpyIndexingAdapter(adapter.vindex[old_key]).oindex[new_key]
+    assert_array_equal(adapter.vindex[combined], expected)
+
+    # Size-1 axis broadcast/emptied by new_key
+    small_data = np.arange(5).reshape(1, 5)
+    small_old = indexing.VectorizedIndexer(
+        (np.array([[0]]), np.arange(5).reshape(1, 5))
+    )
+    for ax0 in (np.array([0, 0, 0]), np.array([], dtype=int)):
+        small_new = indexing.OuterIndexer((ax0, slice(1, 4)))
+        small_combined = indexing._combine_indexers(small_old, (1, 5), small_new)
+        small_adapter = indexing.NumpyIndexingAdapter(small_data)
+        small_expected = indexing.NumpyIndexingAdapter(
+            small_adapter.vindex[small_old]
+        ).oindex[small_new]
+        assert_array_equal(small_adapter.vindex[small_combined], small_expected)

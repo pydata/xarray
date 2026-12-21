@@ -9,7 +9,9 @@ import pandas as pd
 import pytest
 
 import xarray as xr
+from xarray.backends import BackendArray
 from xarray.coding.cftimeindex import _parse_array_of_cftime_strings
+from xarray.core import indexing
 from xarray.core.types import (
     Interp1dOptions,
     InterpnOptions,
@@ -1424,3 +1426,44 @@ def test_interp_vectorized_empty_dim(use_dask: bool) -> None:
     actual = da.interp(z=new_z)
     expected = xr.DataArray(np.zeros((0, 3)), dims=("t", "r"), coords={"z": new_z})
     assert_identical(actual.compute(), expected)
+
+
+@requires_scipy
+@pytest.mark.parametrize("descending_lat", [False, True])
+def test_interp_lazy_backend_array_avoids_vectorized_indexing(
+    descending_lat: bool,
+) -> None:
+    # GH#12136
+    rng = np.random.default_rng(0)
+    raw = rng.standard_normal((3, 4, 6, 8)).astype(np.float32)
+    recorded_keys: list[indexing.ExplicitIndexer] = []
+
+    class RecordingBackendArray(BackendArray):
+        shape = raw.shape
+        dtype = raw.dtype
+
+        def __getitem__(self, key: indexing.ExplicitIndexer) -> np.ndarray:
+            recorded_keys.append(key)
+            return indexing.explicit_indexing_adapter(
+                key, self.shape, indexing.IndexingSupport.OUTER, raw.__getitem__
+            )
+
+    lat = np.arange(6, dtype=float)
+    if descending_lat:
+        lat = lat[::-1]
+    da = xr.DataArray(
+        indexing.LazilyIndexedArray(RecordingBackendArray()),
+        dims=("a", "b", "lat", "lon"),
+        coords={"lat": lat, "lon": np.arange(8, dtype=float)},
+    )
+    eager = xr.DataArray(
+        raw,
+        dims=("a", "b", "lat", "lon"),
+        coords={"lat": lat, "lon": np.arange(8, dtype=float)},
+    )
+
+    actual = da.interp(lat=[1.5, 2.5, 3.5], lon=[2.5, 3.5])
+    expected = eager.interp(lat=[1.5, 2.5, 3.5], lon=[2.5, 3.5])
+    assert recorded_keys
+    assert all(not isinstance(k, indexing.VectorizedIndexer) for k in recorded_keys)
+    assert_allclose(actual, expected)

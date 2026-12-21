@@ -674,11 +674,8 @@ def interp(
         # target dimensions
         dims = list(indep_indexes_coords)
 
-        # transpose to make the interpolated axis to the last position
-        broadcast_dims = [d for d in var.dims if d not in dims]
-        original_dims = broadcast_dims + dims
         result = interpolate_variable(
-            var.transpose(*original_dims),
+            var,
             {k: indep_indexes_coords[k] for k in dims},
             method=method,
             kwargs=kwargs,
