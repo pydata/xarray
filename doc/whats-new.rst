@@ -114,7 +114,7 @@ Bug Fixes
 ~~~~~~~~~
 - :py:meth:`DataArray.rank` and :py:meth:`Dataset.rank` now preserve missing
   values when ranking datetime and timedelta data. Previously, missing values
-  were incorrectly assigned a rank (:pull:`XXXXX`).
+  were incorrectly assigned a rank (:pull:`12144`).
   By `Mallipeddi Bhavagna Sai <https://github.com/MBS-V>`_.
 - :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
   dimension coordinate is backed by a pandas extension array, such as
