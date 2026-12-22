@@ -297,7 +297,7 @@ class NetCDF3Only:
             x = np.array([0, 1, 2, maxval], dtype=dtype)
             ds = Dataset({"x": ("t", x, {})})
 
-            with create_tmp_file(allow_cleanup_failure=False) as path:
+            with create_tmp_file() as path:
                 with pytest.raises(ValueError, match="could not safely cast"):
                     ds.to_netcdf(path, format=format)
 
@@ -310,28 +310,24 @@ class DatasetIOBase:
         raise NotImplementedError()
 
     @contextlib.contextmanager
-    def roundtrip(
-        self, data, save_kwargs=None, open_kwargs=None, allow_cleanup_failure=False
-    ):
+    def roundtrip(self, data, save_kwargs=None, open_kwargs=None):
         if save_kwargs is None:
             save_kwargs = {}
         if open_kwargs is None:
             open_kwargs = {}
 
-        with create_tmp_file(allow_cleanup_failure=allow_cleanup_failure) as path:
+        with create_tmp_file() as path:
             self.save(data, path, **save_kwargs)
             with self.open(path, **open_kwargs) as ds:
                 yield ds
 
     @contextlib.contextmanager
-    def roundtrip_append(
-        self, data, save_kwargs=None, open_kwargs=None, allow_cleanup_failure=False
-    ):
+    def roundtrip_append(self, data, save_kwargs=None, open_kwargs=None):
         if save_kwargs is None:
             save_kwargs = {}
         if open_kwargs is None:
             open_kwargs = {}
-        with create_tmp_file(allow_cleanup_failure=allow_cleanup_failure) as path:
+        with create_tmp_file() as path:
             for i, key in enumerate(data.variables):
                 mode = "a" if i > 0 else "w"
                 self.save(data[[key]], path, mode=mode, **save_kwargs)
@@ -483,15 +479,14 @@ class DatasetIOBase:
 
     def test_pickle(self) -> None:
         expected = Dataset({"foo": ("x", [42])})
-        with self.roundtrip(expected, allow_cleanup_failure=ON_WINDOWS) as roundtripped:
-            # Windows doesn't like reopening an already open file
+        with self.roundtrip(expected) as roundtripped:
             raw_pickle = pickle.dumps(roundtripped)
             with pickle.loads(raw_pickle) as unpickled_ds:
                 assert_identical(expected, unpickled_ds)
 
     def test_pickle_dataarray(self) -> None:
         expected = Dataset({"foo": ("x", [42])})
-        with self.roundtrip(expected, allow_cleanup_failure=ON_WINDOWS) as roundtripped:
+        with self.roundtrip(expected) as roundtripped:
             raw_pickle = pickle.dumps(roundtripped["foo"])
             with pickle.loads(raw_pickle) as unpickled:
                 assert_identical(expected["foo"], unpickled)
@@ -1441,7 +1436,7 @@ class CFEncodedBase(DatasetIOBase):
     def test_append_overwrite_values(self) -> None:
         # regression for GH1215
         data = create_test_data()
-        with create_tmp_file(allow_cleanup_failure=False) as tmp_file:
+        with create_tmp_file() as tmp_file:
             self.save(data, tmp_file, mode="w")
             data["var2"][:] = -999
             data["var9"] = data["var2"] * 3
@@ -1451,7 +1446,7 @@ class CFEncodedBase(DatasetIOBase):
 
     def test_append_with_invalid_dim_raises(self) -> None:
         data = create_test_data()
-        with create_tmp_file(allow_cleanup_failure=False) as tmp_file:
+        with create_tmp_file() as tmp_file:
             self.save(data, tmp_file, mode="w")
             data["var9"] = data["var2"] * 3
             data = data.isel(dim1=slice(2, 6))  # modify one dimension
@@ -1576,30 +1571,19 @@ _counter = itertools.count()
 
 
 @contextlib.contextmanager
-def create_tmp_file(
-    suffix: str = ".nc", allow_cleanup_failure: bool = False
-) -> Iterator[str]:
+def create_tmp_file(suffix: str = ".nc") -> Iterator[str]:
     temp_dir = tempfile.mkdtemp()
     path = os.path.join(temp_dir, f"temp-{next(_counter)}{suffix}")
     try:
         yield path
     finally:
-        try:
-            shutil.rmtree(temp_dir)
-        except OSError:
-            if not allow_cleanup_failure:
-                raise
+        shutil.rmtree(temp_dir)
 
 
 @contextlib.contextmanager
-def create_tmp_files(
-    nfiles: int, suffix: str = ".nc", allow_cleanup_failure: bool = False
-) -> Iterator[list[str]]:
+def create_tmp_files(nfiles: int, suffix: str = ".nc") -> Iterator[list[str]]:
     with ExitStack() as stack:
-        files = [
-            stack.enter_context(create_tmp_file(suffix, allow_cleanup_failure))
-            for _ in range(nfiles)
-        ]
+        files = [stack.enter_context(create_tmp_file(suffix)) for _ in range(nfiles)]
         yield files
 
 

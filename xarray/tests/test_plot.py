@@ -31,7 +31,9 @@ from xarray.tests import (
     assert_array_equal,
     assert_equal,
     assert_no_warnings,
+    dask_array_api,
     dask_array_type,
+    raise_if_dask_computes,
     requires_cartopy,
     requires_cftime,
     requires_dask,
@@ -4008,3 +4010,54 @@ def test_col_wrap_valid(col_wrap: int | np.integer | str) -> None:
     with figure_context():
         g = da.plot(col="z", col_wrap=col_wrap)  # type: ignore[call-arg]
         assert isinstance(g, xplt.FacetGrid)
+
+
+def _never_computed(shape: tuple[int, ...]) -> Any:
+    import dask
+
+    def fail() -> np.ndarray:
+        raise AssertionError("an unrelated variable was computed")
+
+    return dask_array_api.from_delayed(dask.delayed(fail)(), shape=shape, dtype=float)
+
+
+@requires_dask
+@pytest.mark.parametrize(
+    "plot",
+    [
+        pytest.param(
+            lambda da, ds: da.plot.pcolormesh(x="lon", y="y"), id="pcolormesh"
+        ),
+        pytest.param(lambda da, ds: da.plot.contourf(x="lon", y="y"), id="contourf"),
+        pytest.param(lambda da, ds: da.plot.imshow(), id="imshow"),
+        pytest.param(lambda da, ds: da.isel(y=0).plot.line(x="lon"), id="line"),
+        pytest.param(lambda da, ds: da.isel(y=0).plot.step(x="lon"), id="step"),
+        pytest.param(lambda da, ds: da.plot.scatter(x="lon", hue="x"), id="scatter"),
+        pytest.param(lambda da, ds: da.plot.lines(x="lon", hue="y"), id="lines"),
+        pytest.param(
+            lambda da, ds: ds.plot.quiver(x="x", y="y", u="u", v="v", hue="u"),
+            id="quiver",
+        ),
+        pytest.param(
+            lambda da, ds: ds.plot.streamplot(x="x", y="y", u="u", v="v"),
+            id="streamplot",
+        ),
+        pytest.param(lambda da, ds: ds.plot.scatter(x="u", y="v"), id="ds-scatter"),
+    ],
+)
+def test_plot_computes_inputs_together(
+    plot: Callable[[DataArray, Dataset], Any],
+) -> None:
+    # GH5589: the data and the coordinates of a plot are computed at once, so
+    # that shared tasks are computed only once, and unrelated ones not at all
+    data = dask_array_api.from_array(easy_array((5, 6)), chunks=2)
+    dims = ("y", "x")
+    coords = {
+        "y": np.arange(5),
+        "x": np.arange(6),
+        "unused": (dims, _never_computed((5, 6))),
+    }
+    da = DataArray(data, dims=dims, coords={**coords, "lon": (dims, data + 1)})
+    ds = Dataset({"u": (dims, data), "v": (dims, data + 1)}, coords=coords)
+    with figure_context(), raise_if_dask_computes(max_computes=1):
+        plot(da, ds)

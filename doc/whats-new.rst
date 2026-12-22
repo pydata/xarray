@@ -20,6 +20,11 @@ New Features
   angle, and their axis labels no longer overlap neighbouring subplots
   (:issue:`7170`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Adds a new option ``chunks="preserve"`` when opening a dataset and to
+  :py:meth:`Dataset.chunk`, :py:meth:`DataArray.chunk` and :py:meth:`DataTree.chunk`.
+  This option guarantees that chunks in xarray match on-disk chunks (or existing
+  chunks) or multiples of them. No chunk splitting allowed (:pull:`11060`).
+  By `Julia Signell <https://github.com/jsignell>`_.
 - Subclasses of :py:class:`DataArray` / :py:class:`Dataset` can now keep their own type
   in all binary operations and NumPy ufuncs involving plain xarray DataArrays / Datasets
   (including cases where this was previously impossible,
@@ -67,6 +72,20 @@ Breaking Changes
   :py:meth:`~xarray.backends.PydapDataStore.open`), deprecated since v2025.04.0
   and already ignored, has been removed (:issue:`11721`, :pull:`12033`).
   By `Pavan <https://github.com/pavanyn2002>`_.
+- Coordinates created from a pandas ``StringDtype`` index (the default for strings
+  in pandas 3), e.g. by :py:meth:`Dataset.from_dataframe` or when passing a
+  :py:class:`pandas.Index` as a coordinate, now consistently have NumPy's
+  ``StringDType`` (keeping the missing-value marker) instead of ``object`` dtype.
+  NumPy does not support ``.astype(str)`` for ``StringDType``; use
+  ``.astype(object)`` or a fixed-width dtype such as ``.astype("U10")`` instead
+  (:issue:`11785`, :pull:`11843`).
+  By `Senanur Çetin <https://github.com/senanurcetin>`_.
+- Passing keyword-only arguments of :py:meth:`Variable.rolling_window`,
+  :py:meth:`~xarray.computation.rolling.DataArrayRolling.construct`, and
+  :py:meth:`~xarray.computation.rolling.DatasetRolling.construct` positionally,
+  deprecated since v2024.11.0, now raises a ``TypeError`` (:issue:`11721`,
+  :pull:`11996`).
+  By `abdul hamid <https://github.com/abdulhamid999>`_.
 - Binary operations between a :py:class:`DataArray` subclass overriding ``_binary_op``
   and a plain :py:class:`Dataset` (or a subclass which doesn't override ``_binary_op``)
   now raise a ``TypeError`` if that ``_binary_op`` passes the Dataset to ``DataArray._binary_op``,
@@ -206,6 +225,12 @@ Bug Fixes
   datetime coordinate is used on an axis or as ``hue``
   (:issue:`7593`, :pull:`12025`).
   By `MSedgeMC <https://github.com/MSedgeMC>`_.
+- :py:meth:`Dataset.__getitem__` now attaches the dataset's close callback to the
+  returned :py:class:`DataArray`, so closing a data variable taken from an open
+  dataset, for example after unpickling it, drops its reference to the underlying
+  file handle instead of keeping the file open until garbage collection
+  (:issue:`1668`, :pull:`12054`).
+  By `Ayanokouji435 <https://github.com/Ayanokouji435>`_.
 - :py:meth:`Dataset.isel` and :py:meth:`Dataset.sel` with a :py:class:`DataArray`
   indexer no longer partially drop a multi-coordinate index of the indexer when
   one of its coordinate names already exists on the indexed object: the index is
@@ -361,6 +386,10 @@ Performance
   vectorized :py:meth:`DataArray.interp`, loop over these dimensions with less
   overhead, as fast as ``vectorize=True`` (:pull:`12061`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Plotting computes the data and the coordinates that are plotted together, so that
+  tasks they share (e.g. reading the same file) are computed only once, and no
+  longer computes unrelated coordinates (:issue:`5589`, :pull:`12115`).
+  By `Yoruxyv <https://github.com/Yoruxyv>`_.
 
 
 Internal Changes
