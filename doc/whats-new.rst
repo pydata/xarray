@@ -112,6 +112,12 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:func:`combine_by_coords` and :py:func:`open_mfdataset` now raise a
+  ``ValueError`` instead of returning duplicate labels when the dimension
+  coordinates of the datasets overlap, e.g. ``[0, 1]`` and ``[1, 2]``. Overlaps
+  are only detected if the coordinate of every dataset has unique labels
+  (:issue:`7189`).
+  By `Tushar Sharma <https://github.com/tushar-mahalya>`_.
 - :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
   dimension coordinate is backed by a pandas extension array, such as
   ``IntervalIndex``, ``CategoricalIndex``, ``PeriodIndex`` or nullable
@@ -623,11 +629,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- :py:func:`combine_by_coords` and :py:func:`open_mfdataset` now raise a
-  ``ValueError`` instead of returning duplicate labels when the dimension
-  coordinates of the datasets overlap, e.g. ``[0, 1]`` and ``[1, 2]``. Overlaps
-  are only detected if the coordinate of every dataset has unique labels
-  (:issue:`7189`).
 - Reductions on :py:meth:`DataArray.coarsen` and :py:meth:`Dataset.coarsen`
   no longer pass their keyword arguments, e.g. ``min_count`` or ``skipna``, on to
   ``coord_func``.
