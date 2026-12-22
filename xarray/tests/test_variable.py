@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import operator
 import warnings
 from abc import ABC
+from collections.abc import Callable
 from copy import copy, deepcopy
 from datetime import datetime, timedelta
 from textwrap import dedent
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -427,6 +429,8 @@ class VariableSubclassobjects(NamedArraySubclassobjects, ABC):
             assert_identical(base_v, v << 0)
             assert_array_equal(v << 3, x << 3)
             assert_array_equal(v >> 2, x >> 2)
+            assert_array_equal(3 << v, 3 << x)
+            assert_array_equal(2 >> v, 2 >> x)
         # binary ops with numpy arrays
         assert_array_equal((v * x).values, x**2)
         assert_array_equal((x * v).values, x**2)
@@ -3281,6 +3285,29 @@ def test_datetime_conversion(values, unit) -> None:
         )
 
 
+@pytest.mark.parametrize("unit", ["ns", "us"])
+@pytest.mark.parametrize("index", [True, False], ids=["index", "non-index"])
+def test_timezone_aware_values_and_item(unit: Literal["ns", "us"], index: bool) -> None:
+    # GH12030: .values and .item() must not drop the timezone
+    times = pd.date_range(
+        "2017-01-01 12:00", periods=2, freq="D", tz="Europe/Berlin", unit=unit
+    )
+    if index:
+        da = DataArray([1, 2], dims="time", coords={"time": times}).time
+    else:
+        da = DataArray(times, dims="x")
+
+    values = da.values
+    assert values.dtype == object
+    assert list(values) == list(times)
+    assert all(str(value.tz) == "Europe/Berlin" for value in values)
+
+    item = da[0].item()
+    assert isinstance(item, pd.Timestamp)
+    assert item == times[0]
+    assert str(item.tz) == "Europe/Berlin"
+
+
 tz_ny = pytz.timezone("America/New_York")
 
 
@@ -3356,3 +3383,76 @@ def test_explicitly_indexed_array_preserved() -> None:
     var = Variable(["x"], arr)
     result = var.drop_encoding()
     assert isinstance(result._data, indexing.ExplicitlyIndexed)
+
+
+@pytest.mark.parametrize("constructor", [Variable, DataArray])
+@pytest.mark.parametrize("dtype", [np.int64, np.float64])
+@pytest.mark.parametrize(
+    "operation, expected",
+    [
+        (operator.gt, [False, True, False]),
+        (operator.ge, [False, True, True]),
+        (operator.lt, [False, False, False]),
+        (operator.le, [False, False, True]),
+        (operator.eq, [False, False, True]),
+        (operator.ne, [True, True, False]),
+    ],
+)
+def test_comparison_with_masked_array(
+    constructor: type[Variable | DataArray],
+    dtype: type[np.int64 | np.float64],
+    operation: Callable,
+    expected: list[bool],
+    use_dask: bool,
+) -> None:
+    array = constructor(dims="x", data=[0, 1, 2])
+    if use_dask:
+        array = array.chunk()
+    masked = np.ma.array([0, 0, 2], mask=[True, False, False], dtype=dtype)
+    with raise_if_dask_computes():
+        actual = operation(array, masked)
+    assert actual.dtype == np.dtype(bool)
+    assert_identical(actual, constructor(dims="x", data=expected))
+    assert_array_equal(masked.data, [0, 0, 2])
+    assert_array_equal(masked.mask, [True, False, False])
+
+
+@pytest.mark.parametrize("mask", [True, False])
+def test_comparison_with_masked_scalar(mask: bool) -> None:
+    array = Variable("x", [0, 1, 2])
+    masked = np.ma.array(1, mask=mask)
+    actual = array >= masked
+    expected = [False, False, False] if mask else [False, True, True]
+    assert actual.dtype == np.dtype(bool)
+    assert_identical(actual, Variable("x", expected))
+
+
+@pytest.mark.parametrize("constructor", [Variable, DataArray])
+def test_inplace_binary_op_with_masked_array(
+    constructor: type[Variable | DataArray],
+) -> None:
+    array = constructor(dims="x", data=[1.0, 2.0, 3.0])
+    masked = np.ma.array([1.0, 2.0, 3.0], mask=[False, True, False])
+    array += masked
+    assert_identical(array, constructor(dims="x", data=[2.0, np.nan, 6.0]))
+    assert_array_equal(masked.data, [1.0, 2.0, 3.0])
+    assert_array_equal(masked.mask, [False, True, False])
+
+
+@pytest.mark.parametrize("constructor", [Variable, DataArray])
+def test_inplace_binary_op_with_unmasked_integer_array(
+    constructor: type[Variable | DataArray],
+) -> None:
+    array = constructor(dims="x", data=[1, 2, 3])
+    array += np.ma.array([1, 2, 3])
+    assert_identical(array, constructor(dims="x", data=[2, 4, 6]))
+
+
+def test_comparison_with_masked_array_broadcast() -> None:
+    array = Variable(("x", "y"), [[0, 1, 2], [2, 1, 0]])
+    masked = np.ma.array([0, 0, 2], mask=[True, False, False])
+    actual = array == masked
+    assert actual.dtype == np.dtype(bool)
+    assert_identical(
+        actual, Variable(("x", "y"), [[False, False, True], [False, False, False]])
+    )

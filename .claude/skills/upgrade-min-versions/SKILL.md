@@ -206,11 +206,11 @@ version that solves, and make sure the policy check still passes.
 After removing version guards, some tests may fail if they relied on version-specific behavior. Update the test logic to use only the new minimum version's behavior.
 
 Run the full test suite in an environment with the latest versions (e.g.
-`test-py314`) as well, not only in `test-py312-min-versions`: a workaround whose
+`test-py315`) as well, not only in `test-py312-min-versions`: a workaround whose
 TODO names an old version may still be needed for newer versions.
 
 Run the touched tests not only in `test-py312-min-versions` but also in
-`test-py312-bare-minimum` and `test-py314-no-dask`, which catch removed
+`test-py312-bare-minimum` and `test-py315-no-dask`, which catch removed
 decorators that also skipped tests for missing packages. Run mypy in the CI
-environment, `pixi run -e test-py314-with-typing -- python -m mypy`; the
+environment, `pixi run -e test-py315-with-typing -- python -m mypy`; the
 `typing` environment lacks optional dependencies and reports false positives.

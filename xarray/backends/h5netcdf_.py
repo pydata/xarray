@@ -7,7 +7,6 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any, Self, cast, override
 
 import numpy as np
-from packaging.version import Version
 
 from xarray.backends.common import (
     BACKEND_ENTRYPOINTS,
@@ -249,17 +248,12 @@ class H5NetCDFStore(WritableCFDataStore):
             "invalid_netcdf": invalid_netcdf,
             "decode_vlen_strings": decode_vlen_strings,
             "driver": driver,
+            "format": format,
         }
         if driver_kwds is not None:
             kwargs.update(driver_kwds)
         if phony_dims is not None:
             kwargs["phony_dims"] = phony_dims
-        if Version(h5netcdf.__version__) > Version("1.6.4"):
-            kwargs["format"] = format
-        elif format == "NETCDF4_CLASSIC":
-            raise ValueError(
-                "h5netcdf >= 1.7.0 is required to save output in NETCDF4_CLASSIC format."
-            )
 
         if lock is None:
             if mode == "r":
@@ -495,23 +489,6 @@ class H5NetCDFStore(WritableCFDataStore):
         self._manager.close(**kwargs)
 
 
-def _check_phony_dims(phony_dims):
-    emit_phony_dims_warning = False
-    if phony_dims is None:
-        emit_phony_dims_warning = True
-        phony_dims = "access"
-    return emit_phony_dims_warning, phony_dims
-
-
-def _emit_phony_dims_warning():
-    emit_user_level_warning(
-        "The 'phony_dims' kwarg now defaults to 'access'. "
-        "Previously 'phony_dims=None' would raise an error. "
-        "For full netcdf equivalence please use phony_dims='sort'.",
-        UserWarning,
-    )
-
-
 def _normalize_filename_or_obj(
     filename_or_obj: T_PathFileOrDataStore,
 ) -> str | ReadBuffer | AbstractDataStore:
@@ -585,16 +562,13 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         group=None,
         lock=None,
         invalid_netcdf=None,
-        phony_dims=None,
+        phony_dims="access",
         decode_vlen_strings=True,
         driver=None,
         driver_kwds=None,
         storage_options: dict[str, Any] | None = None,
         open_kwargs: dict[str, Any] | None = None,
     ) -> Dataset:
-        # Keep this message for some versions
-        # remove and set phony_dims="access" above
-        emit_phony_dims_warning, phony_dims = _check_phony_dims(phony_dims)
 
         filename_or_obj = _normalize_filename_or_obj(filename_or_obj)
         store = H5NetCDFStore.open(
@@ -625,12 +599,6 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
                 decode_timedelta=decode_timedelta,
             )
 
-        # only warn if phony_dims exist in file
-        # remove together with the above check
-        # after some versions
-        if store.ds._root._phony_dim_count > 0 and emit_phony_dims_warning:
-            _emit_phony_dims_warning()
-
         return ds
 
     @override
@@ -649,7 +617,7 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         group: str | None = None,
         lock=None,
         invalid_netcdf=None,
-        phony_dims=None,
+        phony_dims="access",
         decode_vlen_strings=True,
         driver=None,
         driver_kwds=None,
@@ -693,7 +661,7 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         group: str | None = None,
         lock=None,
         invalid_netcdf=None,
-        phony_dims=None,
+        phony_dims="access",
         decode_vlen_strings=True,
         driver=None,
         driver_kwds=None,
@@ -704,10 +672,6 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         from xarray.backends.common import _iter_nc_groups
         from xarray.core.treenode import NodePath
         from xarray.core.utils import close_on_error
-
-        # Keep this message for some versions
-        # remove and set phony_dims="access" above
-        emit_phony_dims_warning, phony_dims = _check_phony_dims(phony_dims)
 
         filename_or_obj = _normalize_filename_or_obj(filename_or_obj)
         store = H5NetCDFStore.open(
@@ -753,12 +717,6 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
                 else:
                     group_name = str(NodePath(path_group))
                 groups_dict[group_name] = group_ds
-
-        # only warn if phony_dims exist in file
-        # remove together with the above check
-        # after some versions
-        if store.ds._root._phony_dim_count > 0 and emit_phony_dims_warning:
-            _emit_phony_dims_warning()
 
         return groups_dict
 

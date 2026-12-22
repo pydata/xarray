@@ -36,8 +36,10 @@ from xarray.namedarray.pycompat import is_chunked_array
 
 try:
     import cftime
+
+    cftime_available = True
 except ImportError:
-    cftime = None
+    cftime_available = False
 
 # Used as a sentinel value to indicate all dimensions
 ALL_DIMS = ...
@@ -878,7 +880,7 @@ class DataWithCoords(AttrAccessMixin):
 
         See Also
         --------
-        core.rolling_exp.RollingExp
+        xarray.computation.rolling_exp.RollingExp
         """
         if "keep_attrs" in window_kwargs:
             emit_user_level_warning(
@@ -2060,7 +2062,7 @@ def is_np_timedelta_like(dtype: DTypeLike | None) -> bool:
 
 def _contains_cftime_datetimes(array: Any) -> bool:
     """Check if an array inside a Variable contains cftime.datetime objects."""
-    if cftime is None:
+    if not cftime_available:
         return False
 
     if array.dtype == np.dtype("O") and array.size > 0:

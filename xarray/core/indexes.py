@@ -551,6 +551,9 @@ def safe_cast_to_index(array: Any) -> pd.Index:
         if values.dtype.names is not None:
             # pandas deprecates creating an index from a structured array
             values = values.astype(object)
+        if not values.dtype.isnative:
+            # pandas deprecates storing data with non-native byte order
+            values = values.astype(values.dtype.newbyteorder("="))
         try:
             index = pd.Index(values, **kwargs)
         except UnicodeEncodeError:
@@ -866,7 +869,10 @@ class PandasIndex(Index):
 
     @override
     def sel(
-        self, labels: dict[Any, Any], method=None, tolerance=None
+        self,
+        labels: dict[Any, Any],
+        method: str | None = None,
+        tolerance: int | float | Iterable[int | float] | None = None,
     ) -> IndexSelResult:
         from xarray.core.dataarray import DataArray
         from xarray.core.variable import Variable
@@ -922,7 +928,7 @@ class PandasIndex(Index):
             if isinstance(label, Variable):
                 indexer = Variable(label.dims, indexer)
             elif isinstance(label, DataArray):
-                indexer = DataArray(indexer, coords=label._coords, dims=label.dims)
+                indexer = DataArray(indexer, coords=label.coords, dims=label.dims)
 
         return IndexSelResult({self.dim: indexer})
 
@@ -1678,6 +1684,10 @@ class CoordinateTransformIndex(Index):
             # (there are different ways to represent implicit intervals)
             # we should probably make this customizable.
             pos = np.round(pos).astype("int")
+            # Clip positions to the coordinate bounds so that labels outside of
+            # the interval select the nearest edge (like pandas) instead of
+            # raising or wrapping around to the other end of the coordinate.
+            pos = np.clip(pos, 0, self.transform.dim_size[dim] - 1)
             if isinstance(label0_obj, Variable):
                 results[dim] = Variable(dims0, pos)
             else:

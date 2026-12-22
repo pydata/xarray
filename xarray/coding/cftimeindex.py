@@ -522,7 +522,7 @@ class CFTimeIndex(pd.Index):
 
         See Also
         --------
-        pandas.DatetimeIndex.shift
+        pandas.Index.shift
 
         Examples
         --------

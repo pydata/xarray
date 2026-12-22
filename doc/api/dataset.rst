@@ -147,6 +147,7 @@ Computation
    Dataset.quantile
    Dataset.differentiate
    Dataset.integrate
+   Dataset.cumulative_integrate
    Dataset.map_blocks
    Dataset.polyfit
    Dataset.curvefit
