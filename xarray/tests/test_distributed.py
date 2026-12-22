@@ -46,7 +46,6 @@ from xarray.tests import (
     requires_zarr,
 )
 from xarray.tests.backends.base import (
-    ON_WINDOWS,
     _write_mfdataset_files,
     create_tmp_file,
 )
@@ -261,7 +260,7 @@ def test_dask_distributed_zarr_integration_test(
         write_kwargs = read_kwargs = {}
     chunks = {"dim1": 4, "dim2": 3, "dim3": 5}
     original = create_test_data().chunk(chunks)
-    with create_tmp_file(allow_cleanup_failure=ON_WINDOWS, suffix=".zarrc") as filename:
+    with create_tmp_file(suffix=".zarrc") as filename:
         maybe_futures = original.to_zarr(  # type: ignore[call-overload]  #mypy bug?
             filename, compute=compute, **write_kwargs
         )

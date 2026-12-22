@@ -9,7 +9,7 @@ from xarray.core import duck_array_ops
 from xarray.core.coordinate_transform import CoordinateTransform
 from xarray.core.dataarray import DataArray
 from xarray.core.indexes import CoordinateTransformIndex, Index, PandasIndex
-from xarray.core.indexing import IndexSelResult
+from xarray.core.indexing import IndexSelResult, normalize_array
 from xarray.core.variable import Variable
 
 
@@ -95,9 +95,10 @@ class RangeCoordinateTransform(CoordinateTransform):
         exclude : frozenset of hashable, optional
             Dimensions excluded from checking (unused for 1D RangeIndex).
         exact : bool, default False
-            If False (default), use np.isclose() for floating point comparisons
-            to handle accumulated floating point errors from slicing operations.
-            If True, require exact equality of start and stop values.
+            If False (default), compare the first and last values and allow
+            floating point rounding errors, e.g. from slicing, of a few ulps but
+            at most a small fraction of the step.
+            If True, require exact equality of start, stop, step and size.
 
         Returns
         -------
@@ -111,15 +112,22 @@ class RangeCoordinateTransform(CoordinateTransform):
             return (
                 self.start == other.start
                 and self.stop == other.stop
+                and self.step == other.step
                 and self.size == other.size
             )
 
-        # Use np.isclose for floating point comparisons to handle accumulated
-        # floating point errors (e.g., from slicing operations)
-        return bool(
-            np.isclose(self.start, other.start)
-            and np.isclose(self.stop, other.stop)
-            and self.size == other.size
+        if self.size != other.size:
+            return False
+        # The values are linear in the position, so it is enough to compare the
+        # first and last ones. Allow a few ulps of rounding error from slicing or
+        # from computing the step, but never more than a small fraction of the step.
+        last = self.start + (self.size - 1) * self.step
+        other_last = other.start + (other.size - 1) * other.step
+        scale = max(abs(self.start), abs(other.start), abs(last), abs(other_last))
+        tolerance = min(abs(self.step) / 8, 8 * math.ulp(scale))
+        return (
+            abs(self.start - other.start) <= tolerance
+            and abs(last - other_last) <= tolerance
         )
 
     def slice(self, sl: slice) -> "RangeCoordinateTransform":
@@ -186,9 +194,10 @@ class RangeIndex(CoordinateTransformIndex):
         exclude : frozenset of hashable, optional
             Dimensions excluded from checking (unused for 1D RangeIndex).
         exact : bool, default False
-            If False (default), use np.isclose() for floating point comparisons
-            to handle accumulated floating point errors from slicing operations.
-            If True, require exact equality of start and stop values.
+            If False (default), compare the first and last values and allow
+            floating point rounding errors, e.g. from slicing, of a few ulps but
+            at most a small fraction of the step.
+            If True, require exact equality of start, stop, step and size.
 
         Returns
         -------
@@ -418,9 +427,12 @@ class RangeIndex(CoordinateTransformIndex):
         ) == 0:
             return None
         else:
-            values = self.transform.forward({self.dim: np.asarray(idxer)})[
-                self.coord_name
-            ]
+            positions = np.asarray(idxer)
+            if positions.dtype.kind == "b":
+                # boolean mask -> integer positions
+                positions = np.flatnonzero(positions)
+            positions = normalize_array(positions, self.size)
+            values = self.transform.forward({self.dim: positions})[self.coord_name]
             if isinstance(idxer, Variable):
                 new_dim = idxer.dims[0]
             else:
