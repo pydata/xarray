@@ -2122,6 +2122,17 @@ class TestVariable(VariableSubclassobjects):
             # apply_ufunc error message isn't great here — `ValueError: tuple.index(x): x not in tuple`
             v.rank("y")
 
+    @requires_bottleneck
+    @pytest.mark.parametrize("dtype", ["datetime64[ns]", "timedelta64[ns]"])
+    def test_rank_nat(self, dtype):
+        v = Variable(["x"], np.array([3, "NaT", 1, 1], dtype=dtype))
+
+        expected = Variable(["x"], [3.0, np.nan, 1.5, 1.5])
+        assert_equal(v.rank("x"), expected)
+
+        expected_pct = Variable(["x"], [1.0, np.nan, 0.5, 0.5])
+        assert_equal(v.rank("x", pct=True), expected_pct)
+
     def test_big_endian_reduce(self):
         # regression test for GH489
         data = np.ones(5, dtype=">f4")

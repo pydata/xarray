@@ -2375,7 +2375,7 @@ class Variable(
 
         import bottleneck as bn
 
-        func = bn.nanrankdata if self.dtype.kind == "f" else bn.rankdata
+        func = bn.nanrankdata if self.dtype.kind in "fmM" else bn.rankdata
         ranked = xr.apply_ufunc(
             func,
             self,
