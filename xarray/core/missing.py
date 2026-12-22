@@ -629,6 +629,7 @@ def _floatize_x(
 def _interp_single_point(
     var: Variable,
     indexes_coords: SourceDest,
+    single: list[Hashable],
     method: InterpOptions,
     kwargs: dict[str, Any],
 ) -> Variable:
@@ -636,7 +637,6 @@ def _interp_single_point(
 
     A new coordinate equal to that point gets its data, any other is out of range.
     """
-    single = [dim for dim, (x, _) in indexes_coords.items() if x.size == 1]
     result = interp(
         var.isel(dict.fromkeys(single, 0)),
         {dim: xs for dim, xs in indexes_coords.items() if dim not in single},
@@ -721,8 +721,16 @@ def interp(
     if not indexes_coords:
         return var.copy()
 
-    if any(x.size == 1 for x, _ in indexes_coords.values()):
-        return _interp_single_point(var, indexes_coords, method, kwargs)
+    single = [dim for dim, (x, _) in indexes_coords.items() if x.size == 1]
+    if (
+        method in ["linear", "nearest", "slinear"]
+        and kwargs.get("fill_value", np.nan) is None
+    ):
+        # interpn extrapolates paired targets, which already repeats a single point
+        paired = [g for g in decompose_interp(indexes_coords) if len(g) > 1]
+        single = [dim for dim in single if not any(dim in g for g in paired)]
+    if single:
+        return _interp_single_point(var, indexes_coords, single, method, kwargs)
 
     result = var
 
