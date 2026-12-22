@@ -112,6 +112,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.to_zarr` no longer generates a reserved Zarr v3 node name
+  when the array has no name or shares its name with a coordinate or dimension
+  (:issue:`12028`).
 - :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
   dimension coordinate is backed by a pandas extension array, such as
   ``IntervalIndex``, ``CategoricalIndex``, ``PeriodIndex`` or nullable
