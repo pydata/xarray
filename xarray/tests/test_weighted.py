@@ -281,6 +281,16 @@ def test_weighted_quantile_zero_weights():
     assert_allclose(expected, result)
 
 
+@pytest.mark.parametrize("q", (0.5, [0.5], [0.25, 0.75]))
+def test_weighted_quantile_preserves_singleton_dims(q: float | list[float]) -> None:
+    da = DataArray(
+        [[1.0, 3.0, 5.0]], dims=("station", "time"), coords={"station": ["A"]}
+    )
+    weights = DataArray([1.0, 1.0, 1.0], dims="time")
+    actual = da.weighted(weights).quantile(q, dim="time")
+    assert_allclose(actual, da.quantile(q, dim="time"))
+
+
 def test_weighted_quantile_simple():
     # Check that weighted quantiles return the same value as numpy quantiles
     da = DataArray([0, 1, 2, 3])
@@ -740,6 +750,40 @@ def test_weighted_quantile_3D(dim, q, add_nans, skipna):
     result2 = ds.weighted(weights).quantile(q, dim=dim, skipna=skipna)
 
     assert_allclose(expected, result2.data)
+
+
+@pytest.mark.parametrize(
+    ("q", "dims", "shape"),
+    [
+        pytest.param(0.5, ("station",), (0,), id="scalar_q"),
+        pytest.param([0.25, 0.75], ("quantile", "station"), (2, 0), id="list_q"),
+        pytest.param([], ("quantile", "station"), (0, 0), id="empty_q"),
+    ],
+)
+def test_weighted_quantile_empty_unreduced_dimension(
+    q: float | list[float],
+    dims: tuple[str, ...],
+    shape: tuple[int, ...],
+    use_dask: bool,
+) -> None:
+    station = np.array([], dtype=str)
+    data = DataArray(
+        np.empty((0, 3)),
+        dims=("station", "time"),
+        coords={"station": station, "time": [1, 2, 3]},
+    )
+    weights = DataArray([1, 1, 1], dims="time")
+    expected = DataArray(
+        np.empty(shape), dims=dims, coords={"station": station, "quantile": q}
+    )
+    if use_dask:
+        data = data.chunk()
+        weights = weights.chunk()
+
+    with raise_if_dask_computes():
+        actual = data.weighted(weights).quantile(q, dim="time")
+
+    assert_identical(actual.compute(), expected)
 
 
 @pytest.mark.parametrize(
