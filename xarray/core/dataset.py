@@ -7701,14 +7701,29 @@ class Dataset(
         from xarray.core.dataarray import DataArray
 
         data_vars = [self.variables[k] for k in self.data_vars]
-        broadcast_vars = broadcast_variables(*_as_shared_dtype(data_vars))
-        data = duck_array_ops.stack([b.data for b in broadcast_vars], axis=0)
-
-        dims = (dim,) + broadcast_vars[0].dims
+        if data_vars:
+            broadcast_vars = broadcast_variables(*_as_shared_dtype(data_vars))
+            data = duck_array_ops.stack([b.data for b in broadcast_vars], axis=0)
+            dims = (dim,) + broadcast_vars[0].dims
+        else:
+            # nothing to stack: the new dimension is empty
+            data = np.empty((0,))
+            dims = (dim,)
         variable = Variable(dims, data, self.attrs, fastpath=True)
 
-        coords = {k: v.variable for k, v in self.coords.items()}
-        indexes = dict(self._indexes)
+        # keep the same coordinates as ``self[name]`` would: those along the
+        # result's dimensions, plus any an index asks to keep
+        needed_dims = set(dims)
+        coords = {
+            k: v.variable
+            for k, v in self.coords.items()
+            if (
+                self._indexes[k].should_add_coord_to_array(k, v.variable, needed_dims)
+                if k in self._indexes
+                else set(v.dims) <= needed_dims
+            )
+        }
+        indexes = filter_indexes_from_coords(self._indexes, set(coords))
         new_dim_index = PandasIndex(list(self.data_vars), dim)
         indexes[dim] = new_dim_index
         coords.update(new_dim_index.create_variables())

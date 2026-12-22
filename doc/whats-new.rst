@@ -112,6 +112,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`Dataset.to_dataarray` no longer raises on a dataset without data
+  variables and returns a :py:class:`DataArray` with an empty new dimension. It
+  also no longer attaches coordinates along dimensions the result does not have
+  (:issue:`7872`, :pull:`12075`).
+  By `Yagnik Trivedi <https://github.com/Yagnik-Trivedi>`_.
 - :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
   dimension coordinate is backed by a pandas extension array, such as
   ``IntervalIndex``, ``CategoricalIndex``, ``PeriodIndex`` or nullable
