@@ -643,9 +643,6 @@ def _interp_single_point(
         method,
         **kwargs,
     )
-    if not issubclass(result.dtype.type, np.inexact):
-        result = result.astype(float)
-
     fill_value = kwargs.get("fill_value")
     # a constant is the only curve through one point
     extrapolate = (
@@ -685,7 +682,9 @@ def _interp_single_point(
             out_dims.update(indexes_coords[d][1].dims)
         else:
             out_dims.add(d)
-    return result.transpose(*out_dims)
+    # the dtype interpolate_variable gives, so that NaN or fill values don't widen it
+    dtype = var.dtype if issubclass(var.dtype.type, np.inexact) else np.dtype(float)
+    return result.astype(dtype, copy=False).transpose(*out_dims)
 
 
 def interp(

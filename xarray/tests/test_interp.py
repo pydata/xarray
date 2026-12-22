@@ -1522,3 +1522,31 @@ def test_interp_single_point_bounds_error() -> None:
     assert_identical(actual, da.astype(float).assign_coords(x=[6.0]))
     with pytest.raises(ValueError, match="single point 6"):
         da.interp(x=[6.0, 7.0], kwargs={"bounds_error": True})
+
+
+@requires_scipy
+@pytest.mark.parametrize(
+    "dtype, expected",
+    [
+        ("float32", "float32"),
+        ("complex64", "complex64"),
+        ("int32", "float64"),
+        ("datetime64[ns]", "datetime64[ns]"),
+    ],
+)
+@pytest.mark.parametrize("kwargs", [{}, {"fill_value": 1.0}])
+def test_interp_single_point_dtype(
+    dtype: str, expected: str, kwargs: dict, use_dask: bool
+) -> None:
+    # GH10747: the same dtype as along a longer dimension
+    da = xr.DataArray(
+        np.array([[2, 5]]).astype(dtype),
+        dims=("x", "y"),
+        coords={"x": [6], "y": [0, 1]},
+    )
+    if use_dask:
+        da = da.chunk()
+    with raise_if_dask_computes():
+        actual = da.interp(x=[6.0, 8.0], kwargs=kwargs)
+    assert actual.dtype == expected
+    assert actual.compute().dtype == expected
