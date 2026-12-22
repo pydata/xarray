@@ -350,6 +350,12 @@ Bug Fixes
   when it is evicted from the file cache while dask reads other files, no longer
   raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`Dataset.interp` and :py:meth:`DataArray.interp` work along
+  dimensions with a single coordinate value: a new coordinate equal to it gets
+  the data there, and other new coordinates are out of range. Previously this
+  often returned NaN with a ``RuntimeWarning`` from SciPy, or raised a
+  ``ValueError`` (:issue:`10747`).
+  By `Vanshaj Poonia <https://github.com/VanshajPoonia>`_.
 
 Documentation
 ~~~~~~~~~~~~~
@@ -992,12 +998,6 @@ Bug Fixes
 - Fix numpy ufuncs and :py:func:`apply_ufunc` raising for a :py:class:`DataArray`
   with a coordinate or attribute named ``"keys"`` (:pull:`11908`).
   By `Pieter Eendebak <https://github.com/eendebakpt>`_.
-- :py:meth:`Dataset.interp` and :py:meth:`DataArray.interp` work along
-  dimensions with a single coordinate value: a new coordinate equal to it gets
-  the data there, and other new coordinates are out of range. Previously this
-  often returned NaN with a ``RuntimeWarning`` from SciPy, or raised a
-  ``ValueError`` (:issue:`10747`).
-  By `Vanshaj Poonia <https://github.com/VanshajPoonia>`_.
 - :py:meth:`Dataset.to_netcdf` and :py:meth:`DataArray.to_netcdf` accept
   ``format="NETCDF3_64BIT_DATA"`` (CDF5) without an ``engine`` and use the
   netCDF4 engine, the only one that writes it. Previously this raised
