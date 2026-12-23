@@ -327,6 +327,10 @@ Bug Fixes
 - Preserve automatic char-to-string conversion for compound variables with the
   netcdf4 backend. (:issue:`1977`, :pull:`12108`).
   By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
+- Errors raised while writing an attribute to a netCDF file now include a note
+  naming the attribute and, for variable attributes, the variable
+  (:issue:`10811`, :pull:`12116`).
+  By `Valexander7 <https://github.com/Valexander7>`_.
 - :py:meth:`Dataset.drop_sel` and :py:meth:`DataArray.drop_sel` now work with
   duplicated coordinate labels, dropping all entries with a given label, and
   drop all entries selected by a partial datetime string, like
