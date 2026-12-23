@@ -59,15 +59,10 @@ if TYPE_CHECKING:
 
     from xarray.core.dataarray import DataArray
     from xarray.core.dataset import Dataset
-    from xarray.core.types import (
-        ChunksLike,
-        GroupIndex,
-        GroupIndices,
-        GroupInput,
-        GroupKey,
-    )
+    from xarray.core.types import GroupIndex, GroupIndices, GroupInput, GroupKey
     from xarray.core.utils import Frozen
     from xarray.groupers import EncodedGroups, Grouper
+    from xarray.namedarray._typing import ChunksLike
 
 
 def _raise_if_dims_not_found(

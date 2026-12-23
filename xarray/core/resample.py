@@ -15,7 +15,7 @@ from xarray.namedarray._typing import DimsLike
 if TYPE_CHECKING:
     from xarray.core.dataarray import DataArray
     from xarray.core.dataset import Dataset
-    from xarray.core.types import ChunksLike
+    from xarray.namedarray._typing import ChunksLike
 
 from xarray.groupers import RESAMPLE_DIM
 

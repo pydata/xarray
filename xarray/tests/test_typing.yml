@@ -6,14 +6,15 @@
 
     func("auto")
     func("16MB")
+    func("preserve")
     func(2)
     func((1, 2))
     func({"x": 1, "y": "auto", "z": (1, 2), "t": None})
-    func(1.5)  # E: Argument 1 to "func" has incompatible type "float"; expected "str | int | Literal['auto'] | tuple[int, ...] | Mapping[Any, str | int | Literal['auto'] | tuple[int, ...] | None]"  [arg-type]
+    func(1.5)  # ER: Argument 1 to "func" has incompatible type "float"; expected .*Mapping.*  \[arg-type\]
 
 - case: test_mypy_public_dims_like
   main: |
-    from collections.abc import Hashable, Iterator
+    from collections.abc import Hashable
 
     from xarray.typing import DimsLike
 

@@ -72,7 +72,7 @@ NormalizedChunks = tuple[tuple[int, ...], ...]
 # # FYI the `str` is for a size string, e.g. "16MB", supported by dask.
 type T_ChunkDim = str | int | Literal["auto", "preserve"] | tuple[int, ...] | None  # noqa: PYI051
 # A top-level `None` is not allowed (use `ChunksLike | None` where it means "don't
-# chunk"), but `None` stays valid for single dimensions inside the mapping or tuple.
+# chunk"), but `None` stays valid for single dimensions inside the mapping.
 # We allow the tuple form of this (though arguably we could transition to named dims only)
 type ChunksLike = (
     str
@@ -80,7 +80,6 @@ type ChunksLike = (
     | Literal["auto", "preserve"]  # noqa: PYI051
     | tuple[int, ...]
     | Mapping[Any, T_ChunkDim]
-    | tuple[T_ChunkDim, ...]
 )
 
 # A single str is also allowed, as str is a Collection[str].

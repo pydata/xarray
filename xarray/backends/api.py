@@ -58,13 +58,13 @@ if TYPE_CHECKING:
 
     from xarray.backends.common import BackendEntrypoint
     from xarray.core.types import (
-        ChunksLike,
         CombineAttrsOptions,
         CompatOptions,
         ErrorOptionsWithWarn,
         JoinOptions,
         NestedSequence,
     )
+    from xarray.namedarray._typing import ChunksLike
 
     T_NetcdfEngine = Literal["netcdf4", "scipy", "h5netcdf"]
     T_Engine = Union[

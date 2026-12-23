@@ -67,7 +67,7 @@ class DaskManager(ChunkManagerEntrypoint["DaskArray"]):
 
     @override
     def from_array(
-        self, data: Any, chunks: ChunksLike | NormalizedChunks, **kwargs: Any
+        self, data: Any, chunks: ChunksLike | tuple[T_ChunkDim, ...], **kwargs: Any
     ) -> DaskArray | Any:
         import dask.array as da
 
@@ -292,7 +292,7 @@ class DaskManager(ChunkManagerEntrypoint["DaskArray"]):
 
     @override
     def rechunk(
-        self, data: Any, chunks: ChunksLike | NormalizedChunks, **kwargs: Any
+        self, data: Any, chunks: ChunksLike | tuple[T_ChunkDim, ...], **kwargs: Any
     ) -> Any:
         # If we have a zero-length dimensions and any per-dim chunks are auto, dask
         # will rase a DivideByZero error. To workaround, we can just replace the

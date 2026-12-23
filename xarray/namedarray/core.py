@@ -54,10 +54,10 @@ from xarray.namedarray.utils import (
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike, NDArray
 
-    from xarray.core.types import ChunksLike
     from xarray.namedarray._typing import (
         AttrsLike,
         Chunks,
+        ChunksLike,
         Default,
         DimsLike,
         IntOrUnknown,

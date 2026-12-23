@@ -45,7 +45,6 @@ from xarray.core.indexing import is_fancy_indexer, map_index_queries
 from xarray.core.options import OPTIONS
 from xarray.core.types import (
     Bins,
-    ChunksLike,
     DaCompatible,
     NetcdfWriteModes,
     T_DataArray,
@@ -68,6 +67,7 @@ from xarray.core.variable import (
     as_compatible_data,
     as_variable,
 )
+from xarray.namedarray._typing import ChunksLike
 from xarray.namedarray.pycompat import array_type, is_chunked_array
 from xarray.plot.accessor import DataArrayPlotAccessor
 from xarray.plot.utils import _get_units_from_attrs

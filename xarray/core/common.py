@@ -54,7 +54,6 @@ if TYPE_CHECKING:
     from xarray.core.indexes import Index
     from xarray.core.resample import Resample
     from xarray.core.types import (
-        ChunksLike,
         DatetimeLike,
         DTypeLikeSave,
         ScalarOrArray,
@@ -64,6 +63,7 @@ if TYPE_CHECKING:
     )
     from xarray.core.variable import Variable
     from xarray.groupers import Resampler
+    from xarray.namedarray._typing import ChunksLike
 
     DTypeMaybeMapping = Union[DTypeLikeSave, Mapping[Any, DTypeLikeSave]]
 

@@ -8,8 +8,7 @@ from xarray.computation.rolling import (
 from xarray.computation.weighted import DataArrayWeighted, DatasetWeighted, Weighted
 from xarray.core.groupby import DataArrayGroupBy
 from xarray.core.resample import DataArrayResample
-from xarray.core.types import ChunksLike
-from xarray.namedarray._typing import DimsLike
+from xarray.namedarray._typing import ChunksLike, DimsLike
 
 __all__ = [
     "ChunksLike",

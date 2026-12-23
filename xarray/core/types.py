@@ -21,6 +21,8 @@ import pandas as pd
 from numpy._typing import _SupportsDType
 from numpy.typing import ArrayLike
 
+from xarray.namedarray._typing import T_ChunkDim
+
 if TYPE_CHECKING:
     from xarray.backends.common import BackendEntrypoint
     from xarray.core.common import AbstractArray, DataWithCoords
@@ -197,23 +199,10 @@ DsCompatible = Union["Dataset", "DaCompatible", Mapping[Any, "DaCompatible"]]
 DtCompatible = Union["DataTree", "Dataset", "DaCompatible"]
 GroupByCompatible = Union["Dataset", "DataArray"]
 
-# FYI in some cases we don't allow `None`, which this doesn't take account of.
-# FYI the `str` is for a size string, e.g. "16MB", supported by dask.
-type T_ChunkDim = str | int | Literal["auto"] | tuple[int, ...] | None  # noqa: PYI051
 type T_ChunkDimFreq = Resampler | T_ChunkDim
 # Top-level tuples are deprecated in Dataset.chunk and DataArray.chunk, None raises
 # there, and DataTree.chunk rejects both, so they are left out here.
 type T_ChunksFreq = str | int | Mapping[Any, T_ChunkDimFreq]
-# A top-level `None` is not allowed (use `ChunksLike | None` where it means "don't
-# chunk"), but `None` stays valid for single dimensions inside the mapping.
-# We allow the tuple form of this (though arguably we could transition to named dims only)
-type ChunksLike = (
-    str
-    | int
-    | Literal["auto"]  # noqa: PYI051
-    | tuple[int, ...]
-    | Mapping[Any, T_ChunkDim]
-)
 T_NormalizedChunks = tuple[tuple[int, ...], ...]
 
 DataVars = Mapping[Any, Any]

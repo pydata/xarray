@@ -79,7 +79,6 @@ from xarray.core.types import (
     NetcdfWriteModes,
     QuantileMethods,
     Self,
-    T_ChunkDim,
     T_ChunksFreq,
     T_DataArrayOrSet,
     ZarrWriteModes,
@@ -114,6 +113,7 @@ from xarray.core.variable import (
     broadcast_variables,
     calculate_dimensions,
 )
+from xarray.namedarray._typing import T_ChunkDim
 from xarray.namedarray.parallelcompat import get_chunked_array_type, guess_chunkmanager
 from xarray.namedarray.pycompat import array_type, is_chunked_array, to_numpy
 from xarray.plot.accessor import DatasetPlotAccessor
@@ -152,7 +152,6 @@ if TYPE_CHECKING:
     from xarray.core.resample import DatasetResample
     from xarray.core.types import (
         CFCalendar,
-        ChunksLike,
         CoarsenBoundaryOptions,
         CombineAttrsOptions,
         CompatOptions,
@@ -179,7 +178,7 @@ if TYPE_CHECKING:
         ZarrStoreLike,
     )
     from xarray.groupers import Grouper, Resampler
-    from xarray.namedarray._typing import DimsLike
+    from xarray.namedarray._typing import ChunksLike, DimsLike
     from xarray.namedarray.parallelcompat import ChunkManagerEntrypoint
     from xarray.structure.merge import CoercibleMapping, CoercibleValue
 

@@ -90,7 +90,6 @@ if TYPE_CHECKING:
     from numpy.typing import DTypeLike
 
     from xarray.core.types import (
-        ChunksLike,
         ErrorOptionsWithWarn,
         PadModeOptions,
         PadReflectOptions,
@@ -101,6 +100,7 @@ if TYPE_CHECKING:
     )
     from xarray.namedarray._typing import (
         AttrsLike,
+        ChunksLike,
         DimsLike,
         NestedList,
         Shape,
