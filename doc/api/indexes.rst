@@ -13,7 +13,6 @@ Creating indexes
 .. autosummary::
    :toctree: ../generated/
 
-   cftime_range
    date_range
    date_range_like
    indexes.RangeIndex.arange
