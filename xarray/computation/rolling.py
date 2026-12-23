@@ -4,7 +4,7 @@ import functools
 import itertools
 import math
 from collections.abc import Callable, Hashable, Iterator, Mapping
-from typing import TYPE_CHECKING, Any, TypeVar, override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 
@@ -18,7 +18,6 @@ from xarray.core.utils import (
     is_duck_dask_array,
     module_available,
 )
-from xarray.util.deprecation_helpers import _deprecate_positional_args
 
 try:
     import bottleneck
@@ -31,7 +30,6 @@ if TYPE_CHECKING:
     from xarray.core.dataset import Dataset
 
     RollingKey = Any
-    _T = TypeVar("_T")
 
 _ROLLING_REDUCE_DOCSTRING_TEMPLATE = """\
 Reduce this object's data windows by applying `{name}` along its dimension.
@@ -271,13 +269,13 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
 
     count.__doc__ = _ROLLING_REDUCE_DOCSTRING_TEMPLATE.format(name="count")
 
-    def _mapping_to_list(
+    def _mapping_to_list[T](
         self,
-        arg: _T | Mapping[Any, _T],
-        default: _T | None = None,
+        arg: T | Mapping[Any, T],
+        default: T | None = None,
         allow_default: bool = True,
         allow_allsame: bool = True,
-    ) -> list[_T]:
+    ) -> list[T]:
         if utils.is_dict_like(arg):
             if allow_default:
                 return [arg.get(d, default) for d in self.dim]
@@ -359,7 +357,6 @@ class DataArrayRolling(Rolling["DataArray"]):
 
             yield (label, window)
 
-    @_deprecate_positional_args("v2024.11.0")
     def construct(
         self,
         window_dim: Hashable | Mapping[Any, Hashable] | None = None,
@@ -678,9 +675,9 @@ class DataArrayRolling(Rolling["DataArray"]):
 
         attrs = self.obj.attrs if keep_attrs else {}
 
-        return self.obj.__class__(
-            values, self.obj.coords, attrs=attrs, name=self.obj.name
-        )
+        # the constructor would take the name of a dask array as the name
+        variable = self.obj.variable._replace(data=values, attrs=attrs, encoding={})
+        return self.obj._replace(variable)
 
     def _bottleneck_reduce(self, func, keep_attrs, **kwargs):
         # bottleneck doesn't allow min_count to be 0, although it should
@@ -722,43 +719,22 @@ class DataArrayRolling(Rolling["DataArray"]):
             values = func(
                 padded.data, window=self.window[0], min_count=min_count, axis=axis
             )
-        # index 0 is at the rightmost edge of the window
-        # need to reverse index here
-        # see GH #8541
+        # index 0 is at the rightmost edge of the window, count from the first value
+        # of the window inside the array instead, which is at most window - 1 before
+        # the rightmost edge (GH #8541, #11336)
         if func in [bottleneck.move_argmin, bottleneck.move_argmax]:
-            values = self.window[0] - 1 - values
+            size = values.shape[axis]
+            first = np.minimum(np.arange(size), self.window[0] - 1)
+            values = first.reshape((-1,) + (1,) * (values.ndim - axis - 1)) - values
 
         if self.center[0]:
             values = values[valid]
 
         attrs = self.obj.attrs if keep_attrs else {}
 
-        return self.obj.__class__(
-            values, self.obj.coords, attrs=attrs, name=self.obj.name
-        )
-
-    def _array_reduce(
-        self,
-        array_agg_func,
-        bottleneck_move_func,
-        numbagg_move_func,
-        rolling_agg_func,
-        keep_attrs,
-        fillna,
-        **kwargs,
-    ):
-        result = self._array_reduce_impl(
-            array_agg_func,
-            bottleneck_move_func,
-            numbagg_move_func,
-            rolling_agg_func,
-            keep_attrs,
-            fillna,
-            **kwargs,
-        )
-        if array_agg_func in (duck_array_ops.argmin, duck_array_ops.argmax):
-            result = self._unpad_window_index(result)
-        return result
+        # the constructor would take the name of a dask array as the name
+        variable = self.obj.variable._replace(data=values, attrs=attrs, encoding={})
+        return self.obj._replace(variable)
 
     def _unpad_window_index(self, result: DataArray) -> DataArray:
         """Make indices within the padded windows relative to the array.
@@ -782,9 +758,11 @@ class DataArrayRolling(Rolling["DataArray"]):
         axis = result.get_axis_num(dim)
         n_pad = n_pad.reshape((-1,) + (1,) * (result.ndim - axis - 1))
         n_pad = duck_array_ops.astype(n_pad, result.dtype)
-        return result.copy(data=result.data - n_pad)
+        # A real value tied with the padding sentinel selects the padding, which
+        # lies before the array: the first value of the window is then the answer.
+        return result.copy(data=duck_array_ops.clip(result.data - n_pad, min=0))
 
-    def _array_reduce_impl(
+    def _array_reduce(
         self,
         array_agg_func,
         bottleneck_move_func,
@@ -803,6 +781,34 @@ class DataArrayRolling(Rolling["DataArray"]):
             )
             del kwargs["dim"]
 
+        # Reduce booleans and integers narrower than 32 bits as float64, so that
+        # the result is float64 on every compute path (numbagg, bottleneck and
+        # numpy otherwise disagree between float32 and float64). The values are
+        # exact in float64, so only the result dtype changes. This also avoids
+        # promoting booleans to object when the windows are padded with NaN, and
+        # bottleneck's slow fallback, as it has no compiled loops for these dtypes.
+        # TODO: skip this cast on the numbagg path once
+        # https://github.com/numbagg/numbagg/issues/928 is resolved. numpy copies
+        # these dtypes to float32 before calling numbagg, so casting to float64
+        # here costs 4 more bytes per element.
+        dtype = self.obj.dtype
+        if dtype.kind == "b" or (dtype.kind in "iu" and dtype.itemsize < 4):
+            rolling = type(self)(
+                self.obj.astype(np.float64),
+                windows=dict(zip(self.dim, self.window, strict=True)),
+                min_periods=self.min_periods,
+                center=dict(zip(self.dim, self.center, strict=True)),
+            )
+            return rolling._array_reduce(
+                array_agg_func,
+                bottleneck_move_func,
+                numbagg_move_func,
+                rolling_agg_func,
+                keep_attrs,
+                fillna,
+                **kwargs,
+            )
+
         xp = duck_array_ops.get_array_namespace(self.obj.data)
         if (
             OPTIONS["use_numbagg"]
@@ -819,6 +825,8 @@ class DataArrayRolling(Rolling["DataArray"]):
             # module, so we can use the machinery in `self.reduce`.
             and self.ndim == 1
             and xp is np
+            # numbagg refuses windows larger than the array
+            and self.window[0] <= self.obj.sizes[self.dim[0]]
         ):
             import numbagg
 
@@ -842,6 +850,8 @@ class DataArrayRolling(Rolling["DataArray"]):
             )
             and self.ndim == 1
             and xp is np
+            # bottleneck refuses windows larger than the array
+            and self.window[0] <= self.obj.sizes[self.dim[0]]
         ):
             return self._bottleneck_reduce(
                 bottleneck_move_func, keep_attrs=keep_attrs, **kwargs
@@ -858,7 +868,10 @@ class DataArrayRolling(Rolling["DataArray"]):
             kwargs.setdefault("skipna", False)
             kwargs.setdefault("fillna", fillna)
 
-        return self.reduce(array_agg_func, keep_attrs=keep_attrs, **kwargs)
+        result = self.reduce(array_agg_func, keep_attrs=keep_attrs, **kwargs)
+        if array_agg_func in (duck_array_ops.argmin, duck_array_ops.argmax):
+            result = self._unpad_window_index(result)
+        return result
 
 
 class DatasetRolling(Rolling["Dataset"]):
@@ -1008,7 +1021,6 @@ class DatasetRolling(Rolling["Dataset"]):
             **kwargs,
         )
 
-    @_deprecate_positional_args("v2024.11.0")
     def construct(
         self,
         window_dim: Hashable | Mapping[Any, Hashable] | None = None,
@@ -1372,7 +1384,6 @@ class DataArrayCoarsen(Coarsen["DataArray"]):
                         self.boundary,
                         self.side,
                         keep_attrs,
-                        **kwargs,
                     )
                 else:
                     coords[c] = v
@@ -1467,7 +1478,6 @@ class DatasetCoarsen(Coarsen["Dataset"]):
                     self.boundary,
                     self.side,
                     keep_attrs=keep_attrs,
-                    **kwargs,
                 )
 
             return Dataset(reduced, coords=coords, attrs=attrs)

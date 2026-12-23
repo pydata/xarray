@@ -18,7 +18,7 @@ Xarray offers a small number of configuration options through {py:func}`set_opti
 
 2. Control behaviour during operations: `arithmetic_join`, `keep_attrs`, `use_bottleneck`.
 3. Control plotting: `cmap_divergent`, `cmap_sequential`, `facetgrid_figsize`.
-4. Aspects of file reading: `file_cache_maxsize`, `netcdf_engine_order`, `warn_on_unclosed_files`.
+4. Aspects of file reading: `file_cache_maxsize`, `netcdf_engine_order`, `warn_for_unclosed_files`.
 
 You can set these options either globally
 
