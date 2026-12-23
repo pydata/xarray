@@ -357,6 +357,14 @@ Bug Fixes
   no longer corrupts the open dataset or crashes Python with a ``SIGBUS``; the file
   is now unlinked before it is written (:issue:`10418`, :pull:`12107`).
   By `Som Samantray <https://github.com/SomSamantray>`_.
+- :py:meth:`DataArray.integrate`, :py:meth:`Dataset.integrate`,
+  :py:meth:`DataArray.cumulative_integrate` and
+  :py:meth:`Dataset.cumulative_integrate` now work on ``timedelta64`` data,
+  without subtracting an offset that would change the integral, and raise a
+  clear ``TypeError`` on ``datetime64`` and cftime data, where the integral of
+  absolute times is not meaningful, instead of an ``AttributeError``
+  (:issue:`12062`, :pull:`12064`).
+  By `Waseem Mushtaq <https://github.com/waseem1302-x>`_.
 - Closing a memory-mapped file opened with ``engine="scipy"`` in another thread, e.g.
   when it is evicted from the file cache while dask reads other files, no longer
   raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
