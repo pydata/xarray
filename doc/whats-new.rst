@@ -117,6 +117,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.interp` and :py:meth:`Dataset.interp` with a spline method
+  such as ``"quadratic"`` or ``"cubic"`` no longer return all NaN if only some of
+  the 1-D slices contain NaNs. This also fixes ``resample().interpolate()``
+  (:issue:`9028`).
+  By `Benjamin Xie <https://github.com/benjaminxie1>`_.
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise

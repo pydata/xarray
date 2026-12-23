@@ -520,6 +520,66 @@ def test_nans(use_dask: bool) -> None:
 
 
 @requires_scipy
+@pytest.mark.parametrize("fill_value", [None, 0.0, (-1.0, 1.0), "extrapolate"])
+@pytest.mark.parametrize("method", ["quadratic", "cubic", "quintic", "polynomial"])
+def test_spline_nan_per_slice(
+    method: InterpOptions, fill_value: Any, use_dask: bool
+) -> None:
+    # GH9028: a NaN in one slice must not affect the other ones
+    da = xr.DataArray(
+        np.random.default_rng(0).normal(size=(2, 8, 3)),
+        dims=("y", "t", "x"),
+        coords={"t": np.arange(8.0)},
+    )
+    da[0, :, 1] = np.nan
+    da[1, 3, 2] = np.nan
+    if use_dask:
+        da = da.chunk(y=1)
+    kwargs: dict[str, Any] = {"fill_value": fill_value}
+    if method == "polynomial":
+        kwargs["order"] = 2
+    new_t = [-1.0, 0.0, 0.5, 3.0, 6.7, 7.0, 9.0]
+
+    actual = da.interp(t=new_t, method=method, kwargs=kwargs)
+
+    # interpolate every slice on its own
+    expected = xr.concat(
+        [
+            xr.concat(
+                [
+                    da.isel(x=[i], y=[j]).interp(t=new_t, method=method, kwargs=kwargs)
+                    for i in range(3)
+                ],
+                dim="x",
+            )
+            for j in range(2)
+        ],
+        dim="y",
+    )
+    assert_allclose(actual, expected.transpose(*actual.dims))
+    assert actual.isel(x=0).notnull().sum() == (10 if fill_value is None else 14)
+
+
+@requires_scipy
+@pytest.mark.parametrize("as_tuple", [True, False])
+def test_spline_nan_array_fill_value(as_tuple: bool) -> None:
+    da = xr.DataArray(
+        np.random.default_rng(0).normal(size=(2, 8, 3)),
+        dims=("y", "t", "x"),
+        coords={"t": np.arange(8.0)},
+    )
+    da[0, 2, :2] = np.nan
+    da[1, 1, 0] = np.nan
+    below = np.array([1.0, 2.0, 3.0])
+    above = below + 3 if as_tuple else below
+    fill_value = (below, above) if as_tuple else below
+
+    actual = da.interp(t=[-1.0, 9.0], method="cubic", kwargs={"fill_value": fill_value})
+    expected = np.broadcast_to(np.stack([below, above]), (2, 2, 3))
+    np.testing.assert_array_equal(actual.transpose("y", "t", "x"), expected)
+
+
+@requires_scipy
 def test_errors(use_dask: bool) -> None:
     # spline is unavailable
     da = xr.DataArray([0, 1, np.nan, 2], dims="x", coords={"x": range(4)})
