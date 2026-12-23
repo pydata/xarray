@@ -404,7 +404,7 @@ def to_netcdf(
     # sanitize unlimited_dims
     unlimited_dims = _sanitize_unlimited_dims(dataset, unlimited_dims)
 
-    autoclose = _get_netcdf_autoclose(dataset, engine, compute)
+    autoclose = _get_netcdf_autoclose(dataset, engine)
 
     if normalized_path is None:
         if not compute:
@@ -449,11 +449,6 @@ def to_netcdf(
             return writer, store
 
         writes = writer.sync(compute=compute)
-
-    except BaseException:
-        if compute:
-            _prevent_reopen(store)
-        raise
 
     finally:
         if not multifile and not autoclose:  # type: ignore[redundant-expr,unused-ignore]
@@ -626,16 +621,11 @@ def save_mfdataset(
 
     try:
         writes = [w.sync(compute=compute) for w in writers]
-    except BaseException:
-        if compute:
-            for store in stores:
-                _prevent_reopen(store)
-        raise
     finally:
         for store in stores:
             if compute:
                 store.close()
-            elif not getattr(store, "autoclose", False):
+            else:
                 store.sync()
 
     if not compute:
@@ -864,10 +854,7 @@ def _datatree_to_netcdf(
     have_chunks = any(
         v.chunks is not None for node in dt.subtree for v in node.variables.values()
     )
-    autoclose = have_chunks and (
-        # see _get_netcdf_autoclose
-        scheduler in ["distributed", "multiprocessing"] or not compute
-    )
+    autoclose = have_chunks and scheduler in ["distributed", "multiprocessing"]
 
     root_store = get_writable_netcdf_store(
         target,
@@ -903,15 +890,10 @@ def _datatree_to_netcdf(
 
         writes = writer.sync(compute=compute)
 
-    except BaseException:
-        if compute:
-            _prevent_reopen(root_store)
-        raise
-
     finally:
         if compute:
             root_store.close()
-        elif not autoclose:
+        else:
             root_store.sync()
 
     if filepath is None:
@@ -1012,22 +994,7 @@ def _datatree_to_zarr(
     return root_store
 
 
-def _prevent_reopen(store: Any) -> None:
-    """Keep running dask tasks from opening a file again after a write failed.
-
-    The caller closes the store. A task still writing to it would otherwise open
-    the file again, and nothing would close it (GH12148).
-    """
-    # with autoclose, each write closes the file itself
-    if not getattr(store, "autoclose", False):
-        # writes hold the lock of the store, so this waits for a running one
-        with store.lock:
-            store._manager.prevent_reopen()
-
-
-def _get_netcdf_autoclose(
-    dataset: Dataset, engine: T_NetcdfEngine, compute: bool
-) -> bool:
+def _get_netcdf_autoclose(dataset: Dataset, engine: T_NetcdfEngine) -> bool:
     """Determine whether to close files after each write operation."""
     scheduler = get_dask_scheduler()
     have_chunks = any(v.chunks is not None for v in dataset.variables.values())
@@ -1038,6 +1005,4 @@ def _get_netcdf_autoclose(
             f"Writing netCDF files with the {engine} backend "
             f"is not currently supported with dask's {scheduler} scheduler"
         )
-    # A delayed write has no way to close the file if another task fails (GH12148).
-    # scipy can't close files after each write.
-    return autoclose or (have_chunks and not compute and engine != "scipy")
+    return autoclose

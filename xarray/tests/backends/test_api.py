@@ -2258,7 +2258,6 @@ def test_open_dataset_from_open_file_random_names(
 
 
 @requires_dask
-@pytest.mark.parametrize("compute", [True, False])
 @pytest.mark.parametrize("method", ["dataset", "datatree", "mfdataset"])
 @pytest.mark.parametrize(
     "engine",
@@ -2267,47 +2266,45 @@ def test_open_dataset_from_open_file_random_names(
         pytest.param("h5netcdf", marks=requires_h5netcdf),
     ],
 )
-def test_file_closed_after_failed_dask_write(
+def test_rewrite_after_failed_dask_write(
     tmp_path: Path,
     engine: Literal["netcdf4", "h5netcdf"],
     method: Literal["dataset", "datatree", "mfdataset"],
-    compute: bool,
 ) -> None:
     # GH12148
     slow_started = threading.Event()
-    failed = threading.Event()
+    rewritten = threading.Event()
 
     def load(block: np.ndarray, block_id: tuple[int, ...]) -> np.ndarray:
         if block_id == (1,):
             slow_started.wait(10)
             raise RuntimeError("loading failed")
-        # still running when the other block fails, so written after that
+        # still running when the other block fails and the file is written again
         slow_started.set()
-        failed.wait(10)
-        return block
+        rewritten.wait(10)
+        return block - 99
 
-    def write(ds: Dataset, compute: bool = True) -> Any:
+    def write(ds: Dataset) -> None:
         if method == "dataset":
-            return ds.to_netcdf(path, engine=engine, compute=compute)
+            ds.to_netcdf(path, engine=engine)
         elif method == "datatree":
-            tree: Any = DataTree.from_dict({"/child": ds})
-            return tree.to_netcdf(path, engine=engine, compute=compute)
-        return save_mfdataset([ds], [path], engine=engine, compute=compute)
+            DataTree.from_dict({"/child": ds}).to_netcdf(path, engine=engine)
+        else:
+            save_mfdataset([ds], [path], engine=engine)
 
     path = tmp_path / "test.nc"
-    good = Dataset({"a": ("x", np.arange(2.0))}).chunk(x=1)
-    bad = good.copy(data={"a": good["a"].data.map_blocks(load, meta=np.empty(0))})
+    good = Dataset({"a": ("x", np.arange(2.0))})
+    chunked = good.chunk(x=1)
+    bad = chunked.copy(data={"a": chunked["a"].data.map_blocks(load, meta=np.empty(0))})
 
     with ThreadPoolExecutor(2) as pool, dask.config.set(pool=pool):
         with pytest.raises(RuntimeError, match="loading failed"):
-            delayed = write(bad, compute)
-            if not compute:
-                delayed.compute()
-        failed.set()
+            write(bad)
+        write(good)
+        rewritten.set()
     # leaving the pool waits for the slow block
 
     assert not [key for key in FILE_CACHE if str(path) in key[1]]
-    write(good)
     group = "child" if method == "datatree" else None
     with open_dataset(path, engine=engine, group=group) as actual:
         assert_identical(actual, good)
