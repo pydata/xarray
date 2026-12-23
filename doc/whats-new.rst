@@ -42,6 +42,11 @@ New Features
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
+- Supplying chunks as a dimension-ordered tuple or list to
+  :py:meth:`Dataset.chunk` or :py:meth:`DataArray.chunk`, deprecated since
+  v2023.11.0, now raises a ``TypeError``. Use a dict with dimension names as
+  keys instead (:issue:`11721`, :pull:`12130`).
+  By `Edward Zhang <https://github.com/Edwardz42>`_.
 - The cftime frequency aliases deprecated in v2023.11.0 (``"Y"`` in
   v2024.01.1) now raise a ``ValueError``, e.g. in :py:func:`date_range`,
   ``resample`` and :py:meth:`CFTimeIndex.shift`, as they do in pandas 3. Use the
@@ -112,6 +117,13 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
+  :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
+  :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
+  ``AttributeError: DatasetView objects are not to be initialized directly``
+  when called on a node's dataset, e.g. inside
+  :py:meth:`DataTree.map_over_datasets` (:issue:`11813`, :pull:`11819`).
+  By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
 - :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
   dimension coordinate is backed by a pandas extension array, such as
   ``IntervalIndex``, ``CategoricalIndex``, ``PeriodIndex`` or nullable
@@ -327,6 +339,10 @@ Bug Fixes
 - Preserve automatic char-to-string conversion for compound variables with the
   netcdf4 backend. (:issue:`1977`, :pull:`12108`).
   By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
+- Errors raised while writing an attribute to a netCDF file now include a note
+  naming the attribute and, for variable attributes, the variable
+  (:issue:`10811`, :pull:`12116`).
+  By `Valexander7 <https://github.com/Valexander7>`_.
 - :py:meth:`Dataset.drop_sel` and :py:meth:`DataArray.drop_sel` now work with
   duplicated coordinate labels, dropping all entries with a given label, and
   drop all entries selected by a partial datetime string, like
@@ -346,16 +362,30 @@ Bug Fixes
   no longer corrupts the open dataset or crashes Python with a ``SIGBUS``; the file
   is now unlinked before it is written (:issue:`10418`, :pull:`12107`).
   By `Som Samantray <https://github.com/SomSamantray>`_.
-- Closing a memory-mapped file opened with ``engine="scipy"`` in another thread, e.g.
-  when it is evicted from the file cache while dask reads other files, no longer
-  raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
-  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.integrate`, :py:meth:`Dataset.integrate`,
+  :py:meth:`DataArray.cumulative_integrate` and
+  :py:meth:`Dataset.cumulative_integrate` now work on ``timedelta64`` data,
+  without subtracting an offset that would change the integral, and raise a
+  clear ``TypeError`` on ``datetime64`` and cftime data, where the integral of
+  absolute times is not meaningful, instead of an ``AttributeError``
+  (:issue:`12062`, :pull:`12064`).
+  By `Waseem Mushtaq <https://github.com/waseem1302-x>`_.
 - Decoding floating point timedeltas with fractional values in units of
   ``seconds``, ``milliseconds`` or ``microseconds`` no longer modifies the
   encoded values in place. Previously, repeated access to the lazily decoded
   values of an in-memory variable gave different results, and read-only data
   raised ``ValueError: output array is read-only`` (:pull:`11906`).
   By `Prawal Pokharel <https://github.com/prawalpokharel>`_.
+- Closing a memory-mapped file opened with ``engine="scipy"`` in another thread, e.g.
+  when it is evicted from the file cache while dask reads other files, no longer
+  raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`DataArray.var` and :py:meth:`DataArray.std` on ``object`` arrays now
+  give the right result when reducing the last axis of a 2-D array, return NaN when
+  ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
+  raises a ``TypeError`` (:pull:`11987`).
+  By `Manh Nguyen <https://github.com/parabol123654>`_.
+
 
 Documentation
 ~~~~~~~~~~~~~
