@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import contextlib
 from itertools import combinations, permutations, product
-from typing import cast, get_args
+from typing import Any, cast, get_args
 
 import numpy as np
 import pandas as pd
@@ -32,6 +32,33 @@ with contextlib.suppress(ImportError):
     import scipy
 
 ALL_1D = get_args(Interp1dOptions) + get_args(InterpolantOptions)
+
+
+@requires_scipy
+@pytest.mark.parametrize(
+    "indexers",
+    [
+        pytest.param({"z": [0.5]}, id="nan_value"),
+        pytest.param({"z": [-1.0, 0.5]}, id="nan_slice"),
+    ],
+)
+def test_interpn_slinear_nan(indexers: dict[str, Any], use_dask: bool) -> None:
+    # scipy's spline solver for "slinear" rejects any NaN, e.g. from interpolating
+    # out of bounds along an independent dimension first
+    source = xr.DataArray(
+        np.arange(27.0).reshape(3, 3, 3),
+        dims=("z", "x", "y"),
+        coords={dim: np.arange(3.0) for dim in ("z", "x", "y")},
+    )
+    source[0, 0, 0] = np.nan
+    if use_dask:
+        source = source.chunk(z=1)
+    points = xr.DataArray([0.5, 1.5], dims="points")
+    indexers = {**indexers, "x": points, "y": points}
+
+    actual = source.interp(indexers, method="slinear")
+    expected = source.interp(indexers, method="linear")
+    assert_allclose(actual, expected)
 
 
 def get_example_data(case: int) -> xr.DataArray:

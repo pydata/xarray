@@ -53,6 +53,8 @@ BINOPS_REFLEXIVE = (
     ("__rand__", "operator.and_"),
     ("__rxor__", "operator.xor"),
     ("__ror__", "operator.or_"),
+    ("__rlshift__", "operator.lshift"),
+    ("__rrshift__", "operator.rshift"),
 )
 BINOPS_INPLACE = (
     ("__iadd__", "operator.iadd"),

@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 
 # Use as a sentinel value to indicate a dtype appropriate NA value.
-NA = utils.ReprObject("<NA>")
+NA: utils.ReprObject = utils.ReprObject("<NA>")
 
 
 @functools.total_ordering
