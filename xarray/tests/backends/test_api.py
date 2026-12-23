@@ -10,7 +10,7 @@ import warnings
 from io import BytesIO
 from numbers import Number
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 import numpy as np
 import pandas as pd
@@ -109,6 +109,9 @@ def test_get_default_netcdf_write_engine() -> None:
     engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4")
     assert engine == "h5netcdf"
 
+    engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
+    assert engine == "h5netcdf"
+
     engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF3_CLASSIC")
     assert engine == "scipy"
 
@@ -122,6 +125,9 @@ def test_get_default_netcdf_write_engine() -> None:
         engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4")
         assert engine == "h5netcdf"
 
+        engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
+        assert engine == "h5netcdf"
+
         engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF3_CLASSIC")
         assert engine == "scipy"
 
@@ -133,9 +139,12 @@ def test_get_default_netcdf_write_engine() -> None:
         assert engine == "h5netcdf"
 
         engine = get_default_netcdf_write_engine("", format="NETCDF4_CLASSIC")
-        assert engine == "netcdf4"
+        assert engine == "h5netcdf"
 
         engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4")
+        assert engine == "h5netcdf"
+
+        engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
         assert engine == "h5netcdf"
 
         engine = get_default_netcdf_write_engine("", format="NETCDF3_CLASSIC")
@@ -157,6 +166,12 @@ def test_default_engine_h5netcdf(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "scipy", None)
 
     engine = get_default_netcdf_write_engine("", format=None)
+    assert engine == "h5netcdf"
+
+    engine = get_default_netcdf_write_engine("", format="NETCDF4_CLASSIC")
+    assert engine == "h5netcdf"
+
+    engine = get_default_netcdf_write_engine(io.BytesIO(), format="NETCDF4_CLASSIC")
     assert engine == "h5netcdf"
 
     with pytest.raises(
@@ -550,8 +565,15 @@ def chunks(request):
 @requires_dask
 @pytest.mark.filterwarnings("ignore:use make_scale(name) instead")
 def test_open_mfdataset_manyfiles(
-    readengine, nfiles, parallel, chunks, file_cache_maxsize
-):
+    readengine: T_NetcdfEngine | Literal["zarr"],
+    nfiles: int,
+    parallel: bool,
+    chunks: int | None,
+    file_cache_maxsize: int | None,
+) -> None:
+    scipy_without_gil = (
+        readengine == "scipy" and not getattr(sys, "_is_gil_enabled", lambda: True)()
+    )
     randdata = np.random.randn(nfiles)
     original = Dataset({"foo": ("x", randdata)})
     # test standard open_mfdataset approach with too many files
@@ -564,19 +586,30 @@ def test_open_mfdataset_manyfiles(
             else:  # if writeengine == "zarr":
                 subds.to_zarr(store=tmpfiles[ii])
 
-        # check that calculation on opened datasets works properly
-        with open_mfdataset(
-            tmpfiles,
-            combine="nested",
-            concat_dim="x",
-            engine=readengine,
-            parallel=parallel,
-            chunks=chunks if (not chunks and readengine != "zarr") else "auto",
-        ) as actual:
-            # check that using open_mfdataset returns dask arrays for variables
-            assert isinstance(actual["foo"].data, dask_array_type)
+        with warnings.catch_warnings():
+            if scipy_without_gil:
+                # Without the GIL, the memory-mapped buffer of a file opened in a
+                # dask thread is sometimes only freed by that thread a moment after
+                # its last reference is gone, so scipy warns that it cannot close
+                # the mmap yet. The mmap is closed once the buffer is freed.
+                warnings.filterwarnings(
+                    "ignore",
+                    "Cannot close a netcdf_file opened with mmap=True",
+                    RuntimeWarning,
+                )
+            # check that calculation on opened datasets works properly
+            with open_mfdataset(
+                tmpfiles,
+                combine="nested",
+                concat_dim="x",
+                engine=readengine,
+                parallel=parallel,
+                chunks=chunks if (not chunks and readengine != "zarr") else "auto",
+            ) as actual:
+                # check that using open_mfdataset returns dask arrays for variables
+                assert isinstance(actual["foo"].data, dask_array_type)
 
-            assert_identical(original, actual)
+                assert_identical(original, actual)
 
 
 @requires_netCDF4
@@ -977,9 +1010,7 @@ class TestDask(DatasetIOBase):
         yield Dataset()
 
     @contextlib.contextmanager
-    def roundtrip(
-        self, data, save_kwargs=None, open_kwargs=None, allow_cleanup_failure=False
-    ):
+    def roundtrip(self, data, save_kwargs=None, open_kwargs=None):
         yield data.chunk()
 
     # Override methods in DatasetIOBase - not applicable to dask
@@ -1556,8 +1587,8 @@ class TestDask(DatasetIOBase):
 
         original = Dataset({"foo": ("x", np.random.randn(10))}).chunk()
         datasets = [original.isel(x=slice(5)), original.isel(x=slice(5, 10))]
-        with create_tmp_file(allow_cleanup_failure=ON_WINDOWS) as tmp1:
-            with create_tmp_file(allow_cleanup_failure=ON_WINDOWS) as tmp2:
+        with create_tmp_file() as tmp1:
+            with create_tmp_file() as tmp2:
                 delayed_obj = save_mfdataset(
                     datasets, [tmp1, tmp2], engine=self.engine, compute=False
                 )
@@ -2031,15 +2062,15 @@ def test_pickle_open_mfdataset_dataset():
         assert_identical(ds, pickle.loads(pickle.dumps(ds)))
 
 
-def test_get_mtime_non_file_paths() -> None:
-    """_get_mtime should not raise on non-file paths (gh#11386)."""
-    from xarray.backends.api import _get_mtime
+def test_get_file_stamp_non_file_paths() -> None:
+    """_get_file_stamp should not raise on non-file paths (gh#11386)."""
+    from xarray.backends.api import _get_file_stamp
 
     # Non-existent local path should return None, not crash
-    assert _get_mtime("/nonexistent/path.nc") is None
+    assert _get_file_stamp("/nonexistent/path.nc") is None
 
     # GDAL virtual filesystem paths are not real files
-    assert _get_mtime("/vsicurl/https://example.com/file.nc") is None
+    assert _get_file_stamp("/vsicurl/https://example.com/file.nc") is None
 
 
 type _FileStore = (
@@ -2113,6 +2144,30 @@ def test_open_dataset_from_path_names(
         with open_dataset(filename, chunks={}) as ds:
             names.add(ds["a"].data.name)
     assert len(names) == 1
+
+
+@requires_dask
+@requires_scipy_or_netCDF4
+@pytest.mark.parametrize("in_place", [False, True])
+def test_open_dataset_replaced_file_names(tmp_path: Path, in_place: bool) -> None:
+    # GH12049: a file replaced by another one with the same mtime gets other names,
+    # whether it is renamed over the file (rsync -t) or written into it (cp -p)
+    path = tmp_path / "test.nc"
+    replacement = tmp_path / "replacement.nc"
+    Dataset({"a": ("x", np.zeros(4))}).to_netcdf(path)
+    with open_dataset(path, chunks={}) as ds:
+        name = ds["a"].data.name
+
+    Dataset({"a": ("x", np.ones(8))}).to_netcdf(replacement)
+    mtime_ns = path.stat().st_mtime_ns
+    if in_place:
+        path.write_bytes(replacement.read_bytes())
+        os.utime(path, ns=(mtime_ns, mtime_ns))
+    else:
+        os.utime(replacement, ns=(mtime_ns, mtime_ns))
+        os.replace(replacement, path)
+    with open_dataset(path, chunks={}) as ds:
+        assert ds["a"].data.name != name
 
 
 @requires_dask
