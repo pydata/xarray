@@ -350,6 +350,11 @@ Bug Fixes
   when it is evicted from the file cache while dask reads other files, no longer
   raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`Dataset.to_netcdf`, :py:meth:`DataArray.to_netcdf`,
+  :py:meth:`DataTree.to_netcdf` and :py:func:`save_mfdataset` no longer leave the
+  file open if computing a dask array fails, so that it can be written again
+  (:issue:`12148`).
+  By `Viranshul Panchal <https://github.com/Viranshul-P>`_.
 
 Documentation
 ~~~~~~~~~~~~~

@@ -118,6 +118,12 @@ class FileManager[T_File: Closable]:
         """Close the file object associated with this manager, if needed."""
         raise NotImplementedError()
 
+    def prevent_reopen(self) -> None:
+        """Make acquiring the file fail instead of opening it again.
+
+        Does nothing for managers that never open a file again.
+        """
+
 
 class CachingFileManager[T_File: Closable](FileManager[T_File]):
     """Wrapper for automatically opening and closing file objects.
@@ -227,6 +233,7 @@ class CachingFileManager[T_File: Closable](FileManager[T_File]):
         self._share = share
         self._key = self._make_key()
         self._joined = False
+        self._can_reopen = True
 
         # ref_counts[self._key] stores the number of managers that have not
         # closed this file. A closed manager joins again if it acquires a file.
@@ -339,6 +346,8 @@ class CachingFileManager[T_File: Closable](FileManager[T_File]):
     def _acquire_with_cache_info(self, needs_lock: bool = True) -> tuple[T_File, bool]:
         """Acquire a file, returning the file and whether it was cached."""
         with self._optional_lock(needs_lock):
+            if not self._can_reopen:
+                raise RuntimeError("cannot reopen a file after its write failed")
             self._join()
             try:
                 file = self._cache[self._key]
@@ -373,6 +382,11 @@ class CachingFileManager[T_File: Closable](FileManager[T_File]):
                 count = self._leave()
                 if count is not None and (not self._share or count == 0):
                     _close_cached_file(self._cache, self._key)
+
+    @override
+    def prevent_reopen(self) -> None:
+        """Make acquiring the file fail instead of opening it again."""
+        self._can_reopen = False
 
     def __del__(self) -> None:
         # If we're the only CachingFileManager referencing an unclosed file,

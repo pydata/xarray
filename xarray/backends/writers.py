@@ -450,6 +450,11 @@ def to_netcdf(
 
         writes = writer.sync(compute=compute)
 
+    except BaseException:
+        if compute:
+            _prevent_reopen(store)
+        raise
+
     finally:
         if not multifile and not autoclose:  # type: ignore[redundant-expr,unused-ignore]
             if compute:
@@ -621,6 +626,11 @@ def save_mfdataset(
 
     try:
         writes = [w.sync(compute=compute) for w in writers]
+    except BaseException:
+        if compute:
+            for store in stores:
+                _prevent_reopen(store)
+        raise
     finally:
         for store in stores:
             if compute:
@@ -890,6 +900,11 @@ def _datatree_to_netcdf(
 
         writes = writer.sync(compute=compute)
 
+    except BaseException:
+        if compute:
+            _prevent_reopen(root_store)
+        raise
+
     finally:
         if compute:
             root_store.close()
@@ -992,6 +1007,19 @@ def _datatree_to_zarr(
         return delayed_close_after_writes(writes, root_store)
 
     return root_store
+
+
+def _prevent_reopen(store: Any) -> None:
+    """Keep running dask tasks from opening a file again after a write failed.
+
+    The caller closes the store. A task still writing to it would otherwise open
+    the file again, and nothing would close it (GH12148).
+    """
+    # with autoclose, each write closes the file itself
+    if not getattr(store, "autoclose", False):
+        # writes hold the lock of the store, so this waits for a running one
+        with store.lock:
+            store._manager.prevent_reopen()
 
 
 def _get_netcdf_autoclose(dataset: Dataset, engine: T_NetcdfEngine) -> bool:

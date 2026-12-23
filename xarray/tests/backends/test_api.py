@@ -6,7 +6,9 @@ import os.path
 import pickle
 import re
 import sys
+import threading
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from numbers import Number
 from pathlib import Path
@@ -30,6 +32,7 @@ from xarray import (
     open_mfdataset,
     save_mfdataset,
 )
+from xarray.backends.file_manager import FILE_CACHE
 from xarray.backends.writers import get_default_netcdf_write_engine
 from xarray.coders import CFDatetimeCoder
 from xarray.coding.variables import SerializationWarning
@@ -2252,3 +2255,71 @@ def test_open_dataset_from_open_file_random_names(
         first = open_dataset(store, chunks={})
         second = open_dataset(store, chunks={})
         assert first["a"].data.name != second["a"].data.name
+
+
+@requires_dask
+@pytest.mark.parametrize("compute", [True])
+@pytest.mark.parametrize("method", ["dataset", "datatree", "mfdataset"])
+@pytest.mark.parametrize(
+    "engine",
+    [
+        pytest.param("netcdf4", marks=requires_netCDF4),
+        pytest.param("h5netcdf", marks=requires_h5netcdf),
+    ],
+)
+def test_file_closed_after_failed_dask_write(
+    tmp_path: Path,
+    engine: Literal["netcdf4", "h5netcdf"],
+    method: Literal["dataset", "datatree", "mfdataset"],
+    compute: bool,
+) -> None:
+    # GH12148
+    slow_started = threading.Event()
+    failed = threading.Event()
+
+    def load(block: np.ndarray, block_id: tuple[int, ...]) -> np.ndarray:
+        if block_id == (1,):
+            slow_started.wait(10)
+            raise RuntimeError("loading failed")
+        # still running when the other block fails, so written after that
+        slow_started.set()
+        failed.wait(10)
+        return block
+
+    def write(ds: Dataset, compute: bool = True) -> Any:
+        if method == "dataset":
+            return ds.to_netcdf(path, engine=engine, compute=compute)
+        elif method == "datatree":
+            tree: Any = DataTree.from_dict({"/child": ds})
+            return tree.to_netcdf(path, engine=engine, compute=compute)
+        return save_mfdataset([ds], [path], engine=engine, compute=compute)
+
+    path = tmp_path / "test.nc"
+    good = Dataset({"a": ("x", np.arange(2.0))}).chunk(x=1)
+    bad = good.copy(data={"a": good["a"].data.map_blocks(load, meta=np.empty(0))})
+
+    with ThreadPoolExecutor(2) as pool, dask.config.set(pool=pool):
+        with pytest.raises(RuntimeError, match="loading failed"):
+            delayed = write(bad, compute)
+            if not compute:
+                delayed.compute()
+        failed.set()
+    # leaving the pool waits for the slow block
+
+    assert not [key for key in FILE_CACHE if str(path) in key[1]]
+    write(good)
+    group = "child" if method == "datatree" else None
+    with open_dataset(path, engine=engine, group=group) as actual:
+        assert_identical(actual, good)
+
+
+@requires_dask
+@requires_netCDF4
+def test_failed_dask_write_to_memory_raises_original_error() -> None:
+    def fail(block: np.ndarray) -> np.ndarray:
+        raise RuntimeError("loading failed")
+
+    ds = Dataset({"a": ("x", np.arange(2.0))}).chunk(x=1)
+    bad = ds.copy(data={"a": ds["a"].data.map_blocks(fail, dtype=float)})
+    with pytest.raises(RuntimeError, match="loading failed"):
+        bad.to_netcdf(engine="netcdf4")

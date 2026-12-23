@@ -55,6 +55,19 @@ def test_file_manager_mock_write(file_cache) -> None:
     lock.__enter__.assert_has_calls([mock.call(), mock.call()])
 
 
+def test_file_manager_prevent_reopen() -> None:
+    opener = mock.Mock(spec=open)
+    cache: dict = {}
+    manager = CachingFileManager(opener, "filename", cache=cache)
+    manager.acquire()
+    manager.prevent_reopen()
+    manager.close()
+    with pytest.raises(RuntimeError, match="cannot reopen"):
+        manager.acquire()
+    assert not cache
+    opener.assert_called_once_with("filename")
+
+
 @pytest.mark.parametrize("warn_for_unclosed_files", [True, False])
 def test_file_manager_autoclose(warn_for_unclosed_files) -> None:
     mock_file = mock.Mock()
