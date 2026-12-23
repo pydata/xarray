@@ -1444,6 +1444,29 @@ class DataWithCoords(AttrAccessMixin):
         dask.array.Array.astype
         sparse.COO.astype
 
+        Examples
+        --------
+        Convert the data to a different dtype:
+
+        >>> da = xr.DataArray(
+        ...     [1, 2, 3],
+        ...     dims="x",
+        ...     coords={"x": [10, 20, 30]},
+        ... )
+        >>> converted = da.astype("float32")
+        >>> converted.dtype
+        dtype('float32')
+
+        The coordinate dtype remains unchanged:
+
+        >>> converted.coords["x"].dtype == da.coords["x"].dtype
+        True
+
+        The original DataArray remains unchanged:
+
+        >>> da.dtype == converted.dtype
+        False
+
         Notes
         -----
         The ``order``, ``casting``, ``subok`` and ``copy`` arguments are only passed
