@@ -84,7 +84,6 @@ if TYPE_CHECKING:
     from xarray.backends import ZarrStore
     from xarray.backends.writers import T_DataTreeNetcdfEngine, T_DataTreeNetcdfTypes
     from xarray.core.types import (
-        Dims,
         DtCompatible,
         ErrorOptions,
         ErrorOptionsWithWarn,
@@ -95,6 +94,7 @@ if TYPE_CHECKING:
         ZarrStoreLike,
         ZarrWriteModes,
     )
+    from xarray.namedarray._typing import DimsLike
     from xarray.namedarray.parallelcompat import ChunkManagerEntrypoint
     from xarray.structure.merge import CoercibleMapping, CoercibleValue
 
@@ -2252,7 +2252,7 @@ class DataTree(
     def reduce(
         self,
         func: Callable,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         keepdims: bool = False,

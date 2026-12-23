@@ -8,9 +8,11 @@ from xarray.computation.rolling import (
 from xarray.computation.weighted import DataArrayWeighted, DatasetWeighted, Weighted
 from xarray.core.groupby import DataArrayGroupBy
 from xarray.core.resample import DataArrayResample
-from xarray.core.types import Dims, T_Chunks
+from xarray.core.types import ChunksLike
+from xarray.namedarray._typing import DimsLike
 
 __all__ = [
+    "ChunksLike",
     "DataArrayCoarsen",
     "DataArrayGroupBy",
     "DataArrayResample",
@@ -18,7 +20,6 @@ __all__ = [
     "DataArrayWeighted",
     "DatasetRolling",
     "DatasetWeighted",
-    "Dims",
-    "T_Chunks",
+    "DimsLike",
     "Weighted",
 ]

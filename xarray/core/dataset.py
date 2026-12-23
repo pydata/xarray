@@ -152,13 +152,13 @@ if TYPE_CHECKING:
     from xarray.core.resample import DatasetResample
     from xarray.core.types import (
         CFCalendar,
+        ChunksLike,
         CoarsenBoundaryOptions,
         CombineAttrsOptions,
         CompatOptions,
         DataVars,
         DatetimeLike,
         DatetimeUnitOptions,
-        Dims,
         DsCompatible,
         ErrorOptions,
         ErrorOptionsWithWarn,
@@ -174,12 +174,12 @@ if TYPE_CHECKING:
         ResampleCompatible,
         SideOptions,
         T_ChunkDimFreq,
-        T_Chunks,
         T_DatasetPadConstantValues,
         T_Xarray,
         ZarrStoreLike,
     )
     from xarray.groupers import Grouper, Resampler
+    from xarray.namedarray._typing import DimsLike
     from xarray.namedarray.parallelcompat import ChunkManagerEntrypoint
     from xarray.structure.merge import CoercibleMapping, CoercibleValue
 
@@ -2034,7 +2034,7 @@ class Dataset(
 
     def reset_coords(
         self,
-        names: Dims = None,
+        names: DimsLike = None,
         drop: bool = False,
     ) -> Self:
         """Given names of coordinates, reset them to become variables.
@@ -3290,7 +3290,9 @@ class Dataset(
         result = self.isel(indexers=query_results.dim_indexers, drop=drop)
         return result._overwrite_indexes(*query_results.as_tuple()[1:])
 
-    def _shuffle(self, dim, *, indices: GroupIndices, chunks: T_Chunks | None) -> Self:
+    def _shuffle(
+        self, dim, *, indices: GroupIndices, chunks: ChunksLike | None
+    ) -> Self:
         # Shuffling is only different from `isel` for chunked arrays.
         # Extract them out, and treat them specially. The rest, we route through isel.
         # This makes it easy to ensure correct handling of indexes.
@@ -5991,7 +5993,7 @@ class Dataset(
 
     def unstack(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         fill_value: Any = xrdtypes.NA,
         sparse: bool = False,
@@ -7341,7 +7343,7 @@ class Dataset(
     def reduce(
         self,
         func: Callable,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         keepdims: bool = False,
@@ -8840,7 +8842,7 @@ class Dataset(
     def quantile(
         self,
         q: ArrayLike,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         method: QuantileMethods = "linear",
         numeric_only: bool = False,
@@ -10477,7 +10479,7 @@ class Dataset(
         self,
         coords: str | DataArray | Iterable[str | DataArray],
         func: Callable[..., Any],
-        reduce_dims: Dims = None,
+        reduce_dims: DimsLike = None,
         skipna: bool = True,
         p0: Mapping[str, float | DataArray] | None = None,
         bounds: Mapping[str, tuple[float | DataArray, float | DataArray]] | None = None,

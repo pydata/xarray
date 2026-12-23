@@ -24,8 +24,9 @@ from typing import TYPE_CHECKING, Any
 
 from xarray.core import duck_array_ops
 from xarray.core.options import OPTIONS
-from xarray.core.types import Dims, Self
+from xarray.core.types import Self
 from xarray.core.utils import contains_only_chunked_or_numpy, module_available
+from xarray.namedarray._typing import DimsLike
 
 if TYPE_CHECKING:
     from xarray.core.coordinates import DatasetCoordinates
@@ -56,7 +57,7 @@ class {obj}{cls}Aggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -73,7 +74,7 @@ class {obj}{cls}Aggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -118,7 +119,7 @@ class {obj}{cls}Aggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -129,14 +130,14 @@ class {obj}{cls}Aggregations:
 
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         **kwargs: Any,
     ) -> {obj}:
         raise NotImplementedError()
 
     def _flox_scan(
         self,
-        dim: Dims,
+        dim: DimsLike,
         *,
         func: str,
         skipna: bool | None = None,
@@ -153,7 +154,7 @@ class {obj}{cls}Aggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -164,14 +165,14 @@ class {obj}{cls}Aggregations:
 
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         **kwargs: Any,
     ) -> {obj}:
         raise NotImplementedError()
 
     def _flox_scan(
         self,
-        dim: Dims,
+        dim: DimsLike,
         *,
         func: str,
         skipna: bool | None = None,
@@ -373,7 +374,7 @@ class AggregationGenerator:
     definition_preamble: str
     has_keep_attrs: bool = True
     notes: str = ""
-    dim_type: str = "Dims"
+    dim_type: str = "DimsLike"
     preamble: str = field(init=False)
 
     def __post_init__(self):

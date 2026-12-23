@@ -35,13 +35,7 @@ from xarray.core.indexes import (
     filter_indexes_from_coords,
 )
 from xarray.core.options import OPTIONS, _get_keep_attrs
-from xarray.core.types import (
-    Dims,
-    QuantileMethods,
-    T_DataArray,
-    T_DataWithCoords,
-    T_Xarray,
-)
+from xarray.core.types import QuantileMethods, T_DataArray, T_DataWithCoords, T_Xarray
 from xarray.core.utils import (
     FrozenMappingWarningOnValuesAccess,
     contains_only_chunked_or_numpy,
@@ -54,6 +48,7 @@ from xarray.core.utils import (
     peek_at,
 )
 from xarray.core.variable import IndexVariable, Variable
+from xarray.namedarray._typing import DimsLike
 from xarray.namedarray.pycompat import is_chunked_array
 from xarray.structure.alignment import align, broadcast
 from xarray.structure.concat import concat
@@ -65,11 +60,11 @@ if TYPE_CHECKING:
     from xarray.core.dataarray import DataArray
     from xarray.core.dataset import Dataset
     from xarray.core.types import (
+        ChunksLike,
         GroupIndex,
         GroupIndices,
         GroupInput,
         GroupKey,
-        T_Chunks,
     )
     from xarray.core.utils import Frozen
     from xarray.groupers import EncodedGroups, Grouper
@@ -88,7 +83,7 @@ def _raise_if_dims_not_found(
 
 
 def check_reduce_dims(
-    reduce_dims: Dims, dimensions: Iterable[Hashable], obj_dims: Iterable[Hashable]
+    reduce_dims: DimsLike, dimensions: Iterable[Hashable], obj_dims: Iterable[Hashable]
 ) -> None:
     if reduce_dims is not ...:
         if is_scalar(reduce_dims):
@@ -731,7 +726,7 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
             self._sizes = self._obj.isel({self._group_dim: index}).sizes
         return self._sizes
 
-    def shuffle_to_chunks(self, chunks: T_Chunks | None = None) -> T_Xarray:
+    def shuffle_to_chunks(self, chunks: ChunksLike | None = None) -> T_Xarray:
         """Sort or "shuffle" the underlying object.
 
         "Shuffle" means the object is sorted so that all group members occur sequentially,
@@ -783,7 +778,7 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
         return obj
 
     def _shuffle_obj(
-        self, chunks: T_Chunks | None
+        self, chunks: ChunksLike | None
     ) -> tuple[T_Xarray, tuple[DataArray, ...]]:
         """Shuffle the object, so that all members of a group are in the same chunk.
 
@@ -868,7 +863,7 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -1111,7 +1106,7 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
 
         return obj
 
-    def _parse_dim(self, dim: Dims) -> tuple[Hashable, ...]:
+    def _parse_dim(self, dim: DimsLike) -> tuple[Hashable, ...]:
         parsed_dim: tuple[Hashable, ...]
         if isinstance(dim, str):
             parsed_dim = (dim,)
@@ -1144,7 +1139,7 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
 
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> T_Xarray:
@@ -1305,7 +1300,7 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
 
     def _flox_scan(
         self,
-        dim: Dims,
+        dim: DimsLike,
         *,
         func: str,
         skipna: bool | None = None,
@@ -1376,7 +1371,7 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
     def quantile(
         self,
         q: ArrayLike,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         method: QuantileMethods = "linear",
         keep_attrs: bool | None = None,
@@ -1796,7 +1791,7 @@ class DataArrayGroupByBase(GroupBy["DataArray"], DataArrayGroupbyArithmetic):
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -1970,7 +1965,7 @@ class DatasetGroupByBase(GroupBy["Dataset"], DatasetGroupbyArithmetic):
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,

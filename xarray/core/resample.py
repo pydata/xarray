@@ -8,13 +8,14 @@ from xarray.core._aggregations import (
     DatasetResampleAggregations,
 )
 from xarray.core.groupby import DataArrayGroupByBase, DatasetGroupByBase, GroupBy
-from xarray.core.types import Dims, InterpOptions, T_Xarray
+from xarray.core.types import InterpOptions, T_Xarray
 from xarray.core.utils import emit_user_level_warning
+from xarray.namedarray._typing import DimsLike
 
 if TYPE_CHECKING:
     from xarray.core.dataarray import DataArray
     from xarray.core.dataset import Dataset
-    from xarray.core.types import T_Chunks
+    from xarray.core.types import ChunksLike
 
 from xarray.groupers import RESAMPLE_DIM
 
@@ -54,7 +55,7 @@ class Resample(GroupBy[T_Xarray]):
     @override
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         keep_attrs: bool | None = None,
         **kwargs,
     ) -> T_Xarray:
@@ -66,7 +67,7 @@ class Resample(GroupBy[T_Xarray]):
         return result
 
     @override
-    def shuffle_to_chunks(self, chunks: T_Chunks | None = None):
+    def shuffle_to_chunks(self, chunks: ChunksLike | None = None):
         """Sort or "shuffle" the underlying object.
 
         "Shuffle" means the object is sorted so that all group members occur sequentially,
@@ -268,7 +269,7 @@ class DataArrayResample(
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -478,7 +479,7 @@ class DatasetResample(
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,

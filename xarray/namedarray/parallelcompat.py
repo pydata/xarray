@@ -22,9 +22,9 @@ from xarray.namedarray.pycompat import is_chunked_array
 if TYPE_CHECKING:
     from xarray.namedarray._typing import (
         Chunks,
+        ChunksLike,
         NormalizedChunks,
         T_ChunkDim,
-        T_Chunks,
         duckarray,
     )
 
@@ -390,7 +390,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         x: T_ChunkedArray,
         indexer: list[list[int]],
         axis: int,
-        chunks: T_Chunks | None,
+        chunks: ChunksLike | None,
     ) -> T_ChunkedArray:
         raise NotImplementedError()
 

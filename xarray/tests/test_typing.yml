@@ -1,6 +1,33 @@
-- case: test_public_typing_aliases
+- case: test_mypy_public_chunks_like
   main: |
-    from xarray.typing import Dims, T_Chunks
+    from xarray.typing import ChunksLike
 
-    def process_data(dims: Dims, chunks: T_Chunks) -> None:
-        pass
+    def func(chunks: ChunksLike) -> None: ...
+
+    func("auto")
+    func("16MB")
+    func(2)
+    func((1, 2))
+    func({"x": 1, "y": "auto", "z": (1, 2), "t": None})
+    func(1.5)  # E: Argument 1 to "func" has incompatible type "float"; expected "str | int | Literal['auto'] | tuple[int, ...] | Mapping[Any, str | int | Literal['auto'] | tuple[int, ...] | None]"  [arg-type]
+
+- case: test_mypy_public_dims_like
+  main: |
+    from collections.abc import Hashable, Iterator
+
+    from xarray.typing import DimsLike
+
+    def func(dim: DimsLike) -> None: ...
+
+    # a bare DimsLike is the same as DimsLike[Hashable]
+    def check(bare: DimsLike, hashable: DimsLike[Hashable], string: DimsLike[str]) -> None:
+        reveal_type(bare)  # N: Revealed type is "typing.Collection[typing.Hashable] | types.EllipsisType | None"
+        reveal_type(hashable)  # N: Revealed type is "typing.Collection[typing.Hashable] | types.EllipsisType | None"
+        reveal_type(string)  # N: Revealed type is "typing.Collection[str] | types.EllipsisType | None"
+        func(string)
+
+    func("x")
+    func(["x", 1])
+    func(...)
+    func(None)
+    func(1)  # E: Argument 1 to "func" has incompatible type "int"; expected "Collection[Hashable] | EllipsisType | None"  [arg-type]

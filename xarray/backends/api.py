@@ -58,12 +58,12 @@ if TYPE_CHECKING:
 
     from xarray.backends.common import BackendEntrypoint
     from xarray.core.types import (
+        ChunksLike,
         CombineAttrsOptions,
         CompatOptions,
         ErrorOptionsWithWarn,
         JoinOptions,
         NestedSequence,
-        T_Chunks,
     )
 
     T_NetcdfEngine = Literal["netcdf4", "scipy", "h5netcdf"]
@@ -410,7 +410,7 @@ def open_dataset(
     filename_or_obj: T_PathFileOrDataStore,
     *,
     engine: T_Engine = None,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     cache: bool | None = None,
     decode_cf: bool | None = None,
     mask_and_scale: bool | Mapping[str, bool] | None = None,
@@ -726,7 +726,7 @@ def open_dataarray(
     filename_or_obj: T_PathFileOrDataStore,
     *,
     engine: T_Engine = None,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     cache: bool | None = None,
     decode_cf: bool | None = None,
     mask_and_scale: bool | None = None,
@@ -984,7 +984,7 @@ def open_datatree(
     filename_or_obj: T_PathFileOrDataStore,
     *,
     engine: T_Engine = None,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     cache: bool | None = None,
     decode_cf: bool | None = None,
     mask_and_scale: bool | Mapping[str, bool] | None = None,
@@ -1236,7 +1236,7 @@ def open_groups(
     filename_or_obj: T_PathFileOrDataStore,
     *,
     engine: T_Engine = None,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     cache: bool | None = None,
     decode_cf: bool | None = None,
     mask_and_scale: bool | Mapping[str, bool] | None = None,
@@ -1539,7 +1539,7 @@ def open_mfdataset(
     paths: (
         str | os.PathLike | ReadBuffer | NestedSequence[str | os.PathLike | ReadBuffer]
     ),
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     concat_dim: (
         str
         | DataArray
