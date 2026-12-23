@@ -349,20 +349,15 @@ class TestNetCDF4InMemory(InMemoryNetCDFWithGroups):
 
 @requires_netCDF4
 @requires_dask
-@pytest.mark.filterwarnings("ignore:deallocating CachingFileManager")
 class TestNetCDF4ViaDaskData(TestNetCDF4Data):
     @contextlib.contextmanager
-    def roundtrip(
-        self, data, save_kwargs=None, open_kwargs=None, allow_cleanup_failure=False
-    ):
+    def roundtrip(self, data, save_kwargs=None, open_kwargs=None):
         if open_kwargs is None:
             open_kwargs = {}
         if save_kwargs is None:
             save_kwargs = {}
         open_kwargs.setdefault("chunks", -1)
-        with TestNetCDF4Data.roundtrip(
-            self, data, save_kwargs, open_kwargs, allow_cleanup_failure
-        ) as ds:
+        with TestNetCDF4Data.roundtrip(self, data, save_kwargs, open_kwargs) as ds:
             yield ds
 
     def test_unsorted_index_raises(self) -> None:

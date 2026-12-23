@@ -97,10 +97,13 @@ else:
     DTypeLikeSave: Any = None
 
 # https://mypy.readthedocs.io/en/stable/common_issues.html#variables-vs-type-aliases
-try:
+if TYPE_CHECKING:
     from cftime import datetime as CFTimeDatetime
-except ImportError:
-    CFTimeDatetime = np.datetime64
+else:
+    try:
+        from cftime import datetime as CFTimeDatetime
+    except ImportError:
+        CFTimeDatetime = np.datetime64
 
 type DatetimeLike = pd.Timestamp | datetime.datetime | np.datetime64 | CFTimeDatetime
 

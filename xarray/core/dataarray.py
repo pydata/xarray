@@ -1627,9 +1627,12 @@ class DataArray(
 
         Parameters
         ----------
-        chunks : int, "auto" or mapping of hashable to int or a pandas frequency string, optional
+        chunks : int, "auto", "preserve" or mapping of hashable to int or a pandas frequency string, optional
             Chunk sizes along each dimension, e.g., ``5``, ``"auto"``,
             ``{"x": 5, "y": 5}`` or ``{"x": 5, "time": "YE"}``.
+            ``"preserve"`` never splits existing chunks, but combines them into larger
+            chunks close to the target size (dask's ``array.chunk-size``). Data that is
+            not chunked yet becomes a single chunk.
         name_prefix : str, optional
             Prefix for the name of the new dask array.
         token : str, optional
@@ -3545,6 +3548,21 @@ class DataArray(
         -------
         dropped : DataArray
             A new dataarray with dropped indexes.
+
+        Examples
+        --------
+        Create a DataArray with an index on its ``x`` coordinate:
+
+        >>> array = xr.DataArray([1, 2], coords={"x": [10, 20]}, dims="x")
+        >>> array.xindexes
+        Indexes:
+            x        PandasIndex
+
+        Drop the index while retaining the coordinate values:
+
+        >>> array.drop_indexes("x").xindexes
+        Indexes:
+            *empty*
         """
         ds = self._to_temp_dataset().drop_indexes(coord_names, errors=errors)
         return self._from_temp_dataset(ds)
@@ -7453,7 +7471,7 @@ class DataArray(
         array([[ 9, 11, 13],
                [ 9, 11, 13]])
         Coordinates:
-          * letters  (letters) object 16B 'a' 'b'
+          * letters  (letters) StringDType(na_object=nan) 32B 'a' 'b'
         Dimensions without coordinates: y
 
         Grouping by multiple variables
@@ -7476,7 +7494,7 @@ class DataArray(
                 [ 3.,  4.,  5.]]])
         Coordinates:
           * x_bins   (x_bins) interval[int64, right] 32B (5, 15] (15, 25]
-          * letters  (letters) object 16B 'a' 'b'
+          * letters  (letters) StringDType(na_object=nan) 32B 'a' 'b'
         Dimensions without coordinates: y
         """
         from xarray.core.groupby import (
