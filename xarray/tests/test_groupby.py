@@ -3459,6 +3459,35 @@ def test_lazy_grouping(grouper, expect_index):
 
 
 @requires_dask
+@requires_flox
+@pytest.mark.parametrize("op", ["first", "last"])
+@pytest.mark.parametrize("as_dataset", [True, False])
+@pytest.mark.parametrize(
+    "grouper", [UniqueGrouper(labels=[1, 2, 3]), BinGrouper(bins=[0, 1, 2, 3])]
+)
+def test_lazy_grouping_first_last(
+    grouper: UniqueGrouper | BinGrouper, as_dataset: bool, op: Literal["first", "last"]
+) -> None:
+    if has_dask_array_expr:
+        pytest.xfail("flox lazy grouping currently mixes legacy dask arrays")
+
+    eager = DataArray(
+        [1.0, np.nan, 3.0, 4.0, 5.0, 6.0],
+        dims="x",
+        coords={"y": ("x", [2, 1, 1, 2, 3, 3])},
+        name="foo",
+    )
+    obj = eager.to_dataset() if as_dataset else eager
+    # this also chunks "y"
+    lazy = obj.chunk(x=4)
+
+    expected = getattr(obj.groupby(y=grouper), op)()
+    with raise_if_dask_computes():
+        actual = getattr(lazy.groupby(y=grouper), op)()
+    assert_identical(actual, expected)
+
+
+@requires_dask
 def test_lazy_grouping_errors() -> None:
     da = dask_array_api
 
