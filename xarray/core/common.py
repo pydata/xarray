@@ -1444,6 +1444,14 @@ class DataWithCoords(AttrAccessMixin):
         dask.array.Array.astype
         sparse.COO.astype
 
+        Notes
+        -----
+        The ``order``, ``casting``, ``subok`` and ``copy`` arguments are only passed
+        through to the ``astype`` method of the underlying array when a value
+        different than ``None`` is supplied.
+        Make sure to only supply these arguments if the underlying array class
+        supports them.
+
         Examples
         --------
         Convert the data to a different dtype:
@@ -1466,14 +1474,6 @@ class DataWithCoords(AttrAccessMixin):
 
         >>> da.dtype == converted.dtype
         False
-
-        Notes
-        -----
-        The ``order``, ``casting``, ``subok`` and ``copy`` arguments are only passed
-        through to the ``astype`` method of the underlying array when a value
-        different than ``None`` is supplied.
-        Make sure to only supply these arguments if the underlying array class
-        supports them.
         """
         from xarray.computation.apply_ufunc import apply_ufunc
 
