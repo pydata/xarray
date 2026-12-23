@@ -374,6 +374,10 @@ Bug Fixes
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- Fix :py:meth:`~xarray.core.groupby.DataArrayGroupBy.first` and
+  :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
+  when grouping by a chunked array (:issue:`12152`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Documentation
