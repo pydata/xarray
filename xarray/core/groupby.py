@@ -1230,6 +1230,12 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
             kwargs.setdefault("fill_value", np.nan)
             kwargs.setdefault("min_count", 1)
 
+        # flox casts the result of first, last back to the dtype of the input, which
+        # may not be able to hold NaN, so mask the missing groups ourselves below.
+        mask_missing_groups = has_missing_groups and kwargs["func"] in ("first", "last")
+        if mask_missing_groups:
+            kwargs["min_count"] = 0
+
         # pass RangeIndex as a hint to flox that `by` is already factorized
         expected_groups = tuple(
             pd.RangeIndex(len(grouper)) for grouper in self.groupers
@@ -1244,6 +1250,9 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
             keep_attrs=keep_attrs,
             **kwargs,
         )
+
+        if mask_missing_groups:
+            result = self._mask_missing_groups(result)
 
         # we did end up reducing over dimension(s) that are
         # in the grouped variable
@@ -1302,6 +1311,24 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
             result = self._restore_dim_order(result)
 
         return result
+
+    def _mask_missing_groups(self, result: T_Xarray) -> T_Xarray:
+        """Set groups without any observations to NaN, promoting the dtype if needed."""
+        from xarray.core.dataset import Dataset
+
+        observed = np.zeros(self._len, dtype=bool)
+        flat_codes = self.encoded.codes.data.ravel()
+        observed[flat_codes[flat_codes >= 0]] = True
+        mask = Variable(
+            [grouper.name for grouper in self.groupers],
+            observed.reshape([len(grouper) for grouper in self.groupers]),
+        )
+        if isinstance(result, Dataset):
+            return result.map(
+                lambda da: da.where(mask) if set(mask.dims) <= set(da.dims) else da,
+                keep_attrs=True,
+            )
+        return result.where(mask)
 
     def _flox_scan(
         self,
