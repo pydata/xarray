@@ -350,6 +350,12 @@ Bug Fixes
   when it is evicted from the file cache while dask reads other files, no longer
   raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Integer variables with an ``_Unsigned`` attribute but no ``_FillValue`` keep the
+  attribute when they are written, so that e.g. ``200`` is not read back as ``-56``.
+  This affected for example the positions and times in the lightning data (GLM) of the
+  GOES satellites, in files written since v2024.09.0. Float variables with an
+  ``_Unsigned`` attribute and a ``_FillValue`` are no longer rounded to whole numbers.
+  By `Zackary Loevseth <https://github.com/ZackaryLoevseth>`_.
 
 Documentation
 ~~~~~~~~~~~~~

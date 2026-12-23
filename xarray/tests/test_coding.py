@@ -254,3 +254,130 @@ def test_decode_signed_from_unsigned(bits) -> None:
     decoded = coder.decode(encoded)
     assert decoded.dtype == signed_dtype
     assert decoded.values == original_values
+
+
+@pytest.mark.filterwarnings("ignore:saving variable None with floating point data")
+@pytest.mark.parametrize("has_fill_value", [False, True])
+@pytest.mark.parametrize(
+    "attrs",
+    [
+        {},
+        {"scale_factor": 0.5, "add_offset": 10.0},
+        {"scale_factor": np.float32(0.5)},
+        {"scale_factor": 0.5, "units": "seconds since 2000-01-01"},
+    ],
+)
+@pytest.mark.parametrize(
+    "unsigned, dtype, value",
+    [
+        ("true", "int8", 200),
+        ("false", "uint8", 200),
+        ("true", "int16", 40_000),
+        ("true", "int32", 3_000_000_000),
+        ("false", "uint32", 3_000_000_000),
+        ("true", "int64", 3 * 2**62),
+        ("true", "uint64", 3 * 2**62),
+        ("false", "int64", 2**62),
+        ("false", "uint64", 3 * 2**62),
+    ],
+)
+def test_unsigned_roundtrip(
+    unsigned: str,
+    dtype: str,
+    value: int,
+    attrs: dict,
+    has_fill_value: bool,
+    use_dask: bool,
+) -> None:
+    bits = 8 * np.dtype(dtype).itemsize
+    largest = 2 ** (bits if unsigned == "true" else bits - 1) - 1
+    data = np.array([0, 100, value, largest], dtype="uint64").astype(dtype)
+    attrs = {"_Unsigned": unsigned, **attrs}
+    if has_fill_value:
+        fill_value = np.array(2 ** (bits - 1), dtype="uint64").astype(dtype)[()]
+        data = np.append(data, fill_value)
+        attrs["_FillValue"] = fill_value
+    original = xr.Variable(("x",), data, attrs)
+    if use_dask:
+        original = original.chunk(x=2)
+
+    decoded = decode_cf_variable("a", original, decode_times=False)
+    actual = encode_cf_variable(decoded)
+
+    assert_identical(actual, original)
+    assert actual.dtype == original.dtype
+
+
+def test_unsigned_negative_fill_value() -> None:
+    # casting -1.0 to uint64 gives 0 on some platforms, for example on arm64
+    data = np.array([-1, 0, 100], dtype="int64")
+    attrs = {"_Unsigned": "true", "_FillValue": np.int64(-1)}
+    original = xr.Variable(("x",), data, attrs)
+
+    assert_identical(encode_cf_variable(decode_cf_variable("a", original)), original)
+
+
+@pytest.mark.parametrize("attrs", [{}, {"_FillValue": np.int8(-1)}])
+@pytest.mark.parametrize("in_encoding", [False, True])
+def test_unsigned_added_to_attrs_by_hand(attrs: dict, in_encoding: bool) -> None:
+    data = np.array([0, 100, -56, -1], dtype="int8")
+    original = xr.Variable(("x",), data, {"_Unsigned": "true", **attrs})
+
+    decoded = decode_cf_variable("a", original)
+    decoded.attrs["_Unsigned"] = "true"
+    if not in_encoding:
+        del decoded.encoding["_Unsigned"]
+
+    assert_identical(encode_cf_variable(decoded), original)
+
+
+@pytest.mark.parametrize("attrs", [{}, {"_FillValue": np.float32(-999)}])
+def test_unsigned_attribute_does_not_round_float_data(attrs: dict) -> None:
+    data = np.array([273.15, 0.25, -999], dtype="float32")
+    original = xr.Variable(("x",), data, {"_Unsigned": "true", **attrs})
+
+    with pytest.warns(xr.SerializationWarning, match="not of integer type"):
+        decoded = decode_cf_variable("a", original)
+    actual = encode_cf_variable(decoded)
+
+    np.testing.assert_array_equal(actual.values, data)
+    assert actual.dtype == data.dtype
+
+
+@pytest.mark.parametrize("attrs", [{}, {"units": "seconds since 2000-01-01"}])
+def test_unsigned_integer_data_with_fill_value(attrs: dict, use_dask: bool) -> None:
+    # the common type of uint64 and int64 is float64, which would lose the last digits
+    data = np.array([2**53 + 1, 2**63 - 1, 2**63, 2**64 - 2], dtype="uint64")
+    encoding = {"dtype": "int64", "_Unsigned": "true", "_FillValue": np.int64(-1)}
+    var = xr.Variable(("x",), data, attrs, encoding)
+    if use_dask:
+        var = var.chunk(x=2)
+
+    actual = encode_cf_variable(var)
+
+    assert actual.dtype == np.dtype("int64")
+    np.testing.assert_array_equal(actual.values, data.astype("int64"))
+
+
+def test_unsigned_integer_times_with_nat() -> None:
+    data = np.array([2**53 + 1, np.iinfo("int64").min], dtype="int64")
+    attrs = {"units": "seconds since 2000-01-01"}
+    encoding = {"dtype": "uint64", "_Unsigned": "true", "_FillValue": 2**64 - 1}
+
+    actual = encode_cf_variable(xr.Variable(("x",), data, attrs, encoding))
+
+    assert actual.dtype == np.dtype("uint64")
+    assert actual.values.tolist() == [2**53 + 1, 2**64 - 1]
+
+
+@pytest.mark.parametrize("dtype", ["int16", "int32", "int64"])
+def test_unsigned_half_precision_data(dtype: str) -> None:
+    # the limits of these integer types don't fit in float16
+    data = np.array([1, np.nan, 100], dtype="float16")
+    encoding = {"dtype": dtype, "_Unsigned": "true", "_FillValue": -1}
+
+    with np.errstate(over="raise"):
+        actual = encode_cf_variable(xr.Variable(("x",), data, {}, encoding))
+
+    assert actual.dtype == np.dtype(dtype)
+    assert actual.values.tolist() == [1, -1, 100]
