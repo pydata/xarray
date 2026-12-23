@@ -1,0 +1,6 @@
+- case: test_public_typing_aliases
+  main: |
+    from xarray.typing import Dims, T_Chunks
+
+    def process_data(dims: Dims, chunks: T_Chunks) -> None:
+        pass
