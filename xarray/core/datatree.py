@@ -14,7 +14,6 @@ from collections.abc import (
 )
 from dataclasses import dataclass, field
 from html import escape
-from numbers import Number
 from os import PathLike
 from typing import (
     TYPE_CHECKING,
@@ -2750,35 +2749,20 @@ class DataTree(
         """
         all_dims = self._get_all_dims()
 
-        combined_chunks: Mapping[Any, T_ChunkDimFreq]
-        if not isinstance(chunks, Mapping):
-            # don't support deprecated ways of passing chunks: sequences of
-            # dimension-order sizes are deprecated for Dataset.chunk, and are
-            # additionally ambiguous for a tree whose groups need not share an
-            # ordering of their dimensions
-            if not isinstance(chunks, str | Number):
-                raise TypeError(
-                    f"invalid type for chunks: {type(chunks)}. Only mappings and "
-                    'single chunk specifications (e.g. 5 or "auto") to be applied '
-                    "to every dimension are supported."
+        if isinstance(chunks, Mapping):
+            chunks = either_dict_or_kwargs(chunks, chunks_kwargs, "chunk")
+            bad_dims = chunks.keys() - all_dims
+            if bad_dims:
+                raise ValueError(
+                    f"chunks keys {tuple(bad_dims)} not found in data dimensions {tuple(all_dims)}"
                 )
-            combined_chunks = dict.fromkeys(all_dims, chunks)
-        else:
-            combined_chunks = either_dict_or_kwargs(chunks, chunks_kwargs, "chunk")
-
-        bad_dims = combined_chunks.keys() - all_dims
-        if bad_dims:
-            raise ValueError(
-                f"chunks keys {tuple(bad_dims)} not found in data dimensions {tuple(all_dims)}"
-            )
 
         rechunked_groups = {
             path: node.dataset.chunk(
-                {
-                    dim: size
-                    for dim, size in combined_chunks.items()
-                    if dim in node._node_dims
-                },
+                # anything else is validated by Dataset.chunk
+                {dim: size for dim, size in chunks.items() if dim in node._node_dims}
+                if isinstance(chunks, Mapping)
+                else chunks,
                 name_prefix=name_prefix,
                 token=token,
                 lock=lock,

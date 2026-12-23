@@ -2679,7 +2679,7 @@ class Dataset(
 
         Parameters
         ----------
-        chunks : int, tuple of int, "auto", "preserve" or mapping of hashable to int or a Resampler, optional
+        chunks : int, "auto", "preserve" or mapping of hashable to int or a Resampler, optional
             Chunk sizes along each dimension, e.g., ``5``, ``"auto"``, or
             ``{"x": 5, "y": 5}`` or ``{"x": 5, "time": TimeResampler(freq="YE")}`` or
             ``{"time": SeasonResampler(["DJF", "MAM", "JJA", "SON"])}``.
@@ -2743,19 +2743,25 @@ class Dataset(
         """
         from xarray.groupers import Resampler
 
-        if chunks is None and not chunks_kwargs:
-            raise TypeError("chunks=None is not supported. Use chunks={} instead.")
         chunks_mapping: Mapping[Any, Any]
-        if not isinstance(chunks, Mapping) and chunks is not None:
-            if isinstance(chunks, tuple | list):
-                utils.emit_user_level_warning(
-                    "Supplying chunks as dimension-order tuples is deprecated. "
-                    "It will raise an error in the future. Instead use a dict with dimensions as keys.",
-                    category=FutureWarning,
-                )
-            chunks_mapping = dict.fromkeys(self.dims, chunks)
-        else:
+        if isinstance(chunks, Mapping):
             chunks_mapping = either_dict_or_kwargs(chunks, chunks_kwargs, "chunk")
+        elif isinstance(chunks, str | Number | Resampler):
+            chunks_mapping = dict.fromkeys(self.dims, chunks)
+        elif chunks is None:
+            raise TypeError("chunks=None is not supported. Use chunks={} instead.")
+        elif isinstance(chunks, tuple | list):
+            raise TypeError(
+                "Supplying chunks as a dimension-ordered tuple or list is not "
+                "supported. Use a dict with dimension names as keys instead, "
+                "e.g. chunks={'x': 5, 'y': 5}."
+            )
+        else:
+            raise TypeError(
+                f"invalid type for chunks: {type(chunks)}. Only mappings and "
+                'single chunk specifications (e.g. 5 or "auto") to be applied '
+                "to every dimension are supported."
+            )
 
         bad_dims = chunks_mapping.keys() - self.sizes.keys()
         if bad_dims:
