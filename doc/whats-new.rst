@@ -41,7 +41,7 @@ New Features
 - :py:meth:`DataArray.rolling` and :py:meth:`Dataset.rolling` now accept a duration as
   window along a sorted datetime-like coordinate, e.g. ``da.rolling(time="1h").mean()``.
   Like in pandas, irregular time steps lead to windows with a varying number of values
-  (:issue:`3216`).
+  (:issue:`3216`, :pull:`12156`).
   By `Abhay Mettu <https://github.com/abhaymettu>`_.
 
 
