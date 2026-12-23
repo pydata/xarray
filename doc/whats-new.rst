@@ -354,7 +354,8 @@ Bug Fixes
   attribute when they are written, so that e.g. ``200`` is not read back as ``-56``.
   This affected for example the positions and times in the lightning data (GLM) of the
   GOES satellites, in files written since v2024.09.0. Float variables with an
-  ``_Unsigned`` attribute and a ``_FillValue`` are no longer rounded to whole numbers.
+  ``_Unsigned`` attribute and a ``_FillValue`` are no longer rounded to whole numbers
+  (:pull:`12145`).
   By `Zackary Loevseth <https://github.com/ZackaryLoevseth>`_.
 
 Documentation
