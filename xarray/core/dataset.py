@@ -177,6 +177,7 @@ if TYPE_CHECKING:
         T_Chunks,
         T_DatasetPadConstantValues,
         T_Xarray,
+        TimedeltaWindow,
         ZarrStoreLike,
     )
     from xarray.groupers import Grouper, Resampler
@@ -11114,10 +11115,10 @@ class Dataset(
 
     def rolling(
         self,
-        dim: Mapping[Any, int] | None = None,
+        dim: Mapping[Any, int | TimedeltaWindow] | None = None,
         min_periods: int | None = None,
         center: bool | Mapping[Any, bool] = False,
-        **window_kwargs: int,
+        **window_kwargs: int | TimedeltaWindow,
     ) -> DatasetRolling:
         """Return a rolling window object for Datasets.
 
@@ -11125,11 +11126,18 @@ class Dataset(
         ----------
         dim : dict, optional
             Mapping from the dimension name to create the rolling iterator
-            along (e.g. `time`) to its moving window size.
+            along (e.g. `time`) to its moving window size, either a number of
+            rows or a duration, e.g. ``"1h"`` or ``pd.Timedelta(hours=1)``.
+            With a duration, the window at each label contains the rows in
+            ``(label - duration, label]``, like in pandas, up to the current row
+            if labels are repeated. This requires a sorted datetime-like
+            coordinate, and is only supported along one dimension and without
+            ``center``.
         min_periods : int or None, default: None
             Minimum number of observations in window required to have a value
             (otherwise result is NA). The default, None, is equivalent to
-            setting min_periods equal to the size of the window.
+            setting min_periods equal to the size of the window, or to 1 if
+            the window is a duration.
         center : bool or Mapping to int, default: False
             Set the labels at the center of the window. The default, False,
             sets the labels at the right edge of the window.

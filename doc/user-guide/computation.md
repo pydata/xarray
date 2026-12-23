@@ -316,6 +316,22 @@ r = arr.rolling(y=3, center=True, min_periods=2)
 r.mean()
 ```
 
+If the time steps are irregular, pass a duration instead of a number of rows.
+Like in pandas, the window at each label then contains the values in
+`(label - duration, label]`, and `min_periods` defaults to 1:
+
+```{code-cell}
+time = pd.to_datetime(
+    ["2000-01-01 00:00", "2000-01-01 00:20", "2000-01-01 00:50", "2000-01-01 03:00"]
+)
+irregular = xr.DataArray([1.0, 2.0, 3.0, 4.0], coords={"time": time})
+irregular.rolling(time="1h").mean()
+```
+
+This requires a sorted datetime-like coordinate. `center`, `construct`, `reduce` and
+`median` don't support durations yet, but you can iterate over the windows as shown
+below.
+
 From version 0.17, xarray supports multidimensional rolling,
 
 ```{code-cell}

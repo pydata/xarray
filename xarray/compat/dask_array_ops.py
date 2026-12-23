@@ -45,6 +45,27 @@ def dask_rolling_wrapper(
     )
 
 
+def dask_rolling_timedelta(moving_func, a, lengths, axis, dtype):
+    """Apply a moving window func, whose windows vary in length, on dask arrays."""
+    da = get_chunked_array_type(a).array_api
+    depth = {axis: (int(lengths.max(initial=1)) - 1, 0)}
+    shape = [1] * a.ndim
+    shape[axis] = lengths.size
+    chunks = [(1,)] * a.ndim
+    chunks[axis] = a.chunks[axis]
+    result = da.map_overlap(
+        moving_func,
+        a,
+        da.from_array(lengths.reshape(shape), chunks=tuple(chunks)),
+        depth=[depth, depth],
+        boundary="none",
+        dtype=dtype,
+        meta=np.empty((0,) * a.ndim, dtype=dtype),
+    )
+    # chunks smaller than the longest window are merged by map_overlap
+    return result.rechunk(a.chunks)
+
+
 def least_squares(lhs, rhs, rcond=None, skipna=False):
     da = get_chunked_array_type(rhs).array_api
 

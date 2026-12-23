@@ -4,14 +4,24 @@ import functools
 import itertools
 import math
 from collections.abc import Callable, Hashable, Iterator, Mapping
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
+import pandas as pd
 
+from xarray.coding.cftimeindex import CFTimeIndex
+from xarray.coding.times import _NS_PER_TIME_DELTA
 from xarray.compat import dask_array_ops
+from xarray.computation import rolling_timedelta
 from xarray.core import dtypes, duck_array_ops, utils
 from xarray.core.options import OPTIONS, _get_keep_attrs
-from xarray.core.types import CoarsenBoundaryOptions, SideOptions, T_Xarray
+from xarray.core.types import (
+    CoarsenBoundaryOptions,
+    SideOptions,
+    T_Xarray,
+    TimedeltaWindow,
+)
 from xarray.core.utils import (
     either_dict_or_kwargs,
     emit_user_level_warning,
@@ -87,6 +97,15 @@ min_count : int, default: None
     and skipna=True, the result will be a float array."""
 
 
+def _count_units(duration: pd.Timedelta, unit: str) -> int:
+    """Count the units in a duration, rounded up.
+
+    Labels are whole multiples of their unit, so rounding up selects the same rows.
+    """
+    value = duration.to_timedelta64().astype(np.int64).item()
+    return -(-value * _NS_PER_TIME_DELTA[duration.unit] // _NS_PER_TIME_DELTA[unit])
+
+
 class Rolling[T_Xarray: (DataArray, Dataset)]:
     """A object that implements the moving window pattern.
 
@@ -101,7 +120,7 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
     __slots__ = ("center", "dim", "min_periods", "obj", "window")
     _attributes = ("window", "min_periods", "center", "dim")
     dim: list[Hashable]
-    window: list[int]
+    window: list[Any]  # int or pd.Timedelta
     center: list[bool]
     obj: T_Xarray
     min_periods: int
@@ -109,7 +128,7 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
     def __init__(
         self,
         obj: T_Xarray,
-        windows: Mapping[Any, int],
+        windows: Mapping[Any, int | TimedeltaWindow],
         min_periods: int | None = None,
         center: bool | Mapping[Any, bool] = False,
     ) -> None:
@@ -119,13 +138,15 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
         ----------
         obj : Dataset or DataArray
             Object to window.
-        windows : mapping of hashable to int
+        windows : mapping of hashable to int or timedelta-like
             A mapping from the name of the dimension to create the rolling
-            window along (e.g. `time`) to the size of the moving window.
+            window along (e.g. `time`) to the size of the moving window, as a
+            number of rows or as a duration (e.g. ``"1h"``).
         min_periods : int or None, default: None
             Minimum number of observations in window required to have a value
             (otherwise result is NA). The default, None, is equivalent to
-            setting min_periods equal to the size of the window.
+            setting min_periods equal to the size of the window, or to 1 if
+            the window is a duration.
         center : bool or dict-like Hashable to bool, default: False
             Set the labels at the center of the window. If dict-like, set this
             property per rolling dimension.
@@ -134,7 +155,9 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
         self.window = []
         for d, w in windows.items():
             self.dim.append(d)
-            if w <= 0:
+            if isinstance(w, TimedeltaWindow):
+                w = self._parse_timedelta_window(w)
+            elif w <= 0:
                 raise ValueError("window must be > 0")
             self.window.append(w)
 
@@ -153,9 +176,58 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
         if min_periods is not None and min_periods <= 0:
             raise ValueError("min_periods must be greater than zero or None")
 
-        self.min_periods = (
-            math.prod(self.window) if min_periods is None else min_periods
-        )
+        if self._has_timedelta_window:
+            self._validate_timedelta_window()
+            # the number of rows varies, use the same default as pandas
+            self.min_periods = 1 if min_periods is None else min_periods
+        else:
+            self.min_periods = (
+                math.prod(self.window) if min_periods is None else min_periods
+            )
+
+    @staticmethod
+    def _parse_timedelta_window(window: TimedeltaWindow) -> pd.Timedelta:
+        try:
+            # unlike pd.Timedelta, to_offset refuses strings without a unit
+            duration = pd.Timedelta(
+                pd.tseries.frequencies.to_offset(window)  # type: ignore[arg-type]
+                if isinstance(window, str)
+                else window
+            )
+        except ValueError as err:
+            raise ValueError(
+                f"window {window!r} can't be converted to a fixed duration such as "
+                "'1h' or pd.Timedelta(hours=1)"
+            ) from err
+        # also refuses NaT
+        if not duration > pd.Timedelta(0):
+            raise ValueError("window must be > 0")
+        return duration
+
+    @property
+    def _has_timedelta_window(self) -> bool:
+        return any(isinstance(w, pd.Timedelta) for w in self.window)
+
+    def _validate_timedelta_window(self) -> None:
+        if self.ndim > 1:
+            raise NotImplementedError(
+                "Timedelta windows are only supported for rolling along one dimension."
+            )
+        if self.center[0]:
+            raise NotImplementedError("Timedelta windows don't support center=True.")
+        (dim,) = self.dim
+        index = self.obj.get_index(dim)
+        if not isinstance(index, pd.DatetimeIndex | pd.TimedeltaIndex | CFTimeIndex):
+            raise TypeError(
+                f"Timedelta windows require a datetime-like coordinate along {dim!r}, "
+                f"but its index is of type {type(index).__name__}."
+            )
+        # False if there are missing values
+        if not index.is_monotonic_increasing:
+            raise ValueError(
+                f"Timedelta windows require coordinate {dim!r} to be sorted in "
+                f"increasing order, without missing values. Use .sortby({dim!r}) first."
+            )
 
     def __repr__(self) -> str:
         """Provide a nice str repr of our rolling object."""
@@ -215,6 +287,9 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
                 )
                 del kwargs["keepdims"]
 
+            if self._has_timedelta_window:
+                return self._timedelta_reduce(name, keep_attrs, **kwargs)
+
             return self._array_reduce(
                 array_agg_func=array_agg_func,
                 bottleneck_move_func=bottleneck_move_func,
@@ -261,6 +336,11 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
     def _counts(self, keep_attrs: bool | None) -> T_Xarray:
         raise NotImplementedError()
 
+    def _timedelta_reduce(
+        self, name: str, keep_attrs: bool | None, **kwargs: Any
+    ) -> T_Xarray:
+        raise NotImplementedError()
+
     def count(self, keep_attrs: bool | None = None) -> T_Xarray:
         keep_attrs = self._get_keep_attrs(keep_attrs)
         rolling_count = self._counts(keep_attrs=keep_attrs)
@@ -302,7 +382,7 @@ class DataArrayRolling(Rolling["DataArray"]):
     def __init__(
         self,
         obj: DataArray,
-        windows: Mapping[Any, int],
+        windows: Mapping[Any, int | TimedeltaWindow],
         min_periods: int | None = None,
         center: bool | Mapping[Any, bool] = False,
     ) -> None:
@@ -315,13 +395,15 @@ class DataArrayRolling(Rolling["DataArray"]):
         ----------
         obj : DataArray
             Object to window.
-        windows : mapping of hashable to int
+        windows : mapping of hashable to int or timedelta-like
             A mapping from the name of the dimension to create the rolling
-            window along (e.g. `time`) to the size of the moving window.
+            window along (e.g. `time`) to the size of the moving window, as a
+            number of rows or as a duration (e.g. ``"1h"``).
         min_periods : int, default: None
             Minimum number of observations in window required to have a value
             (otherwise result is NA). The default, None, is equivalent to
-            setting min_periods equal to the size of the window.
+            setting min_periods equal to the size of the window, or to 1 if
+            the window is a duration.
         center : bool, default: False
             Set the labels at the center of the window. The default, False,
             sets the labels at the right edge of the window.
@@ -343,11 +425,15 @@ class DataArrayRolling(Rolling["DataArray"]):
             raise ValueError("__iter__ is only supported for 1d-rolling")
 
         dim0 = self.dim[0]
-        window0 = int(self.window[0])
-        offset = (window0 + 1) // 2 if self.center[0] else 1
-        stops = np.arange(offset, self.obj.sizes[dim0] + offset)
-        starts = stops - window0
-        starts[: window0 - offset] = 0
+        if self._has_timedelta_window:
+            stops = np.arange(1, self.obj.sizes[dim0] + 1)
+            starts = stops - self._timedelta_window_lengths()
+        else:
+            window0 = int(self.window[0])
+            offset = (window0 + 1) // 2 if self.center[0] else 1
+            stops = np.arange(offset, self.obj.sizes[dim0] + offset)
+            starts = stops - window0
+            starts[: window0 - offset] = 0
 
         for label, start, stop in zip(self.window_labels, starts, stops, strict=True):
             window = self.obj.isel({dim0: slice(start, stop)})
@@ -466,6 +552,12 @@ class DataArrayRolling(Rolling["DataArray"]):
         **window_dim_kwargs: Hashable,
     ) -> DataArray:
         from xarray.core.dataarray import DataArray
+
+        if self._has_timedelta_window:
+            raise NotImplementedError(
+                "construct and reduce don't support timedelta windows, as their number "
+                "of rows varies. Iterate over the rolling object to get each window."
+            )
 
         if sliding_window_view_kwargs is None:
             sliding_window_view_kwargs = {}
@@ -614,6 +706,9 @@ class DataArrayRolling(Rolling["DataArray"]):
     @override
     def _counts(self, keep_attrs: bool | None) -> DataArray:
         """Count the non-nan entries in each rolling window."""
+        if self._has_timedelta_window:
+            return self._timedelta_reduce("count", keep_attrs)
+
         rolling_dim = {
             d: utils.get_temp_dimname(self.obj.dims, f"_rolling_dim_{d}")
             for d in self.dim
@@ -638,6 +733,89 @@ class DataArrayRolling(Rolling["DataArray"]):
             .sum(dim=dim, skipna=False, keep_attrs=keep_attrs)
         )
         return counts
+
+    def _timedelta_window_lengths(self) -> np.ndarray:
+        """Count the rows of each window, which spans ``(label - window, label]``."""
+        index: Any = self.obj.get_index(self.dim[0])
+        # Distances from the first label always fit in uint64, unlike label - window,
+        # which can be out of bounds.
+        if isinstance(index, CFTimeIndex):
+            unit = "us"
+            distances = (index.values - index.values[:1]) // timedelta(microseconds=1)
+            distances = distances.astype(np.uint64)
+        else:
+            unit = index.unit
+            labels = index.asi8.astype(np.uint64)
+            distances = labels - labels[:1]
+        # all distances are smaller than this maximum, as NaT is not allowed
+        size = min(_count_units(self.window[0], unit), 2**64 - 1)
+        starts = np.where(
+            distances < size,
+            0,
+            np.searchsorted(distances, distances - np.uint64(size), side="right"),
+        )
+        return np.arange(1, index.size + 1) - starts
+
+    @override
+    def _timedelta_reduce(
+        self, name: str, keep_attrs: bool | None, **kwargs: Any
+    ) -> DataArray:
+        if name not in rolling_timedelta.REDUCTIONS:
+            raise NotImplementedError(
+                f"{name} doesn't support timedelta windows, only "
+                f"{', '.join(rolling_timedelta.REDUCTIONS)} do."
+            )
+        # check this here, as dask only calls the function when computing
+        allowed = {"skipna"}
+        if name in ("var", "std"):
+            allowed.add("ddof")
+        elif name in ("sum", "prod"):
+            allowed.add("min_count")
+        if unexpected := sorted(kwargs.keys() - allowed):
+            raise TypeError(
+                f"{name} over timedelta windows got unexpected keyword arguments: "
+                f"{', '.join(unexpected)}"
+            )
+        data = self.obj.data
+        is_dask = is_duck_dask_array(data)
+        if not isinstance(data._meta if is_dask else data, np.ndarray):
+            raise NotImplementedError(
+                "Timedelta windows only support numpy arrays, optionally chunked with "
+                f"dask, not {type(data)}."
+            )
+        if name != "count" and data.dtype.kind not in "biuf":
+            raise NotImplementedError(
+                f"{name} over timedelta windows doesn't support dtype {data.dtype}."
+            )
+
+        skipna = kwargs.pop("skipna", None)
+        skipna = skipna is None or bool(skipna)
+        min_count = kwargs.pop("min_count", None)
+        # like in DataArray.sum, min_count is only used if missing values are skipped
+        if min_count is None or not skipna:
+            min_count = 0
+
+        axis = self.obj.get_axis_num(self.dim[0])
+        func: Callable[..., np.ndarray] = functools.partial(
+            rolling_timedelta.move_timedelta,
+            reduction=name,
+            axis=axis,
+            min_count=max(self.min_periods, min_count),
+            skipna=skipna,
+            **kwargs,
+        )
+        lengths = self._timedelta_window_lengths()
+        if is_dask:
+            dtype = rolling_timedelta.result_dtype(name, data.dtype)
+            values = dask_array_ops.dask_rolling_timedelta(
+                func, data, lengths, axis=axis, dtype=dtype
+            )
+        else:
+            values = func(data, lengths)
+
+        attrs = self.obj.attrs if keep_attrs else {}
+        variable = self.obj.variable._replace(data=values, attrs=attrs, encoding={})
+        return self.obj._replace(variable)
 
     def _numbagg_reduce(self, func, keep_attrs, **kwargs):
         # Some of this is copied from `_bottleneck_reduce`, we could reduce this as part
@@ -880,7 +1058,7 @@ class DatasetRolling(Rolling["Dataset"]):
     def __init__(
         self,
         obj: Dataset,
-        windows: Mapping[Any, int],
+        windows: Mapping[Any, int | TimedeltaWindow],
         min_periods: int | None = None,
         center: bool | Mapping[Any, bool] = False,
     ) -> None:
@@ -893,13 +1071,15 @@ class DatasetRolling(Rolling["Dataset"]):
         ----------
         obj : Dataset
             Object to window.
-        windows : mapping of hashable to int
+        windows : mapping of hashable to int or timedelta-like
             A mapping from the name of the dimension to create the rolling
-            window along (e.g. `time`) to the size of the moving window.
+            window along (e.g. `time`) to the size of the moving window, as a
+            number of rows or as a duration (e.g. ``"1h"``).
         min_periods : int, default: None
             Minimum number of observations in window required to have a value
             (otherwise result is NA). The default, None, is equivalent to
-            setting min_periods equal to the size of the window.
+            setting min_periods equal to the size of the window, or to 1 if
+            the window is a duration.
         center : bool or mapping of hashable to bool, default: False
             Set the labels at the center of the window. The default, False,
             sets the labels at the right edge of the window.
@@ -1000,6 +1180,16 @@ class DatasetRolling(Rolling["Dataset"]):
     def _counts(self, keep_attrs: bool | None) -> Dataset:
         return self._dataset_implementation(
             DataArrayRolling._counts, keep_attrs=keep_attrs
+        )
+
+    @override
+    def _timedelta_reduce(
+        self, name: str, keep_attrs: bool | None, **kwargs: Any
+    ) -> Dataset:
+        return self._dataset_implementation(
+            functools.partial(DataArrayRolling._timedelta_reduce, name=name),
+            keep_attrs=keep_attrs,
+            **kwargs,
         )
 
     def _array_reduce(
