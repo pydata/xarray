@@ -6,6 +6,7 @@ import pickle
 import shutil
 import threading
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -20,7 +21,12 @@ from xarray.backends.file_manager import (
 from xarray.backends.locks import CombinedLock, SerializableLock
 from xarray.backends.lru_cache import LRUCache
 from xarray.core.options import set_options
-from xarray.tests import assert_no_warnings, requires_h5netcdf, requires_netCDF4
+from xarray.tests import (
+    assert_no_warnings,
+    requires_dask,
+    requires_h5netcdf,
+    requires_netCDF4,
+)
 
 
 @pytest.fixture(params=[1, 2, 3, None])
@@ -438,6 +444,33 @@ def test_shared_hdf5_refreshes_after_all_datasets_close(
         assert "b" in reopened
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows cannot replace open files")
+@requires_h5netcdf
+@pytest.mark.parametrize(
+    "engine", ["h5netcdf", pytest.param("netcdf4", marks=requires_netCDF4)]
+)
+def test_shared_hdf5_replaced_file_is_picked_up(tmp_path: Path, engine: str) -> None:
+    # GH12034: replacing the file at a path (new inode) while a dataset from
+    # that path is still open must not serve the old file to a new open.
+    import h5netcdf
+
+    path = tmp_path / "data.nc"
+    replacement = tmp_path / "replacement.nc"
+    with h5netcdf.File(path, "w") as file:
+        file.create_variable("a", (), data=1)
+    with h5netcdf.File(replacement, "w") as file:
+        file.create_variable("a", (), data=2)
+
+    first = open_dataset(path, engine=engine)
+    try:
+        os.replace(replacement, path)
+        with open_dataset(path, engine=engine) as second:
+            assert second["a"].values.tolist() == 2
+        assert first["a"].values.tolist() == 1
+    finally:
+        first.close()
+
+
 def test_file_manager_cache_with_pickle(tmpdir) -> None:
     path = str(tmpdir.join("testing.txt"))
     with open(path, "w") as f:
@@ -648,3 +681,77 @@ def test_file_manager_del_while_pin_lock_held() -> None:
         thread = threading.Thread(target=delete_while_locked, daemon=True)
         thread.start()
         assert done.wait(timeout=5)
+
+
+@requires_dask
+def test_file_manager_dask_tokenize(tmp_path: Path) -> None:
+    # GH11814: managers of the same file opened for reading share a token
+    from dask.base import tokenize
+
+    path = tmp_path / "testing.txt"
+    path.write_text("foo")
+    other = tmp_path / "other.txt"
+    other.write_text("foo")
+    token = tokenize(CachingFileManager(open, str(path), mode="r"))
+
+    # the manager id and the lock don't change the data
+    assert tokenize(CachingFileManager(open, str(path), mode="r")) == token
+    lock = threading.Lock()
+    assert tokenize(CachingFileManager(open, str(path), mode="r", lock=lock)) == token
+
+    # but what is opened does
+    assert tokenize(CachingFileManager(open, str(other), mode="r")) != token
+    kwargs = {"encoding": "latin-1"}
+    assert (
+        tokenize(CachingFileManager(open, str(path), mode="r", kwargs=kwargs)) != token
+    )
+
+    # and so does rewriting the file
+    mtime_ns = path.stat().st_mtime_ns
+    os.utime(path, ns=(mtime_ns, mtime_ns + 1_000_000_000))
+    assert tokenize(CachingFileManager(open, str(path), mode="r")) != token
+
+
+@requires_dask
+@pytest.mark.parametrize("in_place", [False, True])
+def test_file_manager_dask_tokenize_replaced_file(
+    tmp_path: Path, in_place: bool
+) -> None:
+    # GH12049: a file replaced by another one with the same mtime has another token,
+    # whether it is renamed over the file (rsync -t) or written into it (cp -p)
+    from dask.base import tokenize
+
+    path = tmp_path / "test.txt"
+    replacement = tmp_path / "replacement.txt"
+    path.write_text("foo")
+    replacement.write_text("foobar")
+    token = tokenize(CachingFileManager(open, str(path), mode="r"))
+
+    mtime_ns = path.stat().st_mtime_ns
+    if in_place:
+        path.write_text(replacement.read_text())
+        os.utime(path, ns=(mtime_ns, mtime_ns))
+    else:
+        os.utime(replacement, ns=(mtime_ns, mtime_ns))
+        os.replace(replacement, path)
+    assert tokenize(CachingFileManager(open, str(path), mode="r")) != token
+
+
+@requires_dask
+@pytest.mark.parametrize(
+    "mode",
+    [
+        pytest.param("w", id="write"),
+        pytest.param("a", id="append"),
+        pytest.param(file_manager._OMIT_MODE, id="no-mode"),
+    ],
+)
+def test_file_manager_dask_tokenize_random(tmp_path: Path, mode: Any) -> None:
+    # A file opened for writing may change at any time, and the mode an opener
+    # defaults to is unknown, so the token must be random.
+    from dask.base import tokenize
+
+    path = tmp_path / "testing.txt"
+    path.write_text("foo")
+    manager = CachingFileManager(open, str(path), mode=mode)
+    assert tokenize(manager) != tokenize(manager)

@@ -124,6 +124,24 @@ def test_apply_identity() -> None:
     assert_identical(dataset, apply_identity(dataset.groupby("x")))
 
 
+def test_apply_dataarray_with_keys_coordinate_or_attribute() -> None:
+    # a DataArray with a coordinate or attribute named "keys" is not dict-like
+    array = np.arange(3)
+    with_coord = xr.DataArray(array, dims="x", coords={"keys": ("x", array)})
+    with_attr = xr.DataArray(array, dims="x", attrs={"keys": 1})
+    dataset = xr.Dataset({"y": ("x", array)})
+
+    for data_array in [with_coord, with_attr]:
+        assert_identical(data_array, apply_ufunc(identity, data_array))
+        assert_identical(data_array, np.abs(data_array))
+        assert_identical(data_array, data_array + 0)
+
+    expected = xr.Dataset({"y": ("x", 2 * array)}, coords={"keys": ("x", array)})
+    assert_identical(expected, apply_ufunc(operator.add, dataset, with_coord))
+    assert_identical(expected, dataset + with_coord)
+    assert_identical(expected, with_coord + dataset)
+
+
 def test_apply_identity_datatree() -> None:
     tree = xr.DataTree.from_dict(
         {
@@ -1801,6 +1819,36 @@ def test_vectorize_dims_empty_loop() -> None:
         apply_ufunc(func, a, b, input_core_dims=[["z"], ["z"]], vectorize=["x"])
 
 
+@pytest.mark.parametrize(
+    "use_dask",
+    [
+        pytest.param(False, id="numpy"),
+        pytest.param(True, id="dask", marks=requires_dask),
+    ],
+)
+def test_vectorize_empty_loop_new_output_dims(use_dask: bool) -> None:
+    # np.vectorize cannot create new output core dimensions on size 0 inputs
+    data_array = xr.DataArray(np.zeros((0, 3)), dims=("x", "y"))
+    if use_dask:
+        data_array = data_array.chunk()
+
+    def func(x: np.ndarray) -> np.ndarray:
+        return np.array([x.min(), x.max()])
+
+    actual = apply_ufunc(
+        func,
+        data_array,
+        input_core_dims=[["y"]],
+        output_core_dims=[["out"]],
+        vectorize=True,
+        dask="parallelized",
+        output_dtypes=[float],
+        dask_gufunc_kwargs={"output_sizes": {"out": 2}},
+    )
+    expected = xr.DataArray(np.zeros((0, 2)), dims=("x", "out"))
+    assert_identical(actual.compute(), expected)
+
+
 def test_vectorize_dims_invalid() -> None:
     a = xr.DataArray([[1.0]], dims=("x", "y"))
     with pytest.raises(ValueError, match=r"only loop over broadcast dimensions"):
@@ -2125,6 +2173,18 @@ def test_equally_weighted_cov_corr() -> None:
     assert_allclose(
         xr.corr(da, db, weights=None), xr.corr(da, db, weights=xr.DataArray(2))
     )
+
+
+@requires_dask
+def test_apply_dask_parallelized_numpy_object_array() -> None:
+    # dask can't choose automatic chunks for numpy object arrays
+    data_array = xr.DataArray([1.0, 2.0], dims="x").chunk()
+    objects = xr.DataArray(np.array(["a", None], dtype=object), dims="x")
+
+    actual = apply_ufunc(
+        lambda x, y: x, data_array, objects, dask="parallelized", output_dtypes=[float]
+    )
+    assert_identical(actual.compute(), data_array.compute())
 
 
 @requires_dask

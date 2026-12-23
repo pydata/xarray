@@ -3,7 +3,6 @@ from __future__ import annotations
 import copy
 import functools
 import itertools
-import warnings
 from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, Union, cast, override
@@ -995,11 +994,13 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
 
         # Broadcast out scalars for backwards compatibility
         # TODO: get rid of this when fixing GH2145
-        for var in other.coords:
-            if other[var].ndim == 0:
-                other[var] = (
-                    other[var].drop_vars(var).expand_dims({name: other.sizes[name]})
-                )
+        if any(other[var].ndim == 0 for var in other.coords):
+            other = other.copy(deep=False)
+            for var in other.coords:
+                if other[var].ndim == 0:
+                    other[var] = (
+                        other[var].drop_vars(var).expand_dims({name: other.sizes[name]})
+                    )
 
         # need to handle NaNs in group or elements that don't belong to any bins
         mask = codes == -1
@@ -1151,12 +1152,11 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
         from flox.xarray import xarray_reduce
 
         if "keepdims" in kwargs:
-            warnings.warn(
+            emit_user_level_warning(
                 "Reductions are applied along the grouping or resampling dimension. "
                 "Passing the 'keepdims' kwarg to reduction is not "
                 "supported and will be ignored.",
                 FutureWarning,
-                stacklevel=3,
             )
             del kwargs["keepdims"]
 
@@ -1844,12 +1844,11 @@ class DataArrayGroupByBase(GroupBy["DataArray"], DataArrayGroupbyArithmetic):
             keep_attrs = _get_keep_attrs(default=True)
 
         if "keepdims" in kwargs:
-            warnings.warn(
+            emit_user_level_warning(
                 "Reductions are applied along the grouping or resampling dimension. "
                 "Passing the 'keepdims' kwarg to reduction is not "
                 "supported and will be ignored.",
                 FutureWarning,
-                stacklevel=3,
             )
             del kwargs["keepdims"]
 
@@ -2020,12 +2019,11 @@ class DatasetGroupByBase(GroupBy["Dataset"], DatasetGroupbyArithmetic):
             keep_attrs = _get_keep_attrs(default=True)
 
         if "keepdims" in kwargs:
-            warnings.warn(
+            emit_user_level_warning(
                 "Reductions are applied along the grouping or resampling dimension. "
                 "Passing the 'keepdims' kwarg to reduction is not "
                 "supported and will be ignored.",
                 FutureWarning,
-                stacklevel=3,
             )
             del kwargs["keepdims"]
 

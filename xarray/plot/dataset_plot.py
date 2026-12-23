@@ -1,16 +1,15 @@
 from __future__ import annotations
 
 import functools
-import inspect
-import warnings
 from collections.abc import Callable, Hashable, Iterable
-from typing import TYPE_CHECKING, Any, Literal, TypeVar, overload
+from typing import TYPE_CHECKING, Any, Literal, overload
 
 from xarray.plot import dataarray_plot
 from xarray.plot.facetgrid import _easy_facetgrid
 from xarray.plot.utils import (
     _add_colorbar,
     _check_col_wrap,
+    _compute_plot_inputs,
     _get_nice_quiver_magnitude,
     _infer_meta_data,
     _process_cmap_cbar_kwargs,
@@ -163,7 +162,7 @@ levels : int or array-like, optional
     )
     def newplotfunc(
         ds: Dataset,
-        *args: Any,
+        *,
         x: Hashable | None = None,
         y: Hashable | None = None,
         u: Hashable | None = None,
@@ -195,31 +194,8 @@ levels : int or array-like, optional
         levels: ArrayLike | None = None,
         **kwargs: Any,
     ) -> Any:
-        if args:
-            # TODO: Deprecated since 2022.10:
-            msg = "Using positional arguments is deprecated for plot methods, use keyword arguments instead."
-            assert x is None
-            x = args[0]
-            if len(args) > 1:
-                assert y is None
-                y = args[1]
-            if len(args) > 2:
-                assert u is None
-                u = args[2]
-            if len(args) > 3:
-                assert v is None
-                v = args[3]
-            if len(args) > 4:
-                assert hue is None
-                hue = args[4]
-            if len(args) > 5:
-                raise ValueError(msg)
-            else:
-                warnings.warn(msg, FutureWarning, stacklevel=2)
-            del msg
-        del args
-
         _is_facetgrid = kwargs.pop("_is_facetgrid", False)
+        ds = _compute_plot_inputs(ds, [x, y, u, v, hue])
         if _is_facetgrid:  # facetgrid call
             meta_data = kwargs.pop("meta_data")
         else:
@@ -329,7 +305,7 @@ levels : int or array-like, optional
 @overload
 def quiver(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     u: Hashable | None = None,
@@ -366,7 +342,7 @@ def quiver(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def quiver(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     u: Hashable | None = None,
@@ -403,7 +379,7 @@ def quiver(
 @overload
 def quiver(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     u: Hashable | None = None,
@@ -463,7 +439,7 @@ def quiver(
     cmap_params = kwargs.pop("cmap_params")
 
     if hue:
-        args.append(ds[hue].values)
+        args.append(ds[hue].broadcast_like(dx).values)
 
         # TODO: Fix this by always returning a norm with vmin, vmax in cmap_params
         if not cmap_params["norm"]:
@@ -480,7 +456,7 @@ def quiver(
 @overload
 def streamplot(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     u: Hashable | None = None,
@@ -517,7 +493,7 @@ def streamplot(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def streamplot(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     u: Hashable | None = None,
@@ -554,7 +530,7 @@ def streamplot(
 @overload
 def streamplot(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     u: Hashable | None = None,
@@ -655,10 +631,9 @@ def streamplot(
     return hdl.lines
 
 
-F = TypeVar("F", bound=Callable)
-
-
-def _update_doc_to_dataset(dataarray_plotfunc: Callable) -> Callable[[F], F]:
+def _update_doc_to_dataset[F: Callable](
+    dataarray_plotfunc: Callable,
+) -> Callable[[F], F]:
     """Add a common docstring by reusing the DataArray one.
 
     TODO: Reduce code duplication.
@@ -704,23 +679,6 @@ def _update_doc_to_dataset(dataarray_plotfunc: Callable) -> Callable[[F], F]:
         return dataset_plotfunc
 
     return wrapper  # type: ignore[return-value]
-
-
-def _normalize_args(
-    plotmethod: str, args: tuple[Any, ...], kwargs: dict[str, Any]
-) -> dict[str, Any]:
-    from xarray.core.dataarray import DataArray
-
-    # Determine positional arguments keyword by inspecting the
-    # signature of the plotmethod:
-    locals_ = dict(
-        inspect.signature(getattr(DataArray().plot, plotmethod))
-        .bind(*args, **kwargs)
-        .arguments.items()
-    )
-    locals_.update(locals_.pop("kwargs", {}))
-
-    return locals_
 
 
 def _temp_dataarray(ds: Dataset, y: Hashable, locals_: dict[str, Any]) -> DataArray:
@@ -917,13 +875,13 @@ def scatter(
     locals_.update(locals_.pop("kwargs", {}))
     da = _temp_dataarray(ds, y, locals_)
 
-    return da.plot.scatter(*locals_.pop("args", ()), **locals_)
+    return da.plot.scatter(**locals_)
 
 
 @overload
 def lines(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
@@ -963,7 +921,7 @@ def lines(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def lines(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
@@ -1003,7 +961,7 @@ def lines(
 @overload
 def lines(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
@@ -1043,7 +1001,7 @@ def lines(
 @_update_doc_to_dataset(dataarray_plot.lines)
 def lines(
     ds: Dataset,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
@@ -1089,4 +1047,4 @@ def lines(
     locals_.update(locals_.pop("kwargs", {}))
     da = _temp_dataarray(ds, y, locals_)
 
-    return da.plot.lines(*locals_.pop("args", ()), **locals_)
+    return da.plot.lines(**locals_)

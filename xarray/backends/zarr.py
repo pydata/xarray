@@ -42,6 +42,8 @@ from xarray.namedarray.parallelcompat import guess_chunkmanager
 from xarray.namedarray.pycompat import integer_types
 
 if TYPE_CHECKING:
+    from zarr import AsyncArray
+
     from xarray.coders import CFDatetimeCoder, CFTimedeltaCoder
     from xarray.core.dataset import Dataset
     from xarray.core.datatree import DataTree
@@ -276,8 +278,15 @@ class ZarrArrayWrapper(BackendArray):
     def _getitem(self, key):
         return self._array[key]
 
+    @property
+    def _async_array(self) -> AsyncArray[Any]:
+        # public since zarr 3.1.4
+        if hasattr(self._array, "async_array"):
+            return self._array.async_array
+        return self._array._async_array
+
     async def _async_getitem(self, key):
-        async_array = self._array._async_array
+        async_array = self._async_array
         return await async_array.getitem(key)
 
     async def _async_oindex(self, key):
@@ -286,7 +295,7 @@ class ZarrArrayWrapper(BackendArray):
                 "For lazy orthogonal async indexing with zarr, zarr-python=>v3.1.2 is required"
             )
 
-        async_array = self._array._async_array
+        async_array = self._async_array
         return await async_array.oindex.getitem(key)
 
     async def _async_vindex(self, key):
@@ -295,7 +304,7 @@ class ZarrArrayWrapper(BackendArray):
                 "For lazy vectorized async indexing with zarr, zarr-python=>v3.1.2 is required"
             )
 
-        async_array = self._array._async_array
+        async_array = self._async_array
         return await async_array.vindex.getitem(key)
 
     def __getitem__(self, key):
@@ -1563,12 +1572,15 @@ def open_zarr(
         stored, or a path or URL to a Zarr Group.
     group : str, optional
         Group path. (a.k.a. `path` in zarr terminology.)
-    chunks : int, dict, "auto" or None, optional
+    chunks : int, dict, "auto", "preserve" or None, optional
         Used to load the data into dask arrays. Default behavior is to use
         ``chunks={}`` if dask is available, otherwise ``chunks=None``.
 
-        - ``chunks='auto'`` will use dask ``auto`` chunking taking into account the
+        - ``chunks="auto"`` will use dask ``auto`` chunking taking into account the
           engine preferred chunks.
+        - ``chunks="preserve"`` will use a chunking scheme that never splits encoded
+          chunks. If encoded chunks are small then "preserve" takes multiples of them
+          starting with the last dimension to take advantage of c-ordered linearization.
         - ``chunks=None`` skips using dask. This uses xarray's internally private
           :ref:`lazy indexing classes <internal-design.lazy-indexing>`,
           but data is eagerly loaded into memory as numpy arrays when accessed.
