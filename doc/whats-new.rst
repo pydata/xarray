@@ -350,6 +350,12 @@ Bug Fixes
   when it is evicted from the file cache while dask reads other files, no longer
   raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Writing a list of strings as an attribute to a netCDF-3 file now raises a
+  clear ``ValueError``, instead of a ``KeyError`` from scipy, an ``OSError``
+  from netCDF4, or (for lists of bytes with scipy) silently keeping only the
+  first value. A list with a single string is written as that string
+  (:issue:`7608`).
+  By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
 
 Documentation
 ~~~~~~~~~~~~~
