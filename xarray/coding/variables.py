@@ -284,6 +284,25 @@ def _encode_unsigned_fill_value(
     return new_fill
 
 
+def _float_to_integer(data: Any, dtype: np.dtype, unsigned: Any) -> Any:
+    """Cast rounded floating point data to the integers that are stored for them."""
+    if data.dtype.itemsize < 4:
+        # the limits below don't fit in half precision
+        data = duck_array_ops.astype(data, np.float32)
+    # Casting a float that is out of range for the integer dtype is undefined, and with
+    # "_Unsigned" that is common: 200.0 has to become -56 in an int8. Integers wrap
+    # around as needed, so go through int64, after moving the upper half of uint64 into it.
+    in_range = data
+    if dtype.itemsize == 8:
+        in_range = duck_array_ops.where(data < 2.0**63, data, data - 2.0**64)
+    # The largest integer can have been rounded up as a float: 2**64 - 1 became 2**64.
+    is_unsigned = unsigned == "true" or (dtype.kind == "u" and unsigned != "false")
+    rounded_up = data == 2.0 ** (8 * dtype.itemsize - (0 if is_unsigned else 1))
+    integers = duck_array_ops.astype(in_range, np.int64)
+    integers = integers - duck_array_ops.astype(rounded_up, np.int64)
+    return duck_array_ops.astype(integers, dtype)
+
+
 class CFMaskCoder(VariableCoder):
     """Mask or unmask fill values according to CF conventions."""
 
@@ -304,7 +323,8 @@ class CFMaskCoder(VariableCoder):
         # https://docs.unidata.ucar.edu/nug/current/best_practices.html#bp_Unsigned-Data
         #     "_Unsigned = "true" to indicate that
         #      integer data should be treated as unsigned"
-        has_unsigned = encoding.get("_Unsigned") is not None
+        unsigned = encoding.get("_Unsigned", attrs.get("_Unsigned"))
+        has_unsigned = unsigned is not None
         fv = encoding.get("_FillValue")
         mv = encoding.get("missing_value")
         fill_value = None
@@ -312,7 +332,7 @@ class CFMaskCoder(VariableCoder):
         fv_exists = fv is not None
         mv_exists = mv is not None
 
-        if not fv_exists and not mv_exists:
+        if not fv_exists and not mv_exists and not has_unsigned:
             return variable
 
         if fv_exists and mv_exists and not duck_array_ops.allclose_or_equiv(fv, mv):
@@ -352,8 +372,22 @@ class CFMaskCoder(VariableCoder):
 
         # apply fillna
         if fill_value is not None and not pd.isnull(fill_value):
+            if has_unsigned and data.dtype.kind == "f" and dtype.kind in "iu":
+                # cast the data first, the fill value is already what has to be stored
+                valid = duck_array_ops.notnull(data)
+                data = duck_array_ops.around(duck_array_ops.fillna(data, 0))
+                data = _float_to_integer(data, dtype, unsigned)
+                data = duck_array_ops.where(valid, data, fill_value)
+            elif has_unsigned and data.dtype.kind in "iu" and dtype.kind in "iu":
+                # integers have no missing values, except for NaT. Cast them as well before
+                # they meet the fill value: the common type of uint64 and int64 is float64
+                integers = duck_array_ops.astype(data, dtype, copy=False)
+                if _is_time_like(attrs.get("units")):
+                    is_nat = data == np.iinfo(np.int64).min
+                    integers = duck_array_ops.where(is_nat, fill_value, integers)
+                data = integers
             # special case DateTime to properly handle NaT
-            if _is_time_like(attrs.get("units")):
+            elif _is_time_like(attrs.get("units")):
                 if data.dtype.kind in "iu":
                     data = duck_array_ops.where(
                         data != np.iinfo(np.int64).min, data, fill_value
@@ -371,21 +405,13 @@ class CFMaskCoder(VariableCoder):
             else:
                 data = duck_array_ops.fillna(data, fill_value)
 
-        if fill_value is not None and has_unsigned:
+        if has_unsigned:
+            if attrs.get("_Unsigned") == unsigned:
+                # already added by hand, which was needed without a fill value
+                encoding.pop("_Unsigned", None)
             pop_to(encoding, attrs, "_Unsigned")
-            # XXX: Is this actually needed? Doesn't the backend handle this?
-            # two-stage casting to prevent undefined cast from float to unsigned int
-            # first float -> int with corresponding itemsize
-            # second int -> int/uint to final itemsize
-            signed_dtype = np.dtype(f"i{data.itemsize}")
-            data = duck_array_ops.astype(
-                duck_array_ops.astype(
-                    duck_array_ops.around(data), signed_dtype, copy=False
-                ),
-                dtype,
-                copy=False,
-            )
-            attrs["_FillValue"] = fill_value
+            if fill_value is not None:
+                attrs["_FillValue"] = fill_value
 
         return Variable(dims, data, attrs, encoding, fastpath=True)
 
@@ -684,6 +710,8 @@ class NonStringCoder(VariableCoder):
                             SerializationWarning,
                         )
                     data = duck_array_ops.round(data)
+                    if "_Unsigned" in attrs and data.dtype.kind == "f":
+                        data = _float_to_integer(data, dtype, attrs["_Unsigned"])
                 data = duck_array_ops.astype(data, dtype=dtype)
             return Variable(dims, data, attrs, encoding, fastpath=True)
         else:
