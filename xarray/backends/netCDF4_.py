@@ -95,10 +95,12 @@ class BaseNetCDF4Array(BackendArray):
 
     def __setitem__(self, key, value):
         with self.datastore.lock:
-            data = self.get_array(needs_lock=False)
-            data[key] = value
-            if self.datastore.autoclose:
-                self.datastore.close(needs_lock=False)
+            try:
+                data = self.get_array(needs_lock=False)
+                data[key] = value
+            finally:
+                if self.datastore.autoclose:
+                    self.datastore.close(needs_lock=False)
 
     def get_array(self, needs_lock=True):
         raise NotImplementedError("Virtual Method")

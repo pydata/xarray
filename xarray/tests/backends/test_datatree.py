@@ -342,12 +342,9 @@ class NetCDFIOBase:
         original_dt = simple_datatree.chunk()
         result = original_dt.to_netcdf(filepath, engine=self.engine, compute=False)
 
-        if not ON_WINDOWS:
-            # File at filepath is not closed until .compute() is called. On
-            # Windows, this means we can't open it yet.
-            with open_datatree(filepath, engine=self.engine) as in_progress_dt:
-                assert in_progress_dt.isomorphic(original_dt)
-                assert not in_progress_dt.equals(original_dt)
+        with open_datatree(filepath, engine=self.engine) as in_progress_dt:
+            assert in_progress_dt.isomorphic(original_dt)
+            assert not in_progress_dt.equals(original_dt)
 
         result.compute()
         with open_datatree(filepath, engine=self.engine) as written_dt:

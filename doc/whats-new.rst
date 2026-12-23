@@ -352,8 +352,9 @@ Bug Fixes
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 - :py:meth:`Dataset.to_netcdf`, :py:meth:`DataArray.to_netcdf`,
   :py:meth:`DataTree.to_netcdf` and :py:func:`save_mfdataset` no longer leave the
-  file open if computing a dask array fails, so that it can be written again
-  (:issue:`12148`).
+  file open if computing a dask array fails, so that it can be written again. With
+  ``compute=False``, the ``netcdf4`` and ``h5netcdf`` engines now open and close
+  the file for each written chunk (:issue:`12148`).
   By `Viranshul Panchal <https://github.com/Viranshul-P>`_.
 
 Documentation

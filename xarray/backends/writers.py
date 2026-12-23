@@ -404,7 +404,7 @@ def to_netcdf(
     # sanitize unlimited_dims
     unlimited_dims = _sanitize_unlimited_dims(dataset, unlimited_dims)
 
-    autoclose = _get_netcdf_autoclose(dataset, engine)
+    autoclose = _get_netcdf_autoclose(dataset, engine, compute)
 
     if normalized_path is None:
         if not compute:
@@ -635,7 +635,7 @@ def save_mfdataset(
         for store in stores:
             if compute:
                 store.close()
-            else:
+            elif not getattr(store, "autoclose", False):
                 store.sync()
 
     if not compute:
@@ -864,7 +864,10 @@ def _datatree_to_netcdf(
     have_chunks = any(
         v.chunks is not None for node in dt.subtree for v in node.variables.values()
     )
-    autoclose = have_chunks and scheduler in ["distributed", "multiprocessing"]
+    autoclose = have_chunks and (
+        # see _get_netcdf_autoclose
+        scheduler in ["distributed", "multiprocessing"] or not compute
+    )
 
     root_store = get_writable_netcdf_store(
         target,
@@ -908,7 +911,7 @@ def _datatree_to_netcdf(
     finally:
         if compute:
             root_store.close()
-        else:
+        elif not autoclose:
             root_store.sync()
 
     if filepath is None:
@@ -1022,7 +1025,9 @@ def _prevent_reopen(store: Any) -> None:
             store._manager.prevent_reopen()
 
 
-def _get_netcdf_autoclose(dataset: Dataset, engine: T_NetcdfEngine) -> bool:
+def _get_netcdf_autoclose(
+    dataset: Dataset, engine: T_NetcdfEngine, compute: bool
+) -> bool:
     """Determine whether to close files after each write operation."""
     scheduler = get_dask_scheduler()
     have_chunks = any(v.chunks is not None for v in dataset.variables.values())
@@ -1033,4 +1038,6 @@ def _get_netcdf_autoclose(dataset: Dataset, engine: T_NetcdfEngine) -> bool:
             f"Writing netCDF files with the {engine} backend "
             f"is not currently supported with dask's {scheduler} scheduler"
         )
-    return autoclose
+    # A delayed write has no way to close the file if another task fails (GH12148).
+    # scipy can't close files after each write.
+    return autoclose or (have_chunks and not compute and engine != "scipy")

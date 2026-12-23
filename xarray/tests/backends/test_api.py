@@ -2258,7 +2258,7 @@ def test_open_dataset_from_open_file_random_names(
 
 
 @requires_dask
-@pytest.mark.parametrize("compute", [True])
+@pytest.mark.parametrize("compute", [True, False])
 @pytest.mark.parametrize("method", ["dataset", "datatree", "mfdataset"])
 @pytest.mark.parametrize(
     "engine",
