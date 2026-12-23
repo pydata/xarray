@@ -101,7 +101,7 @@ Breaking Changes
   (:issue:`11721`, :pull:`12110`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 - ``cftime_range``, deprecated since v2025.03.0, has been removed. Use
-  :py:func:`date_range` with ``use_cftime=True`` instead (:issue:`11721`).
+  :py:func:`date_range` with ``use_cftime=True`` instead (:issue:`11721`, :pull:`12151`).
   By `Senanur Çetin <https://github.com/senanurcetin>`_.
 
 
