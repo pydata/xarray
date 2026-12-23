@@ -284,7 +284,7 @@ def _encode_unsigned_fill_value(
     return new_fill
 
 
-def _float_to_integer(data: Any, dtype: np.dtype, unsigned: str) -> Any:
+def _float_to_integer(data: Any, dtype: np.dtype, unsigned: Any) -> Any:
     """Cast rounded floating point data to the integers that are stored for them."""
     if data.dtype.itemsize < 4:
         # the limits below don't fit in half precision
