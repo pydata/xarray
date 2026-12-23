@@ -39,6 +39,7 @@ from xarray.core.indexing import (
 from xarray.core.types import T_DuckArray
 from xarray.core.utils import NDArrayMixin
 from xarray.core.variable import as_compatible_data, as_variable
+from xarray.namedarray.core import NamedArray
 from xarray.tests import (
     DuckArrayWrapper,
     IndexableArray,
@@ -2516,6 +2517,44 @@ class TestVariableWithDask(VariableSubclassobjects):
         blocked = unblocked.chunk(dim_0=3, dim_1=3)
         assert blocked.chunks == ((3,), (3, 1))
         assert blocked.data.name != first_dask_name
+
+    @pytest.mark.parametrize("cls", [NamedArray, Variable])
+    @pytest.mark.parametrize(
+        ("chunks", "expected"),
+        [
+            ("preserve", ((2, 2, 2, 2), (8,))),
+            ({"x": "preserve", "y": "preserve"}, ((2, 2, 2, 2), (8,))),
+            ({"y": "preserve"}, ((2, 2, 2, 2), (8,))),
+            ({"x": 4, "y": "preserve"}, ((4, 4), (4, 4))),
+            ({"x": -1, "y": "preserve"}, ((8,), (2, 2, 2, 2))),
+        ],
+    )
+    def test_chunk_preserve(
+        self,
+        cls: type[NamedArray[Any, Any, Any]],
+        chunks: str | dict[str, int | str],
+        expected: tuple[tuple[int, ...], ...],
+    ) -> None:
+        import dask
+
+        array = cls(("x", "y"), np.arange(64.0).reshape(8, 8)).chunk({"x": 2, "y": 2})
+        # the target size is 16 elements
+        with dask.config.set({"array.chunk-size": "128B"}):
+            actual = array.chunk(chunks)
+            from_dataarray = DataArray(array.data, dims=("x", "y")).chunk(chunks)
+        assert type(actual) is cls
+        assert actual.chunks == expected
+        assert actual.chunks == from_dataarray.chunks
+        assert_array_equal(actual.to_numpy(), array.to_numpy())
+
+    @pytest.mark.parametrize("cls", [NamedArray, Variable])
+    def test_chunk_preserve_not_chunked(
+        self, cls: type[NamedArray[Any, Any, Any]]
+    ) -> None:
+        array = cls(("x", "y"), np.ones((3, 4)))
+        assert array.chunk("preserve").chunks == ((3,), (4,))
+        assert array.chunk({"x": "preserve", "y": 2}).chunks == ((3,), (2, 2))
+        assert cls((), np.array(1)).chunk("preserve").chunks == ()
 
     @pytest.mark.skip
     def test_0d_object_array_with_list(self):

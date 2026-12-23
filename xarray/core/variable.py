@@ -2974,9 +2974,12 @@ class Variable(
 
         Parameters
         ----------
-        chunks : int, tuple or dict, optional
-            Chunk sizes along each dimension, e.g., ``5``, ``(5, 5)`` or
+        chunks : int, "auto", "preserve", tuple or dict, optional
+            Chunk sizes along each dimension, e.g., ``5``, ``"auto"``, ``(5, 5)`` or
             ``{'x': 5, 'y': 5}``.
+            ``"preserve"`` never splits existing chunks, but combines them into larger
+            chunks close to the target size (dask's ``array.chunk-size``). Data that is
+            not chunked yet becomes a single chunk.
         name : str, optional
             Used to generate the name for this array in the internal dask
             graph. Does not need not be unique.
