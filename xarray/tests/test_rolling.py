@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import numpy as np
@@ -8,12 +9,15 @@ import pytest
 
 import xarray as xr
 from xarray import DataArray, Dataset, set_options
+from xarray.computation import rolling_timedelta
 from xarray.tests import (
     assert_allclose,
     assert_equal,
     assert_identical,
     dask_array_api,
+    raise_if_dask_computes,
     requires_bottleneck,
+    requires_cftime,
     requires_dask,
     requires_numbagg,
 )
@@ -708,6 +712,314 @@ class TestDataArrayRolling:
             match="Passing the 'keepdims' kwarg to reduction is not supported and will be ignored.",
         ):
             getattr(da.rolling(x=3), func)(keepdims=True)
+
+
+class TestTimedeltaRolling:
+    # GH3216
+    @pytest.fixture
+    def da(self) -> DataArray:
+        # irregular and repeated time steps, and a gap longer than the windows
+        minutes = [0, 10, 10, 10, 35, 60, 61, 90, 300, 301, 330, 361]
+        time = pd.Timestamp("2000-01-01") + pd.to_timedelta(minutes, "min")
+        rng = np.random.default_rng(0)
+        data = rng.normal(size=(3, len(time)))
+        data[0, [1, 4, 5, 8]] = np.nan
+        data[1] = np.nan
+        return DataArray(
+            data, dims=("x", "time"), coords={"time": time}, attrs={"a": 1}, name="foo"
+        )
+
+    @pytest.mark.parametrize(
+        "name", ["sum", "mean", "min", "max", "count", "std", "var"]
+    )
+    @pytest.mark.parametrize("window", ["1min", "30min", "1h", "10h"])
+    @pytest.mark.parametrize("min_periods", [None, 1, 3])
+    def test_pandas_compat(
+        self,
+        da: DataArray,
+        name: str,
+        window: str,
+        min_periods: int | None,
+        use_dask: bool,
+    ) -> None:
+        kwargs = {"ddof": 1} if name in ["std", "var"] else {}
+        df = pd.DataFrame(da.values.T, index=da["time"].to_index())
+        rolling = df.rolling(window, min_periods=min_periods)
+        values = getattr(rolling, name)(**kwargs).to_numpy().T
+        if name == "count":
+            # pandas doesn't mask windows without any valid value by default
+            values = np.where(values >= (min_periods or 1), values, np.nan)
+        expected = da.copy(data=values)
+
+        if use_dask:
+            # includes chunks that are smaller than the windows
+            da = da.chunk(x=2, time=(1, 2, 5, 4))
+        rolling_obj = da.rolling(time=window, min_periods=min_periods)
+        actual = getattr(rolling_obj, name)(**kwargs)
+        assert actual.chunks == da.chunks
+        assert_allclose(actual, expected)
+        assert actual.name == da.name
+        assert actual.attrs == da.attrs
+
+        ds = da.to_dataset(name="a").assign(b=("y", [10, 20]))
+        rolling_ds = ds.rolling(time=window, min_periods=min_periods)
+        actual_ds = getattr(rolling_ds, name)(**kwargs)
+        assert_identical(actual_ds["a"].variable, actual.variable)
+        assert_equal(actual_ds["b"], ds["b"])
+
+    @pytest.mark.parametrize("name", ["sum", "mean", "min", "max", "prod", "var"])
+    @pytest.mark.parametrize(
+        "calendar", [None, pytest.param("noleap", marks=requires_cftime)]
+    )
+    def test_vs_iter(self, name: str, calendar: str | None, use_dask: bool) -> None:
+        # unlike in pandas, infinite values are not missing
+        data = [1e16, 1.0, np.nan, 2.0, np.inf, 3.0, -np.inf, 4.0, 5.0, 6.0, 7.0]
+        time = xr.date_range(
+            "2001-02-25", periods=11, calendar=calendar or "standard", use_cftime=None
+        )
+        da = DataArray(data, coords={"time": time})
+        windows = [window for _, window in da.rolling(time="3D")]
+        assert [window.sizes["time"] for window in windows] == [1, 2] + [3] * 9
+        with np.errstate(invalid="ignore"):
+            expected = [getattr(window, name)("time").item() for window in windows]
+
+        if use_dask:
+            da = da.chunk(time=3)
+        actual = getattr(da.rolling(time="3D"), name)()
+        np.testing.assert_allclose(actual, expected)
+
+    @requires_dask
+    def test_lazy(self, da: DataArray) -> None:
+        with raise_if_dask_computes():
+            actual = da.chunk(time=2).rolling(time="1h").mean()
+        # each window is reduced on its own, so the chunks don't matter
+        assert_identical(actual.compute(), da.rolling(time="1h").mean())
+
+    @pytest.mark.parametrize(
+        "window",
+        [
+            timedelta(hours=1),
+            np.timedelta64(1, "h"),
+            pd.Timedelta(hours=1),
+            pd.offsets.Hour(1),
+            "60min",
+            "h",
+        ],
+    )
+    def test_window_types(self, da: DataArray, window: Any) -> None:
+        expected = da.rolling(time="1h").sum()
+        assert_identical(da.rolling(time=window).sum(), expected)
+        assert_identical(da.rolling({"time": window}).sum(), expected)
+        assert repr(da.rolling(time=window)) == (
+            "DataArrayRolling [time->0 days 01:00:00]"
+        )
+
+    def test_timedelta_coord(self, da: DataArray) -> None:
+        expected = da.rolling(time="1h").sum()
+        lead_time = da["time"] - da["time"][0]
+        actual = da.assign_coords(time=lead_time).rolling(time="1h").sum()
+        np.testing.assert_array_equal(actual, expected)
+
+    @pytest.mark.parametrize(
+        "window, expected", [("1ns", 1), ("1100ms", 2), ("1500ms", 2), ("2s", 2)]
+    )
+    def test_window_finer_than_coord(self, window: str, expected: int) -> None:
+        time = np.arange(4).astype("datetime64[s]")
+        da = DataArray(np.ones(4), coords={"time": time})
+        assert da.rolling(time=window).count()[-1] == expected
+
+    @pytest.mark.parametrize("dtype", ["datetime64[ns]", "timedelta64[ns]"])
+    @pytest.mark.parametrize(
+        "days, expected",
+        [
+            (1, [1, 2, 3, 4]),
+            (10950, [1, 3, 3, 4]),
+            # longer than the largest timedelta64[ns]
+            (180000, [1, 3, 6, 7]),
+            (365000, [1, 3, 6, 10]),
+        ],
+    )
+    def test_window_out_of_bounds(
+        self, dtype: str, days: int, expected: list[int]
+    ) -> None:
+        # the first and last labels are the smallest and largest valid integers
+        day = 86400 * 10**9
+        ticks = np.array([-(2**63) + 1, -(2**63) + 366 * day, 0, 2**63 - 1])
+        da = DataArray([1.0, 2.0, 3.0, 4.0], coords={"time": ticks.astype(dtype)})
+        actual = da.rolling(time=timedelta(days=days)).sum()
+        np.testing.assert_array_equal(actual, expected)
+
+    @pytest.mark.parametrize("name", ["count", "mean", "std"])
+    @pytest.mark.parametrize("dims", [("time", "x"), ("x", "time"), ("x", "time", "y")])
+    @pytest.mark.parametrize("batch_size", [1, 40])
+    def test_batches(
+        self,
+        name: str,
+        dims: tuple[str, ...],
+        batch_size: int,
+        use_dask: bool,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        sizes = {"time": 12, "x": 7, "y": 5}
+        data = np.random.default_rng(0).normal(size=[sizes[dim] for dim in dims])
+        time = pd.date_range("2000-01-01", periods=12, freq="25min")
+        da = DataArray(data, dims=dims, coords={"time": time})
+        chunked = da.chunk(time=5) if use_dask else da
+        with monkeypatch.context() as m:
+            m.setattr(rolling_timedelta, "_BATCH_SIZE", batch_size)
+            # compute this first, as uninitialized memory could contain earlier results
+            actual = getattr(chunked.rolling(time="1h"), name)().compute()
+        assert_identical(actual, getattr(da.rolling(time="1h"), name)())
+
+    @pytest.mark.parametrize(
+        "dtype, expected",
+        [(bool, "f8"), ("i2", "f8"), ("i8", "f8"), ("f4", "f4"), ("f8", "f8")],
+    )
+    @pytest.mark.parametrize("name", ["sum", "mean", "max", "std"])
+    def test_dtype(
+        self, da: DataArray, dtype: Any, expected: str, name: str, use_dask: bool
+    ) -> None:
+        da = (da.fillna(0) * 10).astype(dtype)
+        if use_dask:
+            da = da.chunk(time=5)
+        actual = getattr(da.rolling(time="1h"), name)()
+        assert actual.dtype == actual.compute().dtype == np.dtype(expected)
+
+    def test_float16(self, da: DataArray, use_dask: bool) -> None:
+        # the sum of each window is larger than the maximum of float16
+        da = da.copy(data=np.full(da.shape, 40000, dtype="f2"))
+        obj = da.chunk(time=5) if use_dask else da
+        assert_identical(obj.rolling(time="10h").mean().compute(), da)
+
+    def test_ddof(self) -> None:
+        time = pd.date_range("2000-01-01", periods=4)
+        da = DataArray([1.0, 2.0, 4.0, 8.0], coords={"time": time})
+        actual = da.rolling(time="3D").var(ddof=2)
+        expected = da.to_series().rolling("3D").var(ddof=2)
+        np.testing.assert_allclose(actual, expected)
+
+    @pytest.mark.parametrize("name", ["mean", "count"])
+    def test_keep_attrs(self, da: DataArray, name: str) -> None:
+        da.encoding = {"scale_factor": 10}
+        for obj in (da, da.to_dataset(name="a").assign_attrs(b=2)):
+            rolling_obj = obj.rolling(time="1h")
+            assert getattr(rolling_obj, name)().attrs == obj.attrs
+            assert getattr(rolling_obj, name)(keep_attrs=False).attrs == {}
+            with set_options(keep_attrs=False):
+                assert getattr(rolling_obj, name)().attrs == {}
+        assert da.rolling(time="1h").max().encoding == {}
+
+    @pytest.mark.parametrize(
+        ["name", "kwarg"],
+        [
+            ("sum", "dim"),
+            ("sum", "ddof"),
+            ("mean", "min_count"),
+            ("max", "min_count"),
+            ("std", "min_count"),
+        ],
+    )
+    def test_invalid_kwargs(
+        self, da: DataArray, name: str, kwarg: str, use_dask: bool
+    ) -> None:
+        # without computing dask arrays
+        da = da.chunk() if use_dask else da
+        with pytest.raises(TypeError, match=f"unexpected keyword arguments: {kwarg}"):
+            getattr(da.rolling(time="1h"), name)(**{kwarg: 1})
+
+    @pytest.mark.parametrize("name", ["sum", "prod"])
+    @pytest.mark.parametrize("min_count", [None, 0, 2, 4])
+    @pytest.mark.parametrize("skipna", [None, True, False])
+    @pytest.mark.parametrize("data", [[1.0, np.nan, 3.0, 4.0, np.nan], [1, 2, 3, 4, 5]])
+    def test_min_count(
+        self,
+        name: str,
+        min_count: int | None,
+        skipna: bool | None,
+        data: list[float],
+        use_dask: bool,
+    ) -> None:
+        time = pd.date_range("2000-01-01", periods=5)
+        da = DataArray(data, coords={"time": time})
+        kwargs = {"min_count": min_count, "skipna": skipna}
+        expected = [
+            getattr(window, name)("time", **kwargs).item()
+            for _, window in da.rolling(time="3D")
+        ]
+
+        if use_dask:
+            da = da.chunk(time=2)
+        actual = getattr(da.rolling(time="3D"), name)(**kwargs)
+        np.testing.assert_array_equal(actual, expected)
+        actual_ds = getattr(da.to_dataset(name="a").rolling(time="3D"), name)(**kwargs)
+        assert_equal(actual_ds["a"].variable, actual.variable)
+
+    def test_min_count_and_min_periods(self) -> None:
+        # windows need enough valid values for both
+        time = pd.date_range("2000-01-01", periods=4)
+        da = DataArray([1.0, 2.0, 3.0, 4.0], coords={"time": time})
+        nan = np.nan
+        for min_periods, min_count, expected in [
+            (1, 2, [nan, 3, 6, 9]),
+            (3, 2, [nan, nan, 6, 9]),
+            (2, 3, [nan, nan, 6, 9]),
+        ]:
+            rolling_obj = da.rolling(time="3D", min_periods=min_periods)
+            np.testing.assert_array_equal(
+                rolling_obj.sum(min_count=min_count), expected
+            )
+
+    def test_skipna(self) -> None:
+        time = pd.date_range("2000-01-01", periods=4)
+        da = DataArray([1.0, np.nan, 3.0, 4.0], coords={"time": time})
+        rolling_obj = da.rolling(time="2D")
+        np.testing.assert_array_equal(rolling_obj.sum(skipna=True), [1, 1, 3, 7])
+        for skipna in [False, np.False_]:
+            np.testing.assert_array_equal(
+                rolling_obj.sum(skipna=skipna), [1, np.nan, np.nan, 7]
+            )
+
+    @pytest.mark.parametrize("size", [0, 1])
+    def test_small(self, da: DataArray, size: int, use_dask: bool) -> None:
+        da = da.isel(time=slice(size))
+        if use_dask:
+            da = da.chunk()
+        assert_identical(da.rolling(time="1h").mean().compute(), da.compute())
+
+    @pytest.mark.parametrize("window", ["0h", "-1h", np.timedelta64("NaT", "s")])
+    def test_not_positive(self, da: DataArray, window: Any) -> None:
+        with pytest.raises(ValueError, match="window must be > 0"):
+            da.rolling(time=window)
+
+    @pytest.mark.parametrize("window", ["5ME", "foo", "3", pd.offsets.MonthEnd(1)])
+    def test_not_a_fixed_duration(self, da: DataArray, window: Any) -> None:
+        with pytest.raises(ValueError, match=f"window {window!r} can't be converted"):
+            da.rolling(time=window)
+
+    def test_invalid_coord(self, da: DataArray) -> None:
+        for obj in (da, da.to_dataset()):
+            with pytest.raises(ValueError, match="to be sorted in increasing order"):
+                obj.isel(time=slice(None, None, -1)).rolling(time="1h")
+            with pytest.raises(TypeError, match="datetime-like coordinate along 'x'"):
+                obj.rolling(x="1h")
+        missing = da["time"].where(da["time"] != da["time"][-1])
+        with pytest.raises(ValueError, match="without missing values"):
+            da.assign_coords(time=missing).rolling(time="1h")
+
+    def test_not_implemented(self, da: DataArray) -> None:
+        with pytest.raises(NotImplementedError, match="along one dimension"):
+            da.rolling(time="1h", x=2)
+        with pytest.raises(NotImplementedError, match="center=True"):
+            da.rolling(time="1h", center=True)
+        rolling_obj = da.rolling(time="1h")
+        with pytest.raises(NotImplementedError, match="median doesn't support"):
+            rolling_obj.median()
+        with pytest.raises(NotImplementedError, match="Iterate over the rolling"):
+            rolling_obj.construct("window")
+        with pytest.raises(NotImplementedError, match="Iterate over the rolling"):
+            rolling_obj.reduce(np.nansum)
+        with pytest.raises(NotImplementedError, match="dtype datetime64"):
+            da["time"].rolling(time="1h").max()
 
 
 @requires_numbagg

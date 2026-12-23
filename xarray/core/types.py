@@ -366,6 +366,9 @@ ResampleCompatible: TypeAlias = (  # noqa: UP040
     str | datetime.timedelta | pd.Timedelta | pd.offsets.BaseOffset
 )
 
+# also used in isinstance checks
+TimedeltaWindow: TypeAlias = ResampleCompatible | np.timedelta64  # noqa: UP040
+
 
 class Closable(Protocol):
     def close(self) -> None: ...

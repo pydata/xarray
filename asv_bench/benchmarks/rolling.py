@@ -113,6 +113,22 @@ class RollingDask(Rolling):
         self.da_long = self.da_long.chunk({"x": 10000})
 
 
+class RollingTimedelta:
+    def setup(self, *args, **kwargs):
+        # irregular time steps of 1 s on average
+        steps = np.random.default_rng(0).exponential(1e9, size=long_nx)
+        time = pd.Timestamp("2000-01-01") + pd.to_timedelta(np.cumsum(steps))
+        self.da = xr.DataArray(randn_long, coords={"time": time}, dims="time")
+
+    @parameterize({"func": ["mean", "max", "std"], "window_": ["10s", "1h"]})
+    def time_rolling(self, func, window_):
+        getattr(self.da.rolling(time=window_), func)().load()
+
+    @parameterize({"func": ["mean", "max", "std"], "window_": ["10s", "1h"]})
+    def peakmem_rolling(self, func, window_):
+        getattr(self.da.rolling(time=window_), func)().load()
+
+
 class Cumulative:
     # cumulative windows span the whole dimension, so the reductions without
     # bottleneck scale quadratically with its size

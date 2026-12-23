@@ -38,6 +38,11 @@ New Features
   :py:class:`DataArray`, :py:class:`Dataset` and :py:class:`DataTree`, instead
   of raising a ``TypeError`` (:pull:`11985`).
   By `Sam Evans <https://github.com/Sevans711>`_.
+- :py:meth:`DataArray.rolling` and :py:meth:`Dataset.rolling` now accept a duration as
+  window along a sorted datetime-like coordinate, e.g. ``da.rolling(time="1h").mean()``.
+  Like in pandas, irregular time steps lead to windows with a varying number of values
+  (:issue:`3216`).
+  By `Abhay Mettu <https://github.com/abhaymettu>`_.
 
 
 Breaking Changes

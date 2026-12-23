@@ -115,6 +115,7 @@ if TYPE_CHECKING:
         T_ChunkDimFreq,
         T_ChunksFreq,
         T_Xarray,
+        TimedeltaWindow,
         ZarrStoreLike,
     )
     from xarray.groupers import Grouper, Resampler
@@ -7649,10 +7650,10 @@ class DataArray(
 
     def rolling(
         self,
-        dim: Mapping[Any, int] | None = None,
+        dim: Mapping[Any, int | TimedeltaWindow] | None = None,
         min_periods: int | None = None,
         center: bool | Mapping[Any, bool] = False,
-        **window_kwargs: int,
+        **window_kwargs: int | TimedeltaWindow,
     ) -> DataArrayRolling:
         """Return a rolling window object for DataArrays.
 
@@ -7660,11 +7661,18 @@ class DataArray(
         ----------
         dim : dict, optional
             Mapping from the dimension name to create the rolling iterator
-            along (e.g. `time`) to its moving window size.
+            along (e.g. `time`) to its moving window size, either a number of
+            rows or a duration, e.g. ``"1h"`` or ``pd.Timedelta(hours=1)``.
+            With a duration, the window at each label contains the rows in
+            ``(label - duration, label]``, like in pandas, up to the current row
+            if labels are repeated. This requires a sorted datetime-like
+            coordinate, and is only supported along one dimension and without
+            ``center``.
         min_periods : int or None, default: None
             Minimum number of observations in window required to have a value
             (otherwise result is NA). The default, None, is equivalent to
-            setting min_periods equal to the size of the window.
+            setting min_periods equal to the size of the window, or to 1 if
+            the window is a duration.
         center : bool or Mapping to int, default: False
             Set the labels at the center of the window. The default, False,
             sets the labels at the right edge of the window.
@@ -7715,6 +7723,18 @@ class DataArray(
         array([ 1.,  2.,  3.,  4.,  5.,  6.,  7.,  8.,  9., 10.])
         Coordinates:
           * time     (time) datetime64[us] 80B 2000-01-15 2000-02-15 ... 2000-10-15
+
+        Use a duration as window if the time steps are irregular:
+
+        >>> time = pd.to_datetime(
+        ...     ["2000-01-01 00:00", "2000-01-01 00:30", "2000-01-01 02:00"]
+        ... )
+        >>> da = xr.DataArray([1.0, 2.0, 3.0], coords={"time": time})
+        >>> da.rolling(time="1h").sum()
+        <xarray.DataArray (time: 3)> Size: 24B
+        array([1., 3., 3.])
+        Coordinates:
+          * time     (time) datetime64[us] 24B 2000-01-01 ... 2000-01-01T02:00:00
         """
         from xarray.computation.rolling import DataArrayRolling
 
