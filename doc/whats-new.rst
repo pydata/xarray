@@ -42,6 +42,11 @@ New Features
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
+- :py:meth:`DataArray.to_dataset` now raises a ``ValueError`` when the
+  resulting variable name matches a dimension without a same-named
+  coordinate, preventing ambiguous Dataset construction. Supply a different
+  ``name`` to resolve the conflict (:issue:`4512`).
+  By `Nikolaos Karkanis <https://github.com/nick-kar>`_.
 - The cftime frequency aliases deprecated in v2023.11.0 (``"Y"`` in
   v2024.01.1) now raise a ``ValueError``, e.g. in :py:func:`date_range`,
   ``resample`` and :py:meth:`CFTimeIndex.shift`, as they do in pandas 3. Use the

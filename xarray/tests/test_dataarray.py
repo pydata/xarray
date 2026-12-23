@@ -4358,6 +4358,18 @@ class TestDataArray:
         with pytest.raises(TypeError):
             actual = named.to_dataset("bar")
 
+    @pytest.mark.parametrize("array_name, name", [("x", None), ("other", "x")])
+    def test_to_dataset_dimension_name_collision(
+        self, array_name: str, name: str | None
+    ) -> None:
+        # GH4512
+        array = DataArray([1, 2], dims="x", name=array_name)
+        with pytest.raises(ValueError, match="same name as one of its dimensions"):
+            array.to_dataset(name=name)
+
+        expected = Dataset({"values": ("x", [1, 2])})
+        assert_identical(array.to_dataset(name="values"), expected)
+
     def test_to_dataset_split(self) -> None:
         array = DataArray(
             [[1, 2], [3, 4], [5, 6]],
