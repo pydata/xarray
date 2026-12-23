@@ -9089,6 +9089,21 @@ def test_integrate_small_int_and_bool() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "dtype",
+    ["Int64", "Float64", pytest.param("int64[pyarrow]", marks=requires_pyarrow)],
+)
+def test_integrate_differentiate_extension_array(dtype: str) -> None:
+    # GH12123: numpy dtype checks raised TypeError on pandas extension dtypes
+    values = [1, 3, 2, 5]
+    coords = {"x": [0.0, 1.0, 2.0, 4.0]}
+    da = xr.DataArray(pd.array(values, dtype=dtype), dims="x", coords=coords)
+    expected = xr.DataArray(np.array(values, dtype=float), dims="x", coords=coords)
+
+    assert_allclose(da.integrate("x"), expected.integrate("x"))
+    assert_allclose(da.differentiate("x"), expected.differentiate("x"))
+
+
 def test_trapezoid_datetime(use_dask, use_cftime) -> None:
     rs = np.random.default_rng(42)
     coord: ArrayLike

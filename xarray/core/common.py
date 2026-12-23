@@ -2052,12 +2052,12 @@ def get_chunksizes(
 
 def is_np_datetime_like(dtype: DTypeLike | None) -> bool:
     """Check if a dtype is a subclass of the numpy datetime types."""
-    return np.issubdtype(dtype, np.datetime64) or np.issubdtype(dtype, np.timedelta64)
+    return dtypes.is_datetime_like(dtype)
 
 
 def is_np_timedelta_like(dtype: DTypeLike | None) -> bool:
     """Check whether dtype is of the timedelta64 dtype."""
-    return np.issubdtype(dtype, np.timedelta64)
+    return dtypes._is_numpy_subdtype(dtype, np.timedelta64)
 
 
 def _contains_cftime_datetimes(array: Any) -> bool:

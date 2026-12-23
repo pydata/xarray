@@ -1424,3 +1424,15 @@ def test_interp_vectorized_empty_dim(use_dask: bool) -> None:
     actual = da.interp(z=new_z)
     expected = xr.DataArray(np.zeros((0, 3)), dims=("t", "r"), coords={"z": new_z})
     assert_identical(actual.compute(), expected)
+
+
+@requires_scipy
+@pytest.mark.parametrize("dtype", ["Int64", "Float64"])
+def test_interp_extension_array(dtype: str) -> None:
+    # GH12123: Float64 kept its extension dtype and failed the cast back from numpy
+    values = [1, 3, 2, 5]
+    coords = {"x": [0.0, 1.0, 2.0, 4.0]}
+    da = xr.DataArray(pd.array(values, dtype=dtype), dims="x", coords=coords)
+    expected = xr.DataArray(np.array(values, dtype=float), dims="x", coords=coords)
+
+    assert_identical(da.interp(x=[0.5, 3.0]), expected.interp(x=[0.5, 3.0]))

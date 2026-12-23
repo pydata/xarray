@@ -130,6 +130,13 @@ Bug Fixes
   ``Int64``, instead of raising ``TypeError`` or returning a broken index
   (:issue:`11300`).
   By `Master-Norna <https://github.com/Master-Norna>`_.
+- :py:meth:`DataArray.integrate`, :py:meth:`DataArray.differentiate` and
+  :py:meth:`DataArray.interp` (and their :py:class:`Dataset` versions) no longer
+  raise ``TypeError: Cannot interpret 'Int64Dtype()' as a data type`` on
+  variables backed by numeric pandas extension arrays such as ``Int64``,
+  ``Float64`` or ``int64[pyarrow]``, and ``.dt`` on them raises the usual
+  ``AttributeError`` (:issue:`12123`).
+  By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
