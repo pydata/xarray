@@ -117,6 +117,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- ``first`` and ``last`` on groupby and resample objects now return missing values
+  for empty groups of integer, boolean and string data, instead of e.g. ``0``.
+  By `Benjamin Xie <https://github.com/benjaminxie1>`_.
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
