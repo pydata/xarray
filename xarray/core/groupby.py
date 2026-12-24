@@ -1552,7 +1552,7 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
         skipna: bool | None,
         keep_attrs: bool | None,
     ):
-        if all(
+        if not self._by_chunked and all(
             isinstance(maybe_slice, slice)
             and (maybe_slice.stop == maybe_slice.start + 1)
             for maybe_slice in self.encoded.group_indices
