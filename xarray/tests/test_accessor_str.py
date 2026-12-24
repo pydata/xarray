@@ -1418,9 +1418,7 @@ def test_extractall_empty(dtype) -> None:
     assert res_single.shape == (0, 0, 1)
     assert res_single.dtype == expected_dtype
 
-    res_multi = value.str.extractall(
-        pat=r"(\w+)-(\d+)", group_dim="ZX", match_dim="ZY"
-    )
+    res_multi = value.str.extractall(pat=r"(\w+)-(\d+)", group_dim="ZX", match_dim="ZY")
     assert res_multi.dims == ("X", "ZX", "ZY")
     assert res_multi.shape == (0, 0, 2)
     assert res_multi.dtype == expected_dtype
