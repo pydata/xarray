@@ -4368,8 +4368,10 @@ class TestDataArray:
         data = np.arange(np.prod(shape)).reshape(shape)
         array = DataArray(data, dims=dims, name=array_name)
 
-        with pytest.raises(ValueError, match="same name as one of its dimensions"):
-            array.to_dataset(name=name)
+        expected = Dataset(coords={"x": (dims, data)})
+        actual = array.to_dataset(name=name)
+        assert_identical(actual, expected)
+        assert actual.xindexes.keys() == expected.xindexes.keys()
 
         expected = Dataset({"values": (dims, data)})
         assert_identical(array.to_dataset(name="values"), expected)
@@ -4382,6 +4384,18 @@ class TestDataArray:
 
         expected = Dataset({"values": ("x", [1, 2])}, coords={"x": [10, 20]})
         assert_identical(array.to_dataset(name="values"), expected)
+
+    @requires_scipy
+    @pytest.mark.parametrize("dims", [("x",), ("x", "y"), ("y", "x")])
+    def test_to_dataset_dimension_name_collision_roundtrip(self, dims, tmp_path):
+        # GH4512
+        shape = (2,) * len(dims)
+        data = np.arange(np.prod(shape), dtype=np.int32).reshape(shape)
+        dataset = DataArray(data, dims=dims, name="x").to_dataset()
+        path = tmp_path / "test.nc"
+        dataset.to_netcdf(path, engine="scipy")
+        with xr.open_dataset(path, engine="scipy") as restored:
+            assert_identical(dataset, restored)
 
     def test_to_dataset_split(self) -> None:
         array = DataArray(

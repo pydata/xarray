@@ -818,12 +818,10 @@ class DataArray(
                 and effective_name in self.dims
                 and effective_name not in self.coords
             ):
-                raise ValueError(
-                    "cannot create a Dataset from a DataArray with "
-                    "the same name as one of its dimensions; "
-                    "use the name parameter to specify a different name"
-                )
-            result = self._to_dataset_whole(name)
+                # Match Dataset construction, including default indexes.
+                result = Dataset({effective_name: self})
+            else:
+                result = self._to_dataset_whole(name)
 
         if promote_attrs:
             result.attrs = dict(self.attrs)

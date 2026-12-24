@@ -42,10 +42,12 @@ New Features
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
-- :py:meth:`DataArray.to_dataset` now raises a ``ValueError`` when the
-  resulting variable name matches a dimension without a same-named
-  coordinate, preventing ambiguous Dataset construction. Supply a different
-  ``name`` to resolve the conflict (:issue:`4512`).
+- :py:meth:`DataArray.to_dataset` and :py:func:`merge` with DataArray inputs
+  now promote a variable to a coordinate when its name matches a dimension
+  without an existing same-named coordinate, consistent with Dataset
+  construction. This prevents changes in variable classification after a
+  NetCDF round-trip. Use a different name to retain a data variable
+  (:issue:`4512`).
   By `Nikolaos Karkanis <https://github.com/nick-kar>`_.
 - Supplying chunks as a dimension-ordered tuple or list to
   :py:meth:`Dataset.chunk` or :py:meth:`DataArray.chunk`, deprecated since
