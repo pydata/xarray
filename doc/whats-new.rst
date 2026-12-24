@@ -379,6 +379,12 @@ Bug Fixes
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- :py:meth:`~xarray.core.indexes.CoordinateTransformIndex.sel` (including
+  :py:class:`~xarray.indexes.RangeIndex`) with ``method="nearest"`` now clips
+  rounded positions before casting to ``int``, so ``np.inf`` and large finite
+  labels select the nearest edge instead of overflowing to index ``0`` with a
+  ``RuntimeWarning`` (:issue:`12163`).
+  By `Vishal More <https://github.com/vishalmore90>`_.
 
 
 Documentation

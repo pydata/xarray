@@ -360,6 +360,37 @@ def test_range_index_sel_nearest_out_of_bounds() -> None:
     assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
 
 
+@pytest.mark.parametrize(
+    ["val", "expected_idx"],
+    [
+        pytest.param(-np.inf, 0, id="-inf"),
+        pytest.param(-1e20, 0, id="-1e20"),
+        pytest.param(1e20, -1, id="1e20"),
+        pytest.param(np.inf, -1, id="inf"),
+    ],
+)
+def test_range_index_sel_nearest_overflow(val: float, expected_idx: int) -> None:
+    ds = create_dataset_arange(0.0, 1.0, 0.1)
+    actual = ds.sel(x=val, method="nearest")
+    expected = ds.isel(x=expected_idx)
+    assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
+
+    # Descending RangeIndex maps -inf to +inf position and +inf to -inf.
+    ds_desc = create_dataset_arange(1.0, 0.0, -0.1)
+    actual_desc = ds_desc.sel(x=val, method="nearest")
+    expected_desc = ds_desc.isel(x=-1 if expected_idx == 0 else 0)
+    assert_identical(
+        actual_desc, expected_desc, check_default_indexes=False, check_indexes=True
+    )
+
+
+def test_range_index_sel_nearest_overflow_array() -> None:
+    ds = create_dataset_arange(0.0, 1.0, 0.1)
+    actual = ds.sel(x=[-np.inf, -1e20, 0.42, 1e20, np.inf], method="nearest")
+    expected = ds.isel(x=[0, 0, 4, 9, 9])
+    assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
+
+
 def test_range_index_to_pandas_index() -> None:
     ds = create_dataset_arange(0.0, 1.0, 0.1)
 
