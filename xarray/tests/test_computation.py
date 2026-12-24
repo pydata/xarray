@@ -2944,6 +2944,28 @@ def test_cross(a, b, ae, be, dim: str, axis: int, use_dask: bool) -> None:
     xr.testing.assert_duckarray_allclose(expected, actual)
 
 
+def test_cross_preserves_unsorted_coord_order() -> None:
+    b = xr.DataArray([4, 5, 6], dims="c", coords={"c": ["lon", "lat", "z"]})
+    short = xr.DataArray([1, 2], dims="c", coords={"c": ["lon", "lat"]})
+    filled = xr.DataArray([1, 2, 0], dims="c", coords={"c": ["lon", "lat", "z"]})
+
+    assert_identical(
+        xr.cross(short, b, dim="c"),
+        xr.cross(filled, b, dim="c"),
+    )
+    assert_identical(
+        xr.cross(b, short, dim="c"),
+        xr.cross(b, filled, dim="c"),
+    )
+
+    one = xr.DataArray([2], dims="c", coords={"c": ["z"]})
+    one_filled = xr.DataArray([0, 0, 2], dims="c", coords={"c": ["lon", "lat", "z"]})
+    assert_identical(
+        xr.cross(one, b, dim="c"),
+        xr.cross(one_filled, b, dim="c"),
+    )
+
+
 @pytest.mark.parametrize("compute_backend", ["numbagg"], indirect=True)
 def test_complex_number_reduce(compute_backend):
     da = xr.DataArray(np.ones((2,), dtype=np.complex64), dims=["x"])

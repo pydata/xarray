@@ -426,7 +426,13 @@ def cross(
             and dim in getattr(b, "coords", {})
         ):
             # If the arrays have coords we know which indexes to fill
-            # with zeros:
+            # with zeros. Preserve the longer array's coordinate order
+            # instead of align()'s sorted order, since swapping axes
+            # flips the sign of the cross product:
+            longer, shorter = (a, b) if a.sizes[dim] >= b.sizes[dim] else (b, a)
+            ordered_coords = list(
+                dict.fromkeys([*longer.coords[dim].values, *shorter.coords[dim].values])
+            )
             a, b = align(
                 a,
                 b,
@@ -434,6 +440,8 @@ def cross(
                 join="outer",
                 exclude=set(all_dims) - {dim},
             )
+            a = a.sel({dim: ordered_coords})
+            b = b.sel({dim: ordered_coords})
         elif min(a.sizes[dim], b.sizes[dim]) == 2:
             # If the array doesn't have coords we can only infer
             # that it has composite values if the size is at least 2.
