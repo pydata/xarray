@@ -6225,6 +6225,19 @@ class TestDataset:
         with pytest.raises(ValueError, match=r"non-unique MultiIndex"):
             Dataset.from_dataframe(df_nonunique)
 
+    @pytest.mark.parametrize(
+        "sparse", [False, pytest.param(True, marks=requires_sparse)]
+    )
+    @pytest.mark.parametrize("labels", [["b", "a", None], [None, "a", "b"]])
+    def test_from_dataframe_missing_multiindex_labels(
+        self, labels: list[str | None], sparse: bool
+    ) -> None:
+        index = pd.MultiIndex.from_arrays([labels, [1, 1, 1]], names=["x", "y"])
+        frame = pd.DataFrame({"value": [10, 20, 30]}, index=index)
+
+        with pytest.raises(ValueError, match="missing labels in its MultiIndex"):
+            Dataset.from_dataframe(frame, sparse=sparse)
+
     def test_from_dataframe_unsorted_levels(self) -> None:
         # regression test for GH-4186
         index = pd.MultiIndex(

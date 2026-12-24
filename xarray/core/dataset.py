@@ -8091,6 +8091,14 @@ class Dataset(
                 "cannot convert a DataFrame with a non-unique MultiIndex into xarray"
             )
 
+        # pandas uses -1 for missing labels. As an array index it instead
+        # selects the last coordinate and can silently overwrite another row.
+        if isinstance(idx, pd.MultiIndex) and any(-1 in codes for codes in idx.codes):
+            raise ValueError(
+                "cannot convert a DataFrame with missing labels in its MultiIndex "
+                "into xarray"
+            )
+
         arrays: list[tuple[Hashable, np.ndarray]] = []
         extension_arrays: list[tuple[Hashable, pd.Series]] = []
         for k, v in dataframe.items():

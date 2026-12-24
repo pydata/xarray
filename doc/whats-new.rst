@@ -117,6 +117,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`Dataset.from_dataframe` and :py:meth:`DataArray.from_series` now
+  raise ``ValueError`` for missing labels in a pandas ``MultiIndex`` instead of
+  silently assigning values to the last coordinate.
+  By `Valexander7 <https://github.com/Valexander7>`_.
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
