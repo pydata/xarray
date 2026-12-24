@@ -1423,22 +1423,33 @@ class StringAccessor[T_DataArray: DataArray]:
     ) -> T_DataArray:
         """Handle padding operations."""
         fillchar = self._stringify(fillchar)
-        # check here, np.strings raises a different error
-        if isinstance(fillchar, str | bytes) and len(fillchar) != 1:
-            raise TypeError(
-                f"fillchar must be a single character, got length {len(fillchar)}"
-            )
+
+        def check_fillchar(length: Any) -> None:
+            # check here, np.strings raises a different error
+            invalid = np.asarray(length)
+            invalid = invalid[invalid != 1]
+            if invalid.size:
+                raise TypeError(
+                    f"fillchar must be a single character, got length {invalid.flat[0]}"
+                )
+
+        if isinstance(fillchar, str | bytes):
+            check_fillchar(len(fillchar))
         # np.strings requires integer widths
         width = width.astype(int) if hasattr(width, "astype") else int(width)
 
-        def overfunc(x, iwidth, ifillchar):
-            if len(ifillchar) != 1:
-                raise TypeError(
-                    f"fillchar must be a single character, got length {len(ifillchar)}"
-                )
+        def overfunc(x: Any, iwidth: Any, ifillchar: Any) -> Any:
+            check_fillchar(len(ifillchar))
             return func(x, iwidth, ifillchar)
 
-        return self._apply(func=overfunc, np_func=np_func, func_args=(width, fillchar))
+        def np_overfunc(x: Any, iwidth: Any, ifillchar: Any) -> Any:
+            # used instead of overfunc for np.strings, so array-like fillchar is checked here
+            check_fillchar(np.strings.str_len(ifillchar))
+            return np_func(x, iwidth, ifillchar)
+
+        return self._apply(
+            func=overfunc, np_func=np_overfunc, func_args=(width, fillchar)
+        )
 
     def center(
         self, width: int | Any, fillchar: str | bytes | Any = " "

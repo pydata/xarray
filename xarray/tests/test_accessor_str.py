@@ -2200,6 +2200,23 @@ def test_pad_center_ljust_rjust_fillchar(dtype) -> None:
         values.str.pad(5, fillchar="XY")
 
 
+@pytest.mark.parametrize("method", ["center", "ljust", "rjust", "pad"])
+def test_pad_center_ljust_rjust_fillchar_array(
+    dtype: type, use_dask: bool, method: str
+) -> None:
+    # an array-like fillchar is checked element-wise, also on the np.strings path
+    values = xr.DataArray(["a", "bb", "cccc"], dims="X").astype(dtype)
+    fillchar = xr.DataArray(["X", "YZ"], dims="Y").astype(dtype)
+    if use_dask:
+        values = values.chunk()
+        fillchar = fillchar.chunk()
+
+    with pytest.raises(
+        TypeError, match="fillchar must be a single character, got length 2"
+    ):
+        getattr(values.str, method)(5, fillchar=fillchar).compute()
+
+
 def test_pad_center_ljust_rjust_broadcast(dtype) -> None:
     values = xr.DataArray(["a", "bb", "cccc", "ddddd", "eeeeee"], dims="X").astype(
         dtype
