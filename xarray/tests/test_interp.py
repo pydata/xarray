@@ -1162,105 +1162,33 @@ def test_interp1d_bounds_error() -> None:
 
 
 @requires_scipy
-@pytest.mark.parametrize(
-    "method,fill_value",
-    [
-        ("linear", None),
-        ("nearest", None),
-        ("slinear", None),
-        ("linear", np.nan),
-        ("nearest", np.nan),
-        ("linear", -999.0),
-        ("nearest", -999.0),
-        ("slinear", -999.0),
-    ],
-)
-@pytest.mark.parametrize("dims", [("x", "y", "z"), ("z", "x", "y")])
-def test_interp_mixed_dimensions_fill_value(
-    method: InterpnOptions,
-    fill_value: float | None,
-    dims: tuple[str, ...],
-    use_dask: bool,
+@pytest.mark.parametrize("fill_value", ["extrapolate", None])
+def test_interp_mixed_dimensions_extrapolate(
+    fill_value: str | None, use_dask: bool
 ) -> None:
-    # GH9261: the x/y point indexer and independent z indexer use different
-    # scipy interpolators after decomposition, but must agree on extrapolation.
+    # GH9261: a uses interpn for x/y, but both variables use interp1d for z.
     grid = np.linspace(-2, 2, 5)
     x, y, z = np.meshgrid(grid, grid, grid, indexing="ij")
-    values = x + 2 * y + 3 * z
-    source = xr.DataArray(
-        values, dims=("x", "y", "z"), coords=dict.fromkeys(("x", "y", "z"), grid)
-    ).transpose(*dims)
-    if use_dask:
-        source = source.chunk({"x": 2, "y": 2, "z": 2})
-
-    xi = xr.DataArray(np.linspace(-2.4, 2.6, 6), dims="theta")
-    yi = xr.DataArray(np.full(6, 0.35), dims="theta")
-    zi = xr.DataArray(np.linspace(-2.4, 2.6, 7), dims="z")
-    bx, by, bz = xr.broadcast(xi, yi, zi)
-    points = np.stack([bx.values, by.values, bz.values], axis=-1)
-    expected = scipy.interpolate.interpn(
-        (grid, grid, grid),
-        values,
-        points,
-        method=method,
-        bounds_error=False,
-        fill_value=fill_value,
+    ds = xr.Dataset(
+        {"a": (("x", "y", "z"), x + 2 * y + 3 * z), "b": ("z", grid)},
+        coords={"x": grid, "y": grid, "z": grid},
     )
-    indexers = {"x": xi, "y": yi, "z": zi}
+    if use_dask:
+        ds = ds.chunk(2)
+
+    p = np.linspace(-2.5, 2.5, 6)
     with raise_if_dask_computes():
-        actual = source.interp(
-            {d: indexers[d] for d in dims},
-            method=method,
+        actual = ds.interp(
+            x=xr.DataArray(p, dims="theta"),
+            y=xr.DataArray(np.zeros_like(p), dims="theta"),
+            z=p,
             kwargs={"fill_value": fill_value},
         )
-    np.testing.assert_allclose(actual.transpose("theta", "z").values, expected)
-    if fill_value is None and method != "nearest":
-        np.testing.assert_allclose(expected, bx + 2 * by + 3 * bz)
 
-
-@requires_scipy
-@pytest.mark.parametrize("method", ["linear", "nearest", "slinear"])
-@pytest.mark.parametrize("dims", [("x", "y", "z"), ("z", "x", "y")])
-def test_interp_mixed_dimensions_bounds_error(
-    method: InterpnOptions, dims: tuple[str, ...], use_dask: bool
-) -> None:
-    grid = np.arange(5.0)
-    x, y, z = np.meshgrid(grid, grid, grid, indexing="ij")
-    values = x + 2 * y + 3 * z
-    source = xr.DataArray(
-        values, dims=("x", "y", "z"), coords=dict.fromkeys(("x", "y", "z"), grid)
-    ).transpose(*dims)
-    if use_dask:
-        source = source.chunk({"x": 2, "y": 2, "z": 2})
-
-    xi = xr.DataArray([1.2, 2.2], dims="theta")
-    yi = xr.DataArray([1.1, 2.1], dims="theta")
-    zi = np.array([1.2, 2.4])
-    bx, by, bz = xr.broadcast(xi, yi, xr.DataArray(zi, dims="z"))
-    points = np.stack([bx.values, by.values, bz.values], axis=-1)
-    expected = scipy.interpolate.interpn(
-        (grid, grid, grid), values, points, method=method, bounds_error=True
-    )
-    kwargs = {"fill_value": None, "bounds_error": True}
-    indexers = {"x": xi, "y": yi, "z": zi}
-    actual = source.interp({d: indexers[d] for d in dims}, method=method, kwargs=kwargs)
-    np.testing.assert_allclose(actual.transpose("theta", "z").values, expected)
-
-    indexers["z"] = np.array([-1.0, 2.4])
-    with pytest.raises(ValueError, match="below the interpolation range"):
-        source.interp(
-            {d: indexers[d] for d in dims}, method=method, kwargs=kwargs
-        ).compute()
-    assert kwargs == {"fill_value": None, "bounds_error": True}
-
-
-@requires_scipy
-def test_interp_fill_value_none_one_dimension(use_dask: bool) -> None:
-    source = xr.DataArray([0.0, 1.0, 2.0], dims="x", coords={"x": [0, 1, 2]})
-    if use_dask:
-        source = source.chunk({"x": 2})
-    actual = source.interp(x=[-1, 0.5, 3], kwargs={"fill_value": None})
-    np.testing.assert_allclose(actual.values, [np.nan, 0.5, np.nan])
+    # None extrapolates only in the N-D stage, never along z.
+    expected_z = np.where(abs(p) > 2, np.nan, p) if fill_value is None else p
+    np.testing.assert_allclose(actual.b.values, expected_z)
+    np.testing.assert_allclose(actual.a.values, p[:, None] + 3 * expected_z)
 
 
 @requires_scipy

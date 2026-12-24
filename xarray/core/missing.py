@@ -557,6 +557,10 @@ def _get_interpolator_nd(
         # scipy's spline solver rejects data with any NaN
         kwargs.update(method="linear" if method == "slinear" else method)
         kwargs.setdefault("bounds_error", False)
+        # interpn uses None for extrapolation instead of interp1d's "extrapolate".
+        fill_value = kwargs.get("fill_value")
+        if isinstance(fill_value, str) and fill_value == "extrapolate":
+            kwargs["fill_value"] = None
         interp_class = _import_interpolant("interpn", method)
     else:
         raise ValueError(
@@ -664,18 +668,9 @@ def interp(
 
     if method in ["linear", "nearest", "slinear"]:
         # decompose the interpolation into a succession of independent interpolation.
-        iter_indexes_coords = tuple(decompose_interp(indexes_coords))
+        iter_indexes_coords = decompose_interp(indexes_coords)
     else:
-        iter_indexes_coords = (indexes_coords,)
-
-    # interpn uses None to extrapolate, while interp1d requires "extrapolate".
-    # Preserve that meaning when an N-D interpolation also has 1-D stages.
-    # If bounds_error=True, preserve SciPy's bounds checking instead.
-    extrapolate = (
-        kwargs.get("fill_value", np.nan) is None
-        and not kwargs.get("bounds_error", False)
-        and any(len(coords) > 1 for coords in iter_indexes_coords)
-    )
+        iter_indexes_coords = (_ for _ in [indexes_coords])
 
     for indep_indexes_coords in iter_indexes_coords:
         var = result
@@ -690,9 +685,7 @@ def interp(
             var.transpose(*original_dims),
             {k: indep_indexes_coords[k] for k in dims},
             method=method,
-            kwargs={**kwargs, "fill_value": "extrapolate"}
-            if extrapolate and len(dims) == 1
-            else kwargs,
+            kwargs=kwargs,
         )
 
         # dimension of the output array
