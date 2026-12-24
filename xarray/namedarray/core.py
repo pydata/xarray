@@ -54,10 +54,10 @@ from xarray.namedarray.utils import (
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike, NDArray
 
-    from xarray.core.types import T_Chunks
     from xarray.namedarray._typing import (
         AttrsLike,
         Chunks,
+        ChunksLike,
         Default,
         DimsLike,
         IntOrUnknown,
@@ -876,7 +876,7 @@ class NamedArray(
 
     def chunk(
         self,
-        chunks: T_Chunks = {},  # noqa: B006  # even though it's unsafe, it is being used intentionally here (#4667)
+        chunks: ChunksLike = {},  # noqa: B006  # even though it's unsafe, it is being used intentionally here (#4667)
         chunked_array_type: str | ChunkManagerEntrypoint[Any] | None = None,
         from_array_kwargs: Any = None,
         **chunks_kwargs: Any,

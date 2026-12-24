@@ -95,12 +95,12 @@ if TYPE_CHECKING:
         PadReflectOptions,
         QuantileMethods,
         Self,
-        T_Chunks,
         T_DuckArray,
         T_VarPadConstantValues,
     )
     from xarray.namedarray._typing import (
         AttrsLike,
+        ChunksLike,
         DimsLike,
         NestedList,
         Shape,
@@ -1363,7 +1363,7 @@ class Variable(
         self,
         indices: list[list[int]],
         dim: DimType_co,  # type: ignore[misc]
-        chunks: T_Chunks | None,
+        chunks: ChunksLike | None,
     ) -> Variable[Shape, DType_co, DimType_co]:
         # TODO (dcherian): consider making this public API
         array = self._data
@@ -2954,7 +2954,7 @@ class Variable(
     @override
     def chunk(  # type: ignore[override]
         self,
-        chunks: T_Chunks = {},  # noqa: B006  # even though it's technically unsafe, it is being used intentionally here (#4667)
+        chunks: ChunksLike = {},  # noqa: B006  # even though it's technically unsafe, it is being used intentionally here (#4667)
         name: str | None = None,
         lock: bool | None = None,
         inline_array: bool | None = None,

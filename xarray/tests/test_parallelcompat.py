@@ -8,8 +8,8 @@ import pytest
 
 import xarray as xr
 from xarray import set_options
-from xarray.core.types import T_Chunks, T_DuckArray, T_NormalizedChunks
-from xarray.namedarray._typing import Chunks
+from xarray.core.types import T_DuckArray, T_NormalizedChunks
+from xarray.namedarray._typing import Chunks, ChunksLike
 from xarray.namedarray.daskmanager import DaskManager
 from xarray.namedarray.parallelcompat import (
     KNOWN_CHUNKMANAGERS,
@@ -78,7 +78,7 @@ class DummyChunkManager(ChunkManagerEntrypoint):
 
     def normalize_chunks(
         self,
-        chunks: T_Chunks | T_NormalizedChunks,
+        chunks: ChunksLike | T_NormalizedChunks,
         shape: tuple[int, ...] | None = None,
         limit: int | None = None,
         dtype: np.dtype | None = None,

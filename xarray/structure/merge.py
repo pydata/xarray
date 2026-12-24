@@ -47,13 +47,13 @@ if TYPE_CHECKING:
         JoinOptions,
     )
 
-    DimsLike = Union[Hashable, Sequence[Hashable]]
+    VariableDims = Union[Hashable, Sequence[Hashable]]
     ArrayLike = Any
     VariableLike = Union[
         ArrayLike,
-        tuple[DimsLike, ArrayLike],
-        tuple[DimsLike, ArrayLike, Mapping],
-        tuple[DimsLike, ArrayLike, Mapping, Mapping],
+        tuple[VariableDims, ArrayLike],
+        tuple[VariableDims, ArrayLike, Mapping],
+        tuple[VariableDims, ArrayLike, Mapping, Mapping],
     ]
     XarrayValue = Union[DataArray, Variable, VariableLike]
     DatasetLike = Union[Dataset, Coordinates, Mapping[Any, XarrayValue]]

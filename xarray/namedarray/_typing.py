@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Hashable, Iterable, Mapping, Sequence
 from enum import Enum
 from types import EllipsisType, ModuleType
 from typing import (
@@ -71,20 +71,24 @@ NormalizedChunks = tuple[tuple[int, ...], ...]
 # FYI in some cases we don't allow `None`, which this doesn't take account of.
 # # FYI the `str` is for a size string, e.g. "16MB", supported by dask.
 type T_ChunkDim = str | int | Literal["auto", "preserve"] | tuple[int, ...] | None  # noqa: PYI051
-# A top-level `None` is not allowed (use `T_Chunks | None` where it means "don't
-# chunk"), but `None` stays valid for single dimensions inside the mapping or tuple.
+# A top-level `None` is not allowed (use `ChunksLike | None` where it means "don't
+# chunk"), but `None` stays valid for single dimensions inside the mapping.
 # We allow the tuple form of this (though arguably we could transition to named dims only)
-type T_Chunks = (
+type ChunksLike = (
     str
     | int
     | Literal["auto", "preserve"]  # noqa: PYI051
     | tuple[int, ...]
     | Mapping[Any, T_ChunkDim]
-    | tuple[T_ChunkDim, ...]
 )
 
-# single str is also allowed, but luckily str = Iterable[str]
-type DimsLike[DimType: Hashable] = Iterable[DimType] | EllipsisType | None
+# A single str is also allowed, as str is a Collection[str].
+# Don't change to Hashable | Collection[Hashable]
+# Read: https://github.com/pydata/xarray/issues/6142
+# This is not a PEP 695 alias, so that the default of DimType_co makes a bare
+# `DimsLike` mean `DimsLike[Hashable]`.
+# TODO: use `type DimsLike[DimType: Hashable = Hashable]` once Python 3.13 is the minimum.
+DimsLike = Union[Collection[DimType_co], EllipsisType, None]
 
 # https://data-apis.org/array-api/latest/API_specification/indexing.html
 # TODO: np.array_api was bugged and didn't allow (None,), but should!

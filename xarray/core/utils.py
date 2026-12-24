@@ -96,7 +96,8 @@ from xarray.namedarray.utils import (  # noqa: F401
 )
 
 if TYPE_CHECKING:
-    from xarray.core.types import Dims, ErrorOptionsWithWarn, NestedDict
+    from xarray.core.types import ErrorOptionsWithWarn, NestedDict
+    from xarray.namedarray._typing import DimsLike
 
 K = TypeVar("K")
 V = TypeVar("V")
@@ -987,7 +988,7 @@ def drop_dims_from_indexers(
 
 @overload
 def parse_dims_as_tuple(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: tuple[Hashable, ...],
     *,
     check_exists: bool = True,
@@ -997,7 +998,7 @@ def parse_dims_as_tuple(
 
 @overload
 def parse_dims_as_tuple(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: tuple[Hashable, ...],
     *,
     check_exists: bool = True,
@@ -1006,7 +1007,7 @@ def parse_dims_as_tuple(
 
 
 def parse_dims_as_tuple(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: tuple[Hashable, ...],
     *,
     check_exists: bool = True,
@@ -1048,7 +1049,7 @@ def parse_dims_as_tuple(
 
 @overload
 def parse_dims_as_set(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: set[Hashable],
     *,
     check_exists: bool = True,
@@ -1058,7 +1059,7 @@ def parse_dims_as_set(
 
 @overload
 def parse_dims_as_set(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: set[Hashable],
     *,
     check_exists: bool = True,
@@ -1067,7 +1068,7 @@ def parse_dims_as_set(
 
 
 def parse_dims_as_set(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: set[Hashable],
     *,
     check_exists: bool = True,
@@ -1089,7 +1090,7 @@ def parse_dims_as_set(
 
 @overload
 def parse_ordered_dims(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: tuple[Hashable, ...],
     *,
     check_exists: bool = True,
@@ -1099,7 +1100,7 @@ def parse_ordered_dims(
 
 @overload
 def parse_ordered_dims(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: tuple[Hashable, ...],
     *,
     check_exists: bool = True,
@@ -1108,7 +1109,7 @@ def parse_ordered_dims(
 
 
 def parse_ordered_dims(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: tuple[Hashable, ...],
     *,
     check_exists: bool = True,
