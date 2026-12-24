@@ -41,6 +41,31 @@ def test_cumulative(d, func, min_periods) -> None:
     assert_identical(result, expected)
 
 
+@pytest.mark.parametrize("func", ["mean", "sum", "max"])
+def test_rolling_skipna_false(func) -> None:
+    # GH #6772: skipna=False was silently ignored by rolling reductions.
+    # min_periods governs how many non-missing values a window needs when
+    # skipna is True/None; skipna=False is stricter and any missing value
+    # (or edge padding) in the window makes the result NA.
+    da = DataArray([0.0, 1, 2, np.nan, 4, 5, 6], dims="time")
+    rolling = da.rolling(time=3, min_periods=1)
+
+    result = getattr(rolling, func)(skipna=False)
+    expected = getattr(rolling.construct("window"), func)("window", skipna=False)
+    assert_identical(result, expected)
+
+    # skipna=True/None keep the min_periods behaviour
+    for skipna in (True, None):
+        result = getattr(rolling, func)(skipna=skipna)
+        assert not np.isnan(result.values[3])
+
+    # Dataset path
+    result_ds = getattr(da.to_dataset(name="a").rolling(time=3, min_periods=1), func)(
+        skipna=False
+    )
+    assert_identical(result_ds["a"], expected.rename("a"))
+
+
 @pytest.mark.parametrize("func", ["argmin", "argmax"])
 def test_cumulative_argminmax(func) -> None:
     # GH11336

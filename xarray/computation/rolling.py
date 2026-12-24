@@ -40,6 +40,14 @@ keep_attrs : bool, default: None
     If True, the attributes (``attrs``) will be copied from the original
     object to the new one. If False, the new object will be returned
     without attributes. If None uses the global default.
+skipna : bool, optional
+    If True or None (default), missing values are skipped, subject to
+    ``min_periods``: a window needs at least ``min_periods`` non-missing
+    values to produce a result, so with the default ``min_periods`` (the
+    window size) a window containing a missing value still gives NA.
+    Pass a smaller ``min_periods`` (e.g. 1) to compute over the available
+    values. If False, any missing value in the window, including padding
+    at the edges, makes the result NA regardless of ``min_periods``.
 **kwargs : dict
     Additional keyword arguments passed on to `{name}`.
 
@@ -781,6 +789,12 @@ class DataArrayRolling(Rolling["DataArray"]):
             )
             del kwargs["dim"]
 
+        # ``min_periods`` governs how many non-missing values a window needs;
+        # ``skipna=False`` is stricter: any missing value (or edge padding)
+        # in the window makes the result NA. The bottleneck/numbagg paths
+        # cannot express this, so it is applied as a mask below (GH #6772).
+        skipna = kwargs.pop("skipna", None)
+
         # Reduce booleans and integers narrower than 32 bits as float64, so that
         # the result is float64 on every compute path (numbagg, bottleneck and
         # numpy otherwise disagree between float32 and float64). The values are
@@ -806,6 +820,7 @@ class DataArrayRolling(Rolling["DataArray"]):
                 rolling_agg_func,
                 keep_attrs,
                 fillna,
+                skipna=skipna,
                 **kwargs,
             )
 
@@ -837,9 +852,10 @@ class DataArrayRolling(Rolling["DataArray"]):
                 numbagg_move_func not in [numbagg.move_std, numbagg.move_var]
                 or kwargs.get("ddof") == 1
             ):
-                return self._numbagg_reduce(
+                result = self._numbagg_reduce(
                     numbagg_move_func, keep_attrs=keep_attrs, **kwargs
                 )
+                return self._mask_skipna_false(result, skipna)
 
         if (
             OPTIONS["use_bottleneck"]
@@ -853,12 +869,16 @@ class DataArrayRolling(Rolling["DataArray"]):
             # bottleneck refuses windows larger than the array
             and self.window[0] <= self.obj.sizes[self.dim[0]]
         ):
-            return self._bottleneck_reduce(
+            result = self._bottleneck_reduce(
                 bottleneck_move_func, keep_attrs=keep_attrs, **kwargs
             )
+            return self._mask_skipna_false(result, skipna)
 
         if rolling_agg_func:
-            return rolling_agg_func(self, keep_attrs=self._get_keep_attrs(keep_attrs))
+            result = rolling_agg_func(
+                self, keep_attrs=self._get_keep_attrs(keep_attrs), skipna=skipna
+            )
+            return self._mask_skipna_false(result, skipna)
 
         if fillna is not None:
             if fillna is dtypes.INF:
@@ -871,7 +891,13 @@ class DataArrayRolling(Rolling["DataArray"]):
         result = self.reduce(array_agg_func, keep_attrs=keep_attrs, **kwargs)
         if array_agg_func in (duck_array_ops.argmin, duck_array_ops.argmax):
             result = self._unpad_window_index(result)
-        return result
+        return self._mask_skipna_false(result, skipna)
+
+    def _mask_skipna_false(self, result, skipna):
+        if skipna is not False:
+            return result
+        counts = self._counts(keep_attrs=False)
+        return result.where(counts == math.prod(self.window))
 
 
 class DatasetRolling(Rolling["Dataset"]):
