@@ -4358,16 +4358,33 @@ class TestDataArray:
         with pytest.raises(TypeError):
             actual = named.to_dataset("bar")
 
+    @pytest.mark.parametrize("dims", [("x",), ("x", "y"), ("y", "x")])
     @pytest.mark.parametrize("array_name, name", [("x", None), ("other", "x")])
     def test_to_dataset_dimension_name_collision(
-        self, array_name: str, name: str | None
+        self, dims: tuple[str, ...], array_name: str, name: str | None
     ) -> None:
         # GH4512
-        array = DataArray([1, 2], dims="x", name=array_name)
+        shape = (2,) * len(dims)
+        data = np.arange(np.prod(shape)).reshape(shape)
+        array = DataArray(data, dims=dims, name=array_name)
+
         with pytest.raises(ValueError, match="same name as one of its dimensions"):
             array.to_dataset(name=name)
 
-        expected = Dataset({"values": ("x", [1, 2])})
+        expected = Dataset({"values": (dims, data)})
+        assert_identical(array.to_dataset(name="values"), expected)
+
+    def test_to_dataset_coordinate_name_collision(self) -> None:
+        array = DataArray(
+            [1, 2], dims="x", coords={"x": [10, 20]}, name="x"
+        )
+
+        with pytest.raises(ValueError, match="same name as one of its coordinates"):
+            array.to_dataset()
+
+        expected = Dataset(
+            {"values": ("x", [1, 2])}, coords={"x": [10, 20]}
+        )
         assert_identical(array.to_dataset(name="values"), expected)
 
     def test_to_dataset_split(self) -> None:
