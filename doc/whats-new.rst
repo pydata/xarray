@@ -415,6 +415,11 @@ Performance
   tasks they share (e.g. reading the same file) are computed only once, and no
   longer computes unrelated coordinates (:issue:`5589`, :pull:`12115`).
   By `Yoruxyv <https://github.com/Yoruxyv>`_.
+- Fix a regression from v2026.12.0 that made :py:meth:`DataArray.interp` and
+  :py:meth:`Dataset.interp` with ``method="linear"`` or ``"nearest"`` on data
+  that is lazily loaded from a file (not loaded into memory nor chunked) much
+  slower and use much more memory (:issue:`12136`, :pull:`12140`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Internal Changes
