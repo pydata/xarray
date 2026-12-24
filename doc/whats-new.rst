@@ -105,6 +105,9 @@ Breaking Changes
   since v2022.11.0, now raises a ``TypeError``. Use keyword arguments instead
   (:issue:`11721`, :pull:`12110`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- ``cftime_range``, deprecated since v2025.03.0, has been removed. Use
+  :py:func:`date_range` with ``use_cftime=True`` instead (:issue:`11721`, :pull:`12151`).
+  By `Senanur Çetin <https://github.com/senanurcetin>`_.
 
 
 Deprecations
@@ -2956,7 +2959,7 @@ Breaking changes
 
 Deprecations
 ~~~~~~~~~~~~
-- Deprecate :py:func:`~xarray.cftime_range` in favor of :py:func:`~xarray.date_range` with ``use_cftime=True``
+- Deprecate ``cftime_range`` in favor of :py:func:`~xarray.date_range` with ``use_cftime=True``
   (:issue:`9886`, :pull:`10024`).
   By `Josh Kihm <https://github.com/maddogghoek>`_.
 - Move from phony_dims=None to phony_dims="access" for h5netcdf-backend(:issue:`10049`, :pull:`10058`)
@@ -3179,7 +3182,7 @@ Breaking changes
 
 Deprecations
 ~~~~~~~~~~~~
-- Finalize deprecation of ``closed`` parameters of :py:func:`cftime_range` and
+- Finalize deprecation of ``closed`` parameters of ``cftime_range`` and
   :py:func:`date_range` (:pull:`9882`).
   By `Kai Mühlbauer <https://github.com/kmuehlbauer>`_.
 
@@ -3666,7 +3669,7 @@ Bug fixes
 - Following `an upstream bug fix
   <https://github.com/pandas-dev/pandas/issues/56147>`_ to
   :py:func:`pandas.date_range`, date ranges produced by
-  :py:func:`xarray.cftime_range` with negative frequencies will now fall fully
+  ``cftime_range`` with negative frequencies will now fall fully
   within the bounds of the provided start and end dates (:pull:`8999`).
   By `Spencer Clark <https://github.com/spencerkclark>`_.
 
@@ -3738,7 +3741,7 @@ Breaking changes
 
 Bug fixes
 ~~~~~~~~~
-- The default ``freq`` parameter in :py:meth:`xr.date_range` and :py:meth:`xr.cftime_range` is
+- The default ``freq`` parameter in :py:meth:`xr.date_range` and ``cftime_range`` is
   set to ``'D'`` only if ``periods``, ``start``, or ``end`` are ``None`` (:issue:`8770`, :pull:`8774`).
   By `Roberto Chang <https://github.com/rjavierch>`_.
 - Ensure that non-nanosecond precision :py:class:`numpy.datetime64` and
@@ -3795,7 +3798,7 @@ New Features
   (:issue:`8690`, :pull:`8702`).
   By `Etienne Schalk <https://github.com/etienneschalk>`_.
 - Allow negative frequency strings (e.g. ``"-1YE"``). These strings are for example used in
-  :py:func:`date_range`, and :py:func:`cftime_range` (:pull:`8651`).
+  :py:func:`date_range`, and ``cftime_range`` (:pull:`8651`).
   By `Mathias Hauser <https://github.com/mathause>`_.
 - Add :py:meth:`NamedArray.expand_dims`, ``NamedArray.permute_dims`` and
   :py:meth:`NamedArray.broadcast_to` (:pull:`8380`)
@@ -3897,7 +3900,7 @@ Deprecations
 
 - Following pandas, the frequency string ``"Y"`` (formerly ``"A"``) is deprecated in
   favor of ``"YE"``. These strings are used, for example, in :py:func:`date_range`,
-  :py:func:`cftime_range`, :py:meth:`DataArray.resample`, and :py:meth:`Dataset.resample`
+  ``cftime_range``, :py:meth:`DataArray.resample`, and :py:meth:`Dataset.resample`
   among others (:issue:`8612`, :pull:`8629`).
   By `Mathias Hauser <https://github.com/mathause>`_.
 
@@ -4169,7 +4172,7 @@ Deprecations
   ``"H"``, ``"T"``, ``"S"``, ``"L"``, ``"U"``, and ``"N"`` are deprecated in
   favor of ``"Y"``, ``"YS"``, ``"QE"``, ``"ME"``, ``"h"``, ``"min"``, ``"s"``,
   ``"ms"``, ``"us"``, and ``"ns"``, respectively.  These strings are used, for
-  example, in :py:func:`date_range`, :py:func:`cftime_range`,
+  example, in :py:func:`date_range`, ``cftime_range``,
   :py:meth:`DataArray.resample`, and :py:meth:`Dataset.resample` among others
   (:issue:`8394`, :pull:`8415`).  By `Spencer Clark
   <https://github.com/spencerkclark>`_.
@@ -4907,7 +4910,7 @@ Breaking changes
 
 Deprecations
 ~~~~~~~~~~~~
-- Following pandas, the ``closed`` parameters of :py:func:`cftime_range` and
+- Following pandas, the ``closed`` parameters of ``cftime_range`` and
   :py:func:`date_range` are deprecated in favor of the ``inclusive`` parameters,
   and will be removed in a future version of xarray (:issue:`6985`:,
   :pull:`7373`).  By `Spencer Clark <https://github.com/spencerkclark>`_.
@@ -6403,7 +6406,7 @@ Deprecations
 
 New Features
 ~~~~~~~~~~~~
-- :py:meth:`~xarray.cftime_range` and :py:meth:`DataArray.resample` now support
+- ``cftime_range`` and :py:meth:`DataArray.resample` now support
   millisecond (``"L"`` or ``"ms"``) and microsecond (``"U"`` or ``"us"``) frequencies
   for ``cftime.datetime`` coordinates (:issue:`4097`, :pull:`4758`).
   By `Spencer Clark <https://github.com/spencerkclark>`_.
@@ -6743,7 +6746,7 @@ New Features
   By `Maximilian Roos <https://github.com/max-sixty>`_.
 - Add support for parsing datetime strings formatted following the default
   string representation of cftime objects, i.e. YYYY-MM-DD hh:mm:ss, in
-  partial datetime string indexing, as well as :py:meth:`~xarray.cftime_range`
+  partial datetime string indexing, as well as ``cftime_range``
   (:issue:`4337`). By `Spencer Clark <https://github.com/spencerkclark>`_.
 - Build ``CFTimeIndex.__repr__`` explicitly as :py:class:`pandas.Index`. Add ``calendar`` as a new
   property for :py:class:`CFTimeIndex` and show ``calendar`` and ``length`` in
@@ -8091,7 +8094,7 @@ cftime related enhancements
   By `Julius Busecke <https://github.com/jbusecke>`_ and
   `Spencer Clark <https://github.com/spencerkclark>`_.
 
-- :py:meth:`~xarray.cftime_range` now supports QuarterBegin and QuarterEnd offsets (:issue:`2663`).
+- ``cftime_range`` now supports QuarterBegin and QuarterEnd offsets (:issue:`2663`).
   By `Jwen Fai Low <https://github.com/jwenfai>`_
 
 - :py:meth:`~xarray.open_dataset` now accepts a ``use_cftime`` argument, which
@@ -8177,7 +8180,7 @@ Bug fixes
 - Per the `CF conventions section on calendars
   <http://cfconventions.org/cf-conventions/cf-conventions.html#calendar>`_,
   specifying ``'standard'`` as the calendar type in
-  :py:meth:`~xarray.cftime_range` now correctly refers to the ``'gregorian'``
+  ``cftime_range`` now correctly refers to the ``'gregorian'``
   calendar instead of the ``'proleptic_gregorian'`` calendar (:issue:`2761`).
 
 .. _whats-new.0.11.3:
@@ -8495,7 +8498,7 @@ Enhancements
   now displayed as ``a b ... y z`` rather than ``a b c d ...``.
   (:issue:`1186`)
   By `Seth P <https://github.com/seth-p>`_.
-- A new CFTimeIndex-enabled :py:func:`cftime_range` function for use in
+- A new CFTimeIndex-enabled ``cftime_range`` function for use in
   generating dates from standard or non-standard calendars.  By `Spencer Clark
   <https://github.com/spencerkclark>`_.
 
