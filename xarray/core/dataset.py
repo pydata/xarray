@@ -72,7 +72,12 @@ from xarray.core.indexes import (
     remove_unused_levels_categories,
     roll_indexes,
 )
-from xarray.core.indexing import is_fancy_indexer, map_index_queries
+from xarray.core.indexing import (
+    IndexSelResult,
+    group_indexers_by_index,
+    is_fancy_indexer,
+    map_index_queries,
+)
 from xarray.core.options import OPTIONS, _get_keep_attrs
 from xarray.core.types import (
     Bins,
@@ -275,6 +280,52 @@ def _label_positions(index: pd.Index, labels: Any, errors: ErrorOptions) -> np.n
     if len(not_found) and errors == "raise":
         raise KeyError(f"{list(not_found)} not found in axis")
     return np.concatenate(found)
+
+
+def _record_vectorized_dims(
+    indexer: Any,
+    dim: Hashable,
+    vectorized_dims: dict[Hashable, set[Hashable]],
+    dataarray_cls: type[Any],
+) -> None:
+    if isinstance(indexer, Variable | dataarray_cls):
+        if indexer.ndim > 1:
+            raise ValueError(
+                "Vectorized selection with more than one dimension is not "
+                "supported in drop_sel."
+            )
+        if indexer.ndim == 1:
+            vectorized_dims.setdefault(dim, set()).update(indexer.dims)
+
+
+def _drop_sel_query_index(
+    index: Index,
+    idx_labels: dict[Any, Any],
+    errors: ErrorOptions,
+    dataarray_cls: type[Any],
+) -> IndexSelResult | None:
+    """Query ``index`` for ``drop_sel``, handling missing labels per ``errors``."""
+    try:
+        result = index.sel(idx_labels)
+    except KeyError:
+        if errors == "raise":
+            if (
+                isinstance(index, PandasIndex)
+                and not isinstance(index, PandasMultiIndex)
+                and len(idx_labels) == 1
+            ):
+                _, raw_labels = next(iter(idx_labels.items()))
+                if isinstance(raw_labels, dataarray_cls):
+                    raw_labels = np.asarray(raw_labels)
+                _label_positions(index.index, raw_labels, "raise")
+            raise
+        return None
+
+    if len(result.dim_indexers) > 1:
+        raise ValueError(
+            "Cannot drop_sel with an index selecting across multiple dimensions."
+        )
+    return result
 
 
 class Dataset(
@@ -6572,28 +6623,137 @@ class Dataset(
             A        (x, y) int64 32B 0 2 3 5
         """
         from xarray.core.dataarray import DataArray
+        from xarray.indexes.range_index import RangeIndex
 
         if errors not in ["raise", "ignore"]:
             raise ValueError('errors must be either "raise" or "ignore"')
 
         labels = either_dict_or_kwargs(labels, labels_kwargs, "drop_sel")
+        grouped_indexers = group_indexers_by_index(self, labels, options={})
 
         # Work with positions because the labels may not be unique.
+        dropped_positions: dict[Hashable, list[np.ndarray]] = defaultdict(list)
+        vectorized_dims: dict[Hashable, set[Hashable]] = {}
+
+        def _unwrap_labels(value: Any) -> Any:
+            if isinstance(value, Variable | DataArray):
+                return np.asarray(value)
+            return value
+
+        def _as_positions(size: int, idx: Any) -> np.ndarray:
+            raw_idx = np.asarray(idx) if isinstance(idx, Variable | DataArray) else idx
+            return np.atleast_1d(np.arange(size)[raw_idx])
+
+        for index, idx_labels in grouped_indexers:
+            if index is None:
+                for dim, dim_labels in idx_labels.items():
+                    _record_vectorized_dims(dim_labels, dim, vectorized_dims, DataArray)
+                    positions = _label_positions(
+                        pd.RangeIndex(self.sizes[dim]),
+                        _unwrap_labels(dim_labels),
+                        errors,
+                    )
+                    dropped_positions[dim].append(positions)
+            elif isinstance(index, RangeIndex):
+                _, dim_labels = next(iter(idx_labels.items()))
+                _record_vectorized_dims(
+                    dim_labels, index.dim, vectorized_dims, DataArray
+                )
+                positions = _label_positions(
+                    index.to_pandas_index(), _unwrap_labels(dim_labels), errors
+                )
+                dropped_positions[index.dim].append(positions)
+            elif (
+                isinstance(index, PandasMultiIndex)
+                and len(idx_labels) == 1
+                and next(iter(idx_labels)) == index.dim
+            ):
+                _, dim_labels = next(iter(idx_labels.items()))
+                _record_vectorized_dims(
+                    dim_labels, index.dim, vectorized_dims, DataArray
+                )
+                positions = _label_positions(
+                    index.index, _unwrap_labels(dim_labels), errors
+                )
+                dropped_positions[index.dim].append(positions)
+            else:
+                result = _drop_sel_query_index(index, idx_labels, errors, DataArray)
+                if result is None:
+                    if (
+                        isinstance(index, PandasIndex)
+                        and not isinstance(index, PandasMultiIndex)
+                        and len(idx_labels) == 1
+                    ):
+                        _, dim_labels = next(iter(idx_labels.items()))
+                        _record_vectorized_dims(
+                            dim_labels, index.dim, vectorized_dims, DataArray
+                        )
+                        positions = _label_positions(
+                            index.index, _unwrap_labels(dim_labels), "ignore"
+                        )
+                        dropped_positions[index.dim].append(positions)
+                    elif len(idx_labels) == 1:
+                        key, dim_labels = next(iter(idx_labels.items()))
+                        is_single = (
+                            utils.is_scalar(dim_labels)
+                            or isinstance(dim_labels, tuple | slice)
+                            or is_dict_like(dim_labels)
+                        )
+                        if not is_single:
+                            _record_vectorized_dims(
+                                dim_labels,
+                                next(iter(self.coords[key].dims))
+                                if key in self.coords and self.coords[key].ndim == 1
+                                else key,
+                                vectorized_dims,
+                                DataArray,
+                            )
+                            raw_items = _unwrap_labels(dim_labels)
+                            for item in raw_items:
+                                if (
+                                    isinstance(raw_items, np.ndarray)
+                                    and raw_items.ndim == 0
+                                ):
+                                    break
+                                try:
+                                    item_res = index.sel({key: item})
+                                except KeyError:
+                                    continue
+                                if len(item_res.dim_indexers) > 1:
+                                    raise ValueError(
+                                        "Cannot drop_sel with an index selecting "
+                                        "across multiple dimensions."
+                                    )
+                                for dim, dim_idx in item_res.dim_indexers.items():
+                                    dropped_positions[dim].append(
+                                        _as_positions(self.sizes[dim], dim_idx)
+                                    )
+                    continue
+
+                for dim, dim_idx in result.dim_indexers.items():
+                    _record_vectorized_dims(dim_idx, dim, vectorized_dims, DataArray)
+                    dropped_positions[dim].append(
+                        _as_positions(self.sizes[dim], dim_idx)
+                    )
+
+        if len(vectorized_dims) > 1:
+            seen_dims: dict[Hashable, Hashable] = {}
+            for target_dim, new_dims in vectorized_dims.items():
+                for new_dim in new_dims:
+                    if new_dim in seen_dims and seen_dims[new_dim] != target_dim:
+                        raise ValueError(
+                            "Vectorized selection across multiple dimensions is not "
+                            "supported in drop_sel."
+                        )
+                    seen_dims[new_dim] = target_dim
+
         remaining = {}
-        for dim, labels_for_dim in labels.items():
-            # Most conversion to arrays is better handled in the indexer, however
-            # DataArrays are a special case where the underlying libraries don't provide
-            # a good conversition.
-            if isinstance(labels_for_dim, DataArray):
-                labels_for_dim = np.asarray(labels_for_dim)
-            try:
-                index = self.get_index(dim)
-            except KeyError as err:
-                raise ValueError(
-                    f"dimension {dim!r} does not have coordinate labels"
-                ) from err
-            positions = _label_positions(index, labels_for_dim, errors)
-            remaining[dim] = np.delete(np.arange(len(index)), positions)
+        for dim, pos_list in dropped_positions.items():
+            if not pos_list:
+                continue
+            to_drop = np.unique(np.concatenate(pos_list))
+            if len(to_drop):
+                remaining[dim] = np.delete(np.arange(self.sizes[dim]), to_drop)
         return self.isel(remaining)
 
     def drop_isel(
