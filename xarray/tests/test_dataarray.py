@@ -50,6 +50,7 @@ from xarray.tests import (
     has_pyarrow,
     raise_if_dask_computes,
     requires_bottleneck,
+    requires_cftime,
     requires_cupy,
     requires_dask,
     requires_iris,
@@ -162,13 +163,14 @@ class TestDataArray:
 
     def test_repr_multiindex(self) -> None:
         obj_size = np.dtype("O").itemsize
+        level_1 = self.mda["level_1"]
         expected = dedent(
             f"""\
             <xarray.DataArray (x: 4)> Size: 32B
             array([0, 1, 2, 3], dtype=uint64)
             Coordinates:
               * x        (x) object {4 * obj_size}B MultiIndex
-              * level_1  (x) object {4 * obj_size}B 'a' 'a' 'b' 'b'
+              * level_1  (x) {level_1.dtype} {level_1.nbytes}B 'a' 'a' 'b' 'b'
               * level_2  (x) int64 32B 1 2 1 2"""
         )
         assert expected == repr(self.mda)
@@ -182,6 +184,11 @@ class TestDataArray:
             list(range(32)), coords={"x": mindex_long}, dims="x"
         ).astype(np.uint64)
         obj_size = np.dtype("O").itemsize
+        level_1 = mda_long["level_1"]
+        if isinstance(level_1.dtype, np.dtypes.StringDType):
+            labels = "'a' 'a' 'a' 'a' ... 'd' 'd' 'd'"
+        else:
+            labels = "'a' 'a' 'a' 'a' 'a' 'a' ... 'd' 'd' 'd' 'd' 'd' 'd'"
         expected = dedent(
             f"""\
             <xarray.DataArray (x: 32)> Size: 256B
@@ -190,7 +197,7 @@ class TestDataArray:
                   dtype=uint64)
             Coordinates:
               * x        (x) object {32 * obj_size}B MultiIndex
-              * level_1  (x) object {32 * obj_size}B 'a' 'a' 'a' 'a' 'a' 'a' ... 'd' 'd' 'd' 'd' 'd' 'd'
+              * level_1  (x) {level_1.dtype} {level_1.nbytes}B {labels}
               * level_2  (x) int64 256B 1 2 3 4 5 6 7 8 1 2 3 4 ... 5 6 7 8 1 2 3 4 5 6 7 8"""
         )
         assert expected == repr(mda_long)
@@ -1030,6 +1037,19 @@ class TestDataArray:
             coords={"x": [1, 2, 3], "non-dim": ("x", [0, 2, 4])},
         )
         da[dict(x=ind)] = value  # should not raise
+
+    def test_setitem_tuple_indexer(self) -> None:
+        # regression test for GH10387: (dims, data) tuples work in __getitem__
+        # and should work the same way in __setitem__
+        indexer = np.array([0, 1, 0])
+        actual = DataArray(np.zeros((2, 3)), dims=("a", "b"))
+        actual[("b", indexer),] += 1
+
+        expected = DataArray(np.zeros((2, 3)), dims=("a", "b"))
+        expected[Variable("b", indexer),] += 1
+
+        assert_identical(actual, expected)
+        np.testing.assert_array_equal(actual.values, [[1, 0, 1], [0, 1, 0]])
 
     def test_setitem_vectorized(self) -> None:
         # Regression test for GH:7030
@@ -3848,6 +3868,19 @@ class TestDataArray:
         assert_identical(exp_x, x_bc)
         assert_identical(exp_y, y_bc)
 
+    @pytest.mark.parametrize("other", [1, np.array([1, 2]), "a"])
+    def test_broadcast_non_xarray_input_raises(self, other) -> None:
+        # regression test for GH7459
+        da = DataArray([5, 4], dims="x")
+        with pytest.raises(
+            ValueError, match=r"all input must be Dataset or DataArray objects"
+        ):
+            broadcast(da, other)
+        with pytest.raises(
+            ValueError, match=r"all input must be Dataset or DataArray objects"
+        ):
+            broadcast(other)
+
     def test_to_pandas(self) -> None:
         # 0d
         actual_xr = DataArray(42).to_pandas()
@@ -5186,6 +5219,46 @@ class TestDataArray:
         assert "a" in fit.param
         assert "x" not in fit.dims
 
+    @requires_scipy
+    @pytest.mark.parametrize("unit", ["ns", "us", "s"])
+    def test_curvefit_datetime(
+        self, use_dask: bool, unit: Literal["ns", "us", "s"]
+    ) -> None:
+        # datetime coords are converted to ns since 1970, as in polyfit,
+        # whatever the resolution of the coordinate
+        def linear(x: np.ndarray, a: float, b: float) -> np.ndarray:
+            return a * x + b
+
+        time = pd.date_range("2000-01-01", periods=10, freq="h").as_unit(unit)
+        da = DataArray(2 * np.arange(10.0) + 1, dims="time", coords={"time": time})
+        if use_dask:
+            da = da.chunk()
+
+        fit = da.curvefit("time", linear).curvefit_coefficients
+        expected = da.polyfit("time", 1).polyfit_coefficients
+        np.testing.assert_allclose(fit.values, expected.values, rtol=1e-6)
+
+    @requires_scipy
+    def test_curvefit_datetime_data(self) -> None:
+        da = DataArray(pd.date_range("2000-01-01", periods=3), dims="x")
+        with pytest.raises(TypeError, match="datetime64 data variables"):
+            da.curvefit("x", lambda x, a: a * x)
+
+    @requires_scipy
+    @requires_cftime
+    def test_curvefit_cftime(self) -> None:
+        def linear(x: np.ndarray, a: float, b: float) -> np.ndarray:
+            return a * x + b
+
+        time = xr.date_range(
+            "2000-01-01", periods=10, freq="h", calendar="noleap", use_cftime=True
+        )
+        da = DataArray(2 * np.arange(10.0) + 1, dims="time", coords={"time": time})
+
+        fit = da.curvefit("time", linear).curvefit_coefficients
+        expected = da.polyfit("time", 1).polyfit_coefficients
+        np.testing.assert_allclose(fit.values, expected.values, rtol=1e-6)
+
     def test_curvefit_helpers(self) -> None:
         def exp_decay(t, n0, tau=1):
             return n0 * np.exp(-t / tau)
@@ -5905,6 +5978,31 @@ class TestReduce1D(TestReduce):
 
         for key in expected2:
             assert_identical(result2[key], expected2[key])
+
+
+@pytest.mark.parametrize("func", ["idxmin", "idxmax"])
+@pytest.mark.parametrize(
+    "coord",
+    [
+        pd.IntervalIndex.from_breaks([0, 1, 2, 3]),
+        pd.CategoricalIndex(["a", "b", "c"]),
+        pd.period_range("2020-01", periods=3, freq="M"),
+        pd.Index([1, 2, 3], dtype="Int64"),
+    ],
+    ids=["interval", "categorical", "period", "Int64"],
+)
+def test_idxminmax_extension_array_coord(func: str, coord: pd.Index) -> None:
+    # GH11300: idxmin/idxmax returned a broken array for extension array coordinates
+    array = xr.DataArray([1.0, 3.0, 2.0], dims="x", coords={"x": coord})
+    result = getattr(array, func)()
+    index = 1 if func == "idxmax" else 0
+    expected = array.x.isel(x=index)
+
+    assert result.dims == expected.dims == ()
+    assert result.shape == expected.shape == ()
+    assert result.name == "x"
+    assert result.variable.identical(expected.variable)
+    assert result.item() == coord[index]
 
 
 @pytest.mark.parametrize(
