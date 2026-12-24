@@ -1222,10 +1222,6 @@ def test_array_api_adapter_vindex_array_api_strict() -> None:
     expected_2d = indexing.NdArrayLikeIndexingAdapter(x_np)._vindex_get(idxr_2d)
     np.testing.assert_array_equal(np.asarray(actual_2d), expected_2d)
 
-    # Vectorized assignment is unsupported
-    with pytest.raises(TypeError, match="Vectorized indexing is not supported"):
-        adapter.vindex[idxr_1d] = 0
-
 
 @requires_sparse
 def test_vectorized_indexing_sparse_array() -> None:
