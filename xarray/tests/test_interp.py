@@ -1162,6 +1162,36 @@ def test_interp1d_bounds_error() -> None:
 
 
 @requires_scipy
+@pytest.mark.parametrize("fill_value", ["extrapolate", None])
+def test_interp_mixed_dimensions_extrapolate(
+    fill_value: str | None, use_dask: bool
+) -> None:
+    # GH9261: a uses interpn for x/y, but both variables use interp1d for z.
+    grid = np.linspace(-2, 2, 5)
+    x, y, z = np.meshgrid(grid, grid, grid, indexing="ij")
+    ds = xr.Dataset(
+        {"a": (("x", "y", "z"), x + 2 * y + 3 * z), "b": ("z", grid)},
+        coords={"x": grid, "y": grid, "z": grid},
+    )
+    if use_dask:
+        ds = ds.chunk(2)
+
+    p = np.linspace(-2.5, 2.5, 6)
+    with raise_if_dask_computes():
+        actual = ds.interp(
+            x=xr.DataArray(p, dims="theta"),
+            y=xr.DataArray(np.zeros_like(p), dims="theta"),
+            z=p,
+            kwargs={"fill_value": fill_value},
+        )
+
+    # None extrapolates only in the N-D stage, never along z.
+    expected_z = np.where(abs(p) > 2, np.nan, p) if fill_value is None else p
+    np.testing.assert_allclose(actual.b.values, expected_z)
+    np.testing.assert_allclose(actual.a.values, p[:, None] + 3 * expected_z)
+
+
+@requires_scipy
 @pytest.mark.parametrize(
     "x, expect_same_attrs",
     [

@@ -557,6 +557,10 @@ def _get_interpolator_nd(
         # scipy's spline solver rejects data with any NaN
         kwargs.update(method="linear" if method == "slinear" else method)
         kwargs.setdefault("bounds_error", False)
+        # interpn uses None for extrapolation instead of interp1d's "extrapolate".
+        fill_value = kwargs.get("fill_value")
+        if isinstance(fill_value, str) and fill_value == "extrapolate":
+            kwargs["fill_value"] = None
         interp_class = _import_interpolant("interpn", method)
     else:
         raise ValueError(

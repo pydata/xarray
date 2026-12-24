@@ -135,6 +135,10 @@ Bug Fixes
   NaN where the window is not filled, like the other backends
   (:pull:`11977`).
   By `sohailshk <https://github.com/sohailshk>`_.
+- Support ``fill_value="extrapolate"`` in multidimensional interpolation with
+  :py:meth:`DataArray.interp` and :py:meth:`Dataset.interp`, including mixed
+  1-D and N-D interpolation stages (:issue:`9261`, :pull:`12020`).
+  By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
