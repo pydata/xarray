@@ -3,7 +3,7 @@ from __future__ import annotations
 import warnings
 from collections.abc import Iterable
 from types import EllipsisType
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -1112,7 +1112,10 @@ def test_dataset_weighted_non_numeric(operation: str) -> None:
 
     result = getattr(ds.weighted(weights), operation)(dim="x", **kwargs)
 
-    expected = getattr(ds[["a"]].weighted(weights), operation)(dim="x", **kwargs)
+    expected_vars = ["a", "time"] if operation == "mean" else ["a"]
+    expected = getattr(ds[expected_vars].weighted(weights), operation)(
+        dim="x", **kwargs
+    )
     assert_identical(result, expected)
 
 
@@ -1123,3 +1126,111 @@ def test_dataset_weighted_non_numeric_sum_of_weights() -> None:
     result = ds.weighted(weights).sum_of_weights("x")
 
     assert_identical(result, Dataset({"a": 1.0, "text": 3.0}))
+
+
+@pytest.mark.parametrize("kind", ["timedelta64", "datetime64"])
+@pytest.mark.parametrize("unit", ["s", "ns", "D"])
+def test_weighted_mean_datetime_like(
+    kind: str, unit: Literal["s", "ns", "D"], use_dask: bool
+) -> None:
+    base = np.array([10, 20, "NaT", 40], dtype=f"timedelta64[{unit}]")
+    origin = np.datetime64("2000-01-01", unit)
+    values = base + origin if kind == "datetime64" else base
+    da = DataArray(values, dims="x", coords={"x": np.arange(4.0)})
+    equal_weights = DataArray(np.ones(4), dims="x", coords={"x": np.arange(4.0)})
+    non_uniform_weights = DataArray(
+        [1.0, 3.0, 5.0, 0.0], dims="x", coords={"x": np.arange(4.0)}
+    )
+    if use_dask:
+        da = da.chunk({"x": 2})
+        equal_weights = equal_weights.chunk({"x": 2})
+        non_uniform_weights = non_uniform_weights.chunk({"x": 2})
+
+    # Equal weights match regular mean bit-for-bit
+    actual_eq = da.weighted(equal_weights).mean("x").compute()
+    expected_eq = da.mean("x").compute()
+    assert actual_eq.dtype == da.dtype
+    assert_identical(actual_eq, expected_eq)
+
+    # Non-uniform weights: (1 * 10 + 3 * 20) / 4 = 17.5 in `unit`
+    actual_w = da.weighted(non_uniform_weights).mean("x").compute()
+    actual_unit = np.datetime_data(da.dtype)[0]
+    td_dtype = f"timedelta64[{actual_unit}]"
+    step = (
+        (
+            np.timedelta64(20, unit).astype(td_dtype)
+            - np.timedelta64(10, unit).astype(td_dtype)
+        )
+        * 3
+        // 4
+    )
+    expected_td = np.timedelta64(10, unit).astype(td_dtype) + step
+    expected_val = (
+        origin.astype(da.dtype) + expected_td if kind == "datetime64" else expected_td
+    )
+    assert actual_w.dtype == da.dtype
+    assert_identical(actual_w, DataArray(expected_val))
+
+    # skipna=False propagates NaT
+    actual_noskip = da.weighted(equal_weights).mean("x", skipna=False).compute()
+    assert actual_noskip.dtype == da.dtype
+    assert np.isnat(actual_noskip.values)
+
+    # Zero weights return NaT
+    zero_weights = DataArray(np.zeros(4), dims="x", coords={"x": np.arange(4.0)})
+    actual_zero = da.weighted(zero_weights).mean("x").compute()
+    assert actual_zero.dtype == da.dtype
+    assert np.isnat(actual_zero.values)
+
+
+def test_weighted_mean_datetime_like_edge_cases(use_dask: bool) -> None:
+    # Wide range crossing epoch (pre-1970 and post-2100) without overflow
+    dt_wide = DataArray(
+        np.array(["1900-01-01", "2200-01-01"], dtype="datetime64[s]"),
+        dims="x",
+    )
+    w_eq = DataArray([1.0, 1.0], dims="x")
+    if use_dask:
+        dt_wide = dt_wide.chunk({"x": 1})
+        w_eq = w_eq.chunk({"x": 1})
+    actual_wide = dt_wide.weighted(w_eq).mean("x").compute()
+    assert_identical(actual_wide, dt_wide.mean("x").compute())
+
+    # Negative weights producing a result below the slice minimum
+    td_neg = DataArray(np.array([10, 20], dtype="timedelta64[s]"), dims="x")
+    w_neg = DataArray([2.0, -1.0], dims="x")  # (2*10 - 1*20) / 1 = 0s
+    actual_neg = td_neg.weighted(w_neg).mean("x").compute()
+    assert_identical(actual_neg, DataArray(np.timedelta64(0, "s")))
+
+    # All-NaT slice and empty array return NaT with original dtype
+    all_nat = DataArray(np.array(["NaT", "NaT"], dtype="datetime64[s]"), dims="x")
+    assert np.isnat(all_nat.weighted(w_eq).mean("x").compute().values)
+
+    empty = DataArray(np.array([], dtype="timedelta64[s]"), dims="x")
+    w_empty = DataArray(np.array([], dtype=float), dims="x")
+    actual_empty = empty.weighted(w_empty).mean("x").compute()
+    assert actual_empty.dtype == empty.dtype
+    assert np.isnat(actual_empty.values)
+
+    # 2D data and weights with an extra broadcast dimension
+    td_2d = DataArray(
+        np.array([[10, 30], ["NaT", "NaT"]], dtype="timedelta64[s]"),
+        dims=("y", "x"),
+    )
+    actual_2d = td_2d.weighted(w_eq).mean("x").compute()
+    expected_2d = DataArray(np.array([20, "NaT"], dtype="timedelta64[s]"), dims="y")
+    assert_identical(actual_2d, expected_2d)
+
+    # Mixed Dataset keeps float, timedelta64, and datetime64, drops string
+    ds = Dataset(
+        {
+            "f": ("x", [1.0, 3.0]),
+            "td": td_neg,
+            "dt": dt_wide,
+            "s": ("x", ["a", "b"]),
+        }
+    )
+    ds_res = ds.weighted(w_eq).mean("x").compute()
+    assert set(ds_res.data_vars) == {"f", "td", "dt"}
+    assert_identical(ds_res["td"], DataArray(np.timedelta64(15, "s"), name="td"))
+    assert_identical(ds_res["dt"], dt_wide.mean("x").compute().rename("dt"))

@@ -9,7 +9,7 @@ from numpy.typing import ArrayLike
 
 from xarray.computation.apply_ufunc import apply_ufunc
 from xarray.computation.computation import dot
-from xarray.core import duck_array_ops, utils
+from xarray.core import dtypes, duck_array_ops, utils
 from xarray.core.types import Dims, T_DataArray, T_Xarray
 from xarray.namedarray.utils import is_duck_dask_array
 from xarray.structure.alignment import align, broadcast
@@ -299,6 +299,62 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         """Reduce a DataArray by a weighted ``sum`` along some dimension(s)."""
         return self._reduce(da, self.weights, dim=dim, skipna=skipna)  # type: ignore[return-value]
 
+    def _timelike_weighted_mean(
+        self,
+        da: T_DataArray,
+        dim: Dims = None,
+        skipna: bool | None = None,
+    ) -> T_DataArray:
+        """Reduce datetime64 or timedelta64 data by a weighted mean.
+
+        Mirrors ``duck_array_ops._timelike_reduce``: subtract the per-slice
+        minimum in int64 ticks (converting distances to float64 via uint64 for
+        full-range precision without overflow), compute the weighted mean, and
+        add the offset back in the original dtype.
+        """
+        reduce_dims = da.dims if dim is None or dim is ... else dim
+        reduce_dims_tuple = (
+            (reduce_dims,) if isinstance(reduce_dims, str) else tuple(reduce_dims)
+        )
+        if any(da.sizes[d] == 0 for d in reduce_dims_tuple):
+            empty_float = da.astype(np.int64).astype(float)
+            mean_empty = self._weighted_mean(empty_float, dim=dim, skipna=skipna)
+            return (
+                mean_empty.fillna(0.0)
+                .astype(np.int64)
+                .where(False, np.int64(np.iinfo(np.int64).min))
+                .astype(da.dtype)
+            )
+
+        nat = da.isnull()
+        ticks = da.astype(np.int64)
+        offset = ticks.where(~nat, np.int64(np.iinfo(np.int64).max)).min(
+            dim=reduce_dims
+        )
+        # int64 subtraction wraps around, but the true distance fits in uint64
+        distances = (ticks.where(~nat, offset) - offset).astype(np.uint64)
+        distances = distances.astype(float).where(~nat)
+        mean_distances = self._weighted_mean(distances, dim=dim, skipna=skipna)
+
+        # Clamp to the representable uint64 magnitude before casting back; handle
+        # negative results (possible with negative weights) explicitly so sign
+        # conversion never relies on platform-specific float-to-uint64 behavior.
+        limit = np.nextafter(2.0**64, 0)
+        mean_distances = mean_distances.clip(min=-limit, max=limit)
+        missing = mean_distances.isnull()
+        valid = mean_distances.where(~missing, 0.0)
+        neg = valid < 0
+        mag = np.abs(valid).astype(np.uint64)
+        offset_u64 = offset.astype(np.uint64)
+        ticks_out = (
+            (offset_u64 + mag)
+            .astype(np.int64)
+            .where(~neg, (offset_u64 - mag).astype(np.int64))
+        )
+        return ticks_out.where(~missing, np.int64(np.iinfo(np.int64).min)).astype(
+            da.dtype
+        )
+
     def _weighted_mean(
         self,
         da: T_DataArray,
@@ -306,6 +362,9 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Reduce a DataArray by a weighted ``mean`` along some dimension(s)."""
+        if dtypes.is_datetime_like(da.dtype):
+            return self._timelike_weighted_mean(da, dim=dim, skipna=skipna)
+
         weighted_sum = self._weighted_sum(da, dim=dim, skipna=skipna)
 
         sum_of_weights = self._sum_of_weights(da, dim=dim)
@@ -646,10 +705,11 @@ class DatasetWeighted(Weighted["Dataset"]):
         dataset = self.obj
         # Counting valid weights works for nonnumeric variables too.
         if func != self._sum_of_weights:
+            allowed_kinds = "biufcmM" if func == self._weighted_mean else "biufcm"
             numeric_vars = [
                 name
                 for name, var in dataset.data_vars.items()
-                if var.dtype.kind in "biufcm"
+                if var.dtype.kind in allowed_kinds
             ]
             dataset = dataset[numeric_vars]
         result = self._map(func, dataset, dim, **kwargs)
