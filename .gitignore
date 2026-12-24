@@ -107,4 +107,3 @@ xarray-docs/
 pixi.lock
 # recipe
 /ci/recipe/recipe.yaml
-/doc/environment.yml
