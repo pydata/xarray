@@ -77,6 +77,13 @@ Breaking Changes
   :py:meth:`~xarray.backends.PydapDataStore.open`), deprecated since v2025.04.0
   and already ignored, has been removed (:issue:`11721`, :pull:`12033`).
   By `Pavan <https://github.com/pavanyn2002>`_.
+- Passing only a subset of a pandas ``MultiIndex``'s coordinates (e.g., a
+  single level or only the dimension coordinate) to :py:meth:`Dataset.drop_vars`
+  or :py:meth:`DataArray.drop_vars` now raises a ``ValueError`` instead of
+  emitting a ``FutureWarning`` and dropping all levels of the ``MultiIndex``
+  (:issue:`6592`, :issue:`11721`). Pass all coordinates associated with the
+  ``MultiIndex`` (or use :py:meth:`Dataset.reset_index`) instead.
+  By `Dinesh Kumar <https://github.com/dineshjingar2001>`_.
 - Coordinates created from a pandas ``StringDtype`` index (the default for strings
   in pandas 3), e.g. by :py:meth:`Dataset.from_dataframe` or when passing a
   :py:class:`pandas.Index` as a coordinate, now consistently have NumPy's

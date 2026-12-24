@@ -3158,10 +3158,24 @@ class TestDataset:
 
     def test_drop_multiindex_level(self) -> None:
         data = create_test_multiindex()
-        expected = data.drop_vars(["x", "level_1", "level_2"])
-        with pytest.warns(FutureWarning):
-            actual = data.drop_vars("level_1")
-        assert_identical(expected, actual)
+        with pytest.raises(
+            ValueError,
+            match=r"cannot remove coordinate\(s\) 'level_1', which would corrupt the following index",
+        ):
+            data.drop_vars("level_1")
+        with pytest.raises(
+            ValueError,
+            match=r"cannot remove coordinate\(s\) 'x', which would corrupt the following index",
+        ):
+            data.drop_vars("x")
+        with pytest.raises(
+            ValueError,
+            match=r"cannot remove coordinate\(s\) .*, which would corrupt the following index",
+        ):
+            data.drop_vars(["x", "level_1"])
+        actual = data.drop_vars(["x", "level_1", "level_2"])
+        for key in ("x", "level_1", "level_2"):
+            assert key not in actual.xindexes
 
     def test_drop_multiindex_labels(self) -> None:
         data = create_test_multiindex()
