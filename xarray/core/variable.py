@@ -70,7 +70,7 @@ from xarray.namedarray.pycompat import (
     to_duck_array,
 )
 from xarray.namedarray.utils import module_available
-from xarray.util.deprecation_helpers import _deprecate_positional_args, deprecate_dims
+from xarray.util.deprecation_helpers import deprecate_dims
 
 NON_NUMPY_SUPPORTED_ARRAY_TYPES = (
     indexing.ExplicitlyIndexed,
@@ -1285,7 +1285,7 @@ class Variable(
 
         See Also
         --------
-        dask.array.compute
+        dask.compute
         Variable.compute
         Variable.load_async
         DataArray.load
@@ -1318,7 +1318,7 @@ class Variable(
 
         See Also
         --------
-        dask.array.compute
+        dask.compute
         Variable.load
         Variable.compute
         DataArray.load_async
@@ -1350,7 +1350,7 @@ class Variable(
 
         See Also
         --------
-        dask.array.compute
+        dask.compute
         Variable.load
         Variable.load_async
         DataArray.compute
@@ -2390,7 +2390,6 @@ class Variable(
             ranked /= count
         return ranked
 
-    @_deprecate_positional_args("v2024.11.0")
     def rolling_window(
         self,
         dim,
@@ -2709,10 +2708,17 @@ class Variable(
         if keep_attrs is None:
             keep_attrs = _get_keep_attrs(default=True)
         with np.errstate(all="ignore"):
-            result = self.__array_wrap__(f(self.data, *args, **kwargs))
-            if keep_attrs:
-                result.attrs = self.attrs
-            return result
+            data = f(self.data, *args, **kwargs)
+        if data is NotImplemented:
+            # unary operators have no reflected fallback, e.g. dask's ``~`` on floats
+            raise TypeError(
+                f"unsupported operand type for {getattr(f, '__name__', f)}: "
+                f"{type(self.data).__name__} with dtype {self.dtype}"
+            )
+        result = self.__array_wrap__(data)
+        if keep_attrs:
+            result.attrs = self.attrs
+        return result
 
     @override
     def _binary_op(
@@ -2749,6 +2755,10 @@ class Variable(
     def _inplace_binary_op(self, other, f):
         if isinstance(other, xr.Dataset):
             raise TypeError("cannot add a Dataset to a Variable in-place")
+        if isinstance(other, np.ma.MaskedArray):
+            # replace masked values by NaN, like in _binary_op (GH1792), but
+            # keep the dtype if nothing is masked so that integers still work
+            other = as_compatible_data(other) if np.ma.is_masked(other) else other.data
         self_data, other_data, dims = _broadcast_compat_data(self, other)
         if dims != self.dims:
             raise ValueError("dimensions cannot change for in-place operations")

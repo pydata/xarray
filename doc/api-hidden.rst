@@ -27,6 +27,12 @@
    core.coordinates.DatasetCoordinates.copy
    core.coordinates.DatasetCoordinates.equals
    core.coordinates.DatasetCoordinates.identical
+   core.coordinates.DatasetCoordinates.drop_dims
+   core.coordinates.DatasetCoordinates.drop_vars
+   core.coordinates.DatasetCoordinates.from_pandas_multiindex
+   core.coordinates.DatasetCoordinates.from_xindex
+   core.coordinates.DatasetCoordinates.rename_dims
+   core.coordinates.DatasetCoordinates.rename_vars
 
    computation.rolling.DatasetCoarsen.boundary
    computation.rolling.DatasetCoarsen.coord_func
@@ -41,6 +47,7 @@
    computation.rolling.DatasetRolling.obj
    computation.rolling.DatasetRolling.rollings
    computation.rolling.DatasetRolling.window
+   computation.rolling.DatasetRolling.ndim
 
    computation.weighted.DatasetWeighted.obj
    computation.weighted.DatasetWeighted.weights
@@ -69,6 +76,12 @@
    core.coordinates.DataArrayCoordinates.copy
    core.coordinates.DataArrayCoordinates.equals
    core.coordinates.DataArrayCoordinates.identical
+   core.coordinates.DataArrayCoordinates.drop_dims
+   core.coordinates.DataArrayCoordinates.drop_vars
+   core.coordinates.DataArrayCoordinates.from_pandas_multiindex
+   core.coordinates.DataArrayCoordinates.from_xindex
+   core.coordinates.DataArrayCoordinates.rename_dims
+   core.coordinates.DataArrayCoordinates.rename_vars
 
    computation.rolling.DataArrayCoarsen.boundary
    computation.rolling.DataArrayCoarsen.coord_func
@@ -83,6 +96,7 @@
    computation.rolling.DataArrayRolling.obj
    computation.rolling.DataArrayRolling.window
    computation.rolling.DataArrayRolling.window_labels
+   computation.rolling.DataArrayRolling.ndim
 
    computation.weighted.DataArrayWeighted.obj
    computation.weighted.DataArrayWeighted.weights
@@ -105,6 +119,12 @@
    core.coordinates.DataTreeCoordinates.copy
    core.coordinates.DataTreeCoordinates.equals
    core.coordinates.DataTreeCoordinates.identical
+   core.coordinates.DataTreeCoordinates.drop_dims
+   core.coordinates.DataTreeCoordinates.drop_vars
+   core.coordinates.DataTreeCoordinates.from_pandas_multiindex
+   core.coordinates.DataTreeCoordinates.from_xindex
+   core.coordinates.DataTreeCoordinates.rename_dims
+   core.coordinates.DataTreeCoordinates.rename_vars
 
    core.accessor_dt.DatetimeAccessor.ceil
    core.accessor_dt.DatetimeAccessor.floor
@@ -138,6 +158,8 @@
    core.accessor_dt.DatetimeAccessor.time
    core.accessor_dt.DatetimeAccessor.weekday
    core.accessor_dt.DatetimeAccessor.year
+   core.accessor_dt.DatetimeAccessor.days_in_year
+   core.accessor_dt.DatetimeAccessor.decimal_year
 
    core.accessor_dt.TimedeltaAccessor.ceil
    core.accessor_dt.TimedeltaAccessor.floor
@@ -146,6 +168,7 @@
    core.accessor_dt.TimedeltaAccessor.microseconds
    core.accessor_dt.TimedeltaAccessor.nanoseconds
    core.accessor_dt.TimedeltaAccessor.seconds
+   core.accessor_dt.TimedeltaAccessor.total_seconds
 
    core.accessor_str.StringAccessor.capitalize
    core.accessor_str.StringAccessor.casefold
@@ -274,6 +297,13 @@
    Variable.size
    Variable.sizes
    Variable.values
+   Variable.as_numpy
+   Variable.broadcast_to
+   Variable.chunksizes
+   Variable.coarsen_reshape
+   Variable.expand_dims
+   Variable.permute_dims
+   Variable.to_numpy
 
    IndexVariable.all
    IndexVariable.any
@@ -348,7 +378,15 @@
    IndexVariable.size
    IndexVariable.sizes
    IndexVariable.values
-
+   IndexVariable.as_numpy
+   IndexVariable.broadcast_to
+   IndexVariable.chunksizes
+   IndexVariable.coarsen_reshape
+   IndexVariable.drop_encoding
+   IndexVariable.expand_dims
+   IndexVariable.load_async
+   IndexVariable.permute_dims
+   IndexVariable.to_numpy
 
    NamedArray.all
    NamedArray.any
@@ -379,7 +417,6 @@
    NamedArray.std
    NamedArray.sum
    NamedArray.var
-
 
    plot.plot
    plot.line
@@ -504,10 +541,32 @@
    CFTimeIndex.size
    CFTimeIndex.values
    CFTimeIndex.year
+   CFTimeIndex.diff
+   CFTimeIndex.infer_objects
+   CFTimeIndex.is_leap_year
 
    indexes.RangeIndex.start
    indexes.RangeIndex.stop
    indexes.RangeIndex.step
+   indexes.RangeIndex.concat
+   indexes.RangeIndex.coord_name
+   indexes.RangeIndex.copy
+   indexes.RangeIndex.create_variables
+   indexes.RangeIndex.dim
+   indexes.RangeIndex.equals
+   indexes.RangeIndex.from_variables
+   indexes.RangeIndex.isel
+   indexes.RangeIndex.join
+   indexes.RangeIndex.reindex_like
+   indexes.RangeIndex.rename
+   indexes.RangeIndex.roll
+   indexes.RangeIndex.sel
+   indexes.RangeIndex.should_add_coord_to_array
+   indexes.RangeIndex.size
+   indexes.RangeIndex.stack
+   indexes.RangeIndex.to_pandas_index
+   indexes.RangeIndex.transform
+   indexes.RangeIndex.unstack
 
    backends.NetCDF4DataStore.close
    backends.NetCDF4DataStore.encode
@@ -535,11 +594,17 @@
    backends.NetCDF4DataStore.format
    backends.NetCDF4DataStore.is_remote
    backends.NetCDF4DataStore.lock
+   backends.NetCDF4DataStore.get_child_store
+   backends.NetCDF4DataStore.get_parent_dimensions
 
    backends.NetCDF4BackendEntrypoint.description
    backends.NetCDF4BackendEntrypoint.url
    backends.NetCDF4BackendEntrypoint.guess_can_open
    backends.NetCDF4BackendEntrypoint.open_dataset
+   backends.NetCDF4BackendEntrypoint.open_dataset_parameters
+   backends.NetCDF4BackendEntrypoint.open_datatree
+   backends.NetCDF4BackendEntrypoint.open_groups_as_dict
+   backends.NetCDF4BackendEntrypoint.supports_groups
 
    backends.H5NetCDFStore.autoclose
    backends.H5NetCDFStore.close
@@ -567,11 +632,17 @@
    backends.H5NetCDFStore.store_dataset
    backends.H5NetCDFStore.sync
    backends.H5NetCDFStore.ds
+   backends.H5NetCDFStore.get_child_store
+   backends.H5NetCDFStore.get_parent_dimensions
 
    backends.H5netcdfBackendEntrypoint.description
    backends.H5netcdfBackendEntrypoint.url
    backends.H5netcdfBackendEntrypoint.guess_can_open
    backends.H5netcdfBackendEntrypoint.open_dataset
+   backends.H5netcdfBackendEntrypoint.open_dataset_parameters
+   backends.H5netcdfBackendEntrypoint.open_datatree
+   backends.H5netcdfBackendEntrypoint.open_groups_as_dict
+   backends.H5netcdfBackendEntrypoint.supports_groups
 
    backends.PydapDataStore.close
    backends.PydapDataStore.get_attrs
@@ -581,11 +652,18 @@
    backends.PydapDataStore.load
    backends.PydapDataStore.open
    backends.PydapDataStore.open_store_variable
+   backends.PydapDataStore.ds
+   backends.PydapDataStore.get_child_store
+   backends.PydapDataStore.get_parent_dimensions
 
    backends.PydapBackendEntrypoint.description
    backends.PydapBackendEntrypoint.url
    backends.PydapBackendEntrypoint.guess_can_open
    backends.PydapBackendEntrypoint.open_dataset
+   backends.PydapBackendEntrypoint.open_dataset_parameters
+   backends.PydapBackendEntrypoint.open_datatree
+   backends.PydapBackendEntrypoint.open_groups_as_dict
+   backends.PydapBackendEntrypoint.supports_groups
 
    backends.ScipyDataStore.close
    backends.ScipyDataStore.encode
@@ -608,11 +686,18 @@
    backends.ScipyDataStore.store_dataset
    backends.ScipyDataStore.sync
    backends.ScipyDataStore.ds
+   backends.ScipyDataStore.get_child_store
+   backends.ScipyDataStore.get_parent_dimensions
+   backends.ScipyDataStore.lock
 
    backends.ScipyBackendEntrypoint.description
    backends.ScipyBackendEntrypoint.url
    backends.ScipyBackendEntrypoint.guess_can_open
    backends.ScipyBackendEntrypoint.open_dataset
+   backends.ScipyBackendEntrypoint.open_dataset_parameters
+   backends.ScipyBackendEntrypoint.open_datatree
+   backends.ScipyBackendEntrypoint.open_groups_as_dict
+   backends.ScipyBackendEntrypoint.supports_groups
 
    backends.ZarrStore.close
    backends.ZarrStore.encode_attribute
@@ -628,16 +713,39 @@
    backends.ZarrStore.store
    backends.ZarrStore.sync
    backends.ZarrStore.ds
+   backends.ZarrStore.array_keys
+   backends.ZarrStore.arrays
+   backends.ZarrStore.encode
+   backends.ZarrStore.get_child_store
+   backends.ZarrStore.get_encoding
+   backends.ZarrStore.get_parent_dimensions
+   backends.ZarrStore.load
+   backends.ZarrStore.members
+   backends.ZarrStore.open_store
+   backends.ZarrStore.prepare_variable
+   backends.ZarrStore.set_attribute
+   backends.ZarrStore.set_dimension
+   backends.ZarrStore.set_variable
+   backends.ZarrStore.store_dataset
+   backends.ZarrStore.zarr_group
 
    backends.ZarrBackendEntrypoint.description
    backends.ZarrBackendEntrypoint.url
    backends.ZarrBackendEntrypoint.guess_can_open
    backends.ZarrBackendEntrypoint.open_dataset
+   backends.ZarrBackendEntrypoint.open_dataset_parameters
+   backends.ZarrBackendEntrypoint.open_datatree
+   backends.ZarrBackendEntrypoint.open_groups_as_dict
+   backends.ZarrBackendEntrypoint.supports_groups
 
    backends.StoreBackendEntrypoint.description
    backends.StoreBackendEntrypoint.url
    backends.StoreBackendEntrypoint.guess_can_open
    backends.StoreBackendEntrypoint.open_dataset
+   backends.StoreBackendEntrypoint.open_dataset_parameters
+   backends.StoreBackendEntrypoint.open_datatree
+   backends.StoreBackendEntrypoint.open_groups_as_dict
+   backends.StoreBackendEntrypoint.supports_groups
 
    backends.FileManager.acquire
    backends.FileManager.acquire_context
@@ -679,3 +787,218 @@
    groupers.Grouper
    groupers.Resampler
    groupers.EncodedGroups
+
+   backends.BackendArray.async_get_duck_array
+   backends.BackendArray.async_getitem
+   backends.BackendArray.get_duck_array
+   backends.BackendArray.ndim
+   backends.BackendArray.size
+
+   coders.CFDatetimeCoder.decode
+   coders.CFDatetimeCoder.encode
+
+   coding.strings.CharacterArrayCoder.decode
+   coding.strings.CharacterArrayCoder.encode
+
+   coding.strings.EncodedStringCoder.decode
+   coding.strings.EncodedStringCoder.encode
+
+   coding.times.CFDatetimeCoder.decode
+   coding.times.CFDatetimeCoder.encode
+
+   coding.times.CFTimedeltaCoder.decode
+   coding.times.CFTimedeltaCoder.encode
+
+   coding.variables.CFMaskCoder.decode
+   coding.variables.CFMaskCoder.encode
+
+   coding.variables.CFScaleOffsetCoder.decode
+   coding.variables.CFScaleOffsetCoder.encode
+
+   core.groupby.DataArrayGroupBy.encoded
+   core.groupby.DataArrayGroupBy.group1d
+   core.groupby.DataArrayGroupBy.groupers
+   core.groupby.DataArrayGroupBy.sizes
+
+   core.groupby.DatasetGroupBy.encoded
+   core.groupby.DatasetGroupBy.group1d
+   core.groupby.DatasetGroupBy.groupers
+   core.groupby.DatasetGroupBy.sizes
+
+   core.indexing.BasicIndexer.tuple
+
+   core.indexing.IndexingSupport.BASIC
+   core.indexing.IndexingSupport.OUTER
+   core.indexing.IndexingSupport.OUTER_1VECTOR
+   core.indexing.IndexingSupport.VECTORIZED
+
+   core.indexing.LazilyIndexedArray.array
+   core.indexing.LazilyIndexedArray.async_get_duck_array
+   core.indexing.LazilyIndexedArray.dtype
+   core.indexing.LazilyIndexedArray.get_duck_array
+   core.indexing.LazilyIndexedArray.key
+   core.indexing.LazilyIndexedArray.ndim
+   core.indexing.LazilyIndexedArray.oindex
+   core.indexing.LazilyIndexedArray.shape
+   core.indexing.LazilyIndexedArray.size
+   core.indexing.LazilyIndexedArray.transpose
+   core.indexing.LazilyIndexedArray.vindex
+
+   core.indexing.LazilyVectorizedIndexedArray.array
+   core.indexing.LazilyVectorizedIndexedArray.async_get_duck_array
+   core.indexing.LazilyVectorizedIndexedArray.dtype
+   core.indexing.LazilyVectorizedIndexedArray.get_duck_array
+   core.indexing.LazilyVectorizedIndexedArray.key
+   core.indexing.LazilyVectorizedIndexedArray.ndim
+   core.indexing.LazilyVectorizedIndexedArray.oindex
+   core.indexing.LazilyVectorizedIndexedArray.shape
+   core.indexing.LazilyVectorizedIndexedArray.size
+   core.indexing.LazilyVectorizedIndexedArray.transpose
+   core.indexing.LazilyVectorizedIndexedArray.vindex
+
+   core.indexing.OuterIndexer.tuple
+
+   core.indexing.VectorizedIndexer.tuple
+
+   core.resample.DataArrayResample.encoded
+   core.resample.DataArrayResample.group1d
+   core.resample.DataArrayResample.groupers
+   core.resample.DataArrayResample.shuffle_to_chunks
+   core.resample.DataArrayResample.sizes
+
+   core.resample.DatasetResample.encoded
+   core.resample.DatasetResample.group1d
+   core.resample.DatasetResample.groupers
+   core.resample.DatasetResample.shuffle_to_chunks
+   core.resample.DatasetResample.sizes
+
+   groupers.BinGrouper.factorize
+   groupers.BinGrouper.reset
+
+   groupers.EncodedGroups.coords
+
+   groupers.Grouper.factorize
+   groupers.Grouper.reset
+
+   groupers.Resampler.compute_chunks
+   groupers.Resampler.factorize
+   groupers.Resampler.reset
+
+   groupers.SeasonGrouper.factorize
+   groupers.SeasonGrouper.reset
+   groupers.SeasonGrouper.seasons
+
+   groupers.SeasonResampler.drop_incomplete
+   groupers.SeasonResampler.factorize
+   groupers.SeasonResampler.reset
+   groupers.SeasonResampler.season_inds
+   groupers.SeasonResampler.season_tuples
+   groupers.SeasonResampler.seasons
+
+   groupers.TimeResampler.factorize
+   groupers.TimeResampler.first_items
+   groupers.TimeResampler.group_as_index
+   groupers.TimeResampler.index_grouper
+   groupers.TimeResampler.reset
+
+   groupers.UniqueGrouper.factorize
+   groupers.UniqueGrouper.group_as_index
+   groupers.UniqueGrouper.labels
+   groupers.UniqueGrouper.reset
+
+   indexes.CoordinateTransform.coord_names
+   indexes.CoordinateTransform.dim_size
+   indexes.CoordinateTransform.dims
+   indexes.CoordinateTransform.dtype
+   indexes.CoordinateTransform.equals
+   indexes.CoordinateTransform.forward
+   indexes.CoordinateTransform.generate_coords
+   indexes.CoordinateTransform.reverse
+
+   indexes.CoordinateTransformIndex.concat
+   indexes.CoordinateTransformIndex.copy
+   indexes.CoordinateTransformIndex.create_variables
+   indexes.CoordinateTransformIndex.equals
+   indexes.CoordinateTransformIndex.from_variables
+   indexes.CoordinateTransformIndex.isel
+   indexes.CoordinateTransformIndex.join
+   indexes.CoordinateTransformIndex.reindex_like
+   indexes.CoordinateTransformIndex.rename
+   indexes.CoordinateTransformIndex.roll
+   indexes.CoordinateTransformIndex.sel
+   indexes.CoordinateTransformIndex.should_add_coord_to_array
+   indexes.CoordinateTransformIndex.stack
+   indexes.CoordinateTransformIndex.to_pandas_index
+   indexes.CoordinateTransformIndex.transform
+   indexes.CoordinateTransformIndex.unstack
+
+   indexes.NDPointIndex.concat
+   indexes.NDPointIndex.copy
+   indexes.NDPointIndex.create_variables
+   indexes.NDPointIndex.equals
+   indexes.NDPointIndex.from_variables
+   indexes.NDPointIndex.isel
+   indexes.NDPointIndex.join
+   indexes.NDPointIndex.reindex_like
+   indexes.NDPointIndex.rename
+   indexes.NDPointIndex.roll
+   indexes.NDPointIndex.sel
+   indexes.NDPointIndex.should_add_coord_to_array
+   indexes.NDPointIndex.stack
+   indexes.NDPointIndex.to_pandas_index
+   indexes.NDPointIndex.unstack
+
+   indexes.PandasIndex.concat
+   indexes.PandasIndex.coord_dtype
+   indexes.PandasIndex.copy
+   indexes.PandasIndex.create_variables
+   indexes.PandasIndex.dim
+   indexes.PandasIndex.equals
+   indexes.PandasIndex.from_variables
+   indexes.PandasIndex.index
+   indexes.PandasIndex.isel
+   indexes.PandasIndex.join
+   indexes.PandasIndex.reindex_like
+   indexes.PandasIndex.rename
+   indexes.PandasIndex.roll
+   indexes.PandasIndex.sel
+   indexes.PandasIndex.should_add_coord_to_array
+   indexes.PandasIndex.stack
+   indexes.PandasIndex.to_pandas_index
+   indexes.PandasIndex.unstack
+
+   indexes.PandasMultiIndex.concat
+   indexes.PandasMultiIndex.coord_dtype
+   indexes.PandasMultiIndex.copy
+   indexes.PandasMultiIndex.create_variables
+   indexes.PandasMultiIndex.dim
+   indexes.PandasMultiIndex.equals
+   indexes.PandasMultiIndex.from_variables
+   indexes.PandasMultiIndex.from_variables_maybe_expand
+   indexes.PandasMultiIndex.index
+   indexes.PandasMultiIndex.isel
+   indexes.PandasMultiIndex.join
+   indexes.PandasMultiIndex.keep_levels
+   indexes.PandasMultiIndex.level_coords_dtype
+   indexes.PandasMultiIndex.reindex_like
+   indexes.PandasMultiIndex.rename
+   indexes.PandasMultiIndex.reorder_levels
+   indexes.PandasMultiIndex.roll
+   indexes.PandasMultiIndex.sel
+   indexes.PandasMultiIndex.should_add_coord_to_array
+   indexes.PandasMultiIndex.stack
+   indexes.PandasMultiIndex.to_pandas_index
+   indexes.PandasMultiIndex.unstack
+
+   indexes.TreeAdapter.equals
+   indexes.TreeAdapter.query
+
+   IndexSelResult.as_tuple
+
+   plot.FacetGrid.cbar
+   plot.FacetGrid.col_names
+   plot.FacetGrid.data
+   plot.FacetGrid.figlegend
+   plot.FacetGrid.quiverkey
+   plot.FacetGrid.row_names
+   plot.FacetGrid.set_zlabels
