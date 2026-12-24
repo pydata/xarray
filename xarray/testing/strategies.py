@@ -179,7 +179,7 @@ def dimension_sizes(
         Defaults to the `names` strategy.
     min_dims: int, optional
         Minimum number of dimensions in generated list.
-        Default is 1.
+        Default is 0.
     max_dims: int, optional
         Maximum number of dimensions in generated list.
         Default is 3.
@@ -187,8 +187,8 @@ def dimension_sizes(
         Minimum size of a dimension.
         Default is 1.
     max_side: int, optional
-        Minimum size of a dimension.
-        Default is `min_length` + 5.
+        Maximum size of a dimension.
+        Default is `min_side` + 3.
 
     See Also
     --------
