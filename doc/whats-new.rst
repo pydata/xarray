@@ -135,6 +135,12 @@ Bug Fixes
   NaN where the window is not filled, like the other backends
   (:pull:`11977`).
   By `sohailshk <https://github.com/sohailshk>`_.
+- :py:class:`~xarray.groupers.SeasonResampler` now maps present seasons directly
+  into the output calendar index and derives kept boundaries from the valid
+  seasons, fixing silent backward time shifts when seasons are missing,
+  non-``DJ`` boundary seasons are dropped via ``drop_incomplete=True``, or
+  leading/trailing months fall outside the requested seasons (:pull:`12018`).
+  By `ApacheWang <https://github.com/ApacheWang>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).

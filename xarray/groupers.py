@@ -949,35 +949,28 @@ class SeasonResampler(Resampler):
         # Allow users to skip one or more months?
         # present_seasons is a mask that is True for months that are requested in the output
         present_seasons = season_label != ""
-        if present_seasons.all():
-            # avoid copies if we can.
-            present_seasons = slice(None)
-        frame = pd.DataFrame(
-            data={
-                "index": np.arange(group[present_seasons].size),
-                "month": month[present_seasons],
-            },
-            index=pd.MultiIndex.from_arrays(
-                [year.data[present_seasons], season_label[present_seasons]],
-                names=["year", "season"],
-            ),
+        is_cftime = _contains_cftime_datetimes(group.data)
+        index_class: type[CFTimeIndex | pd.DatetimeIndex] = (
+            CFTimeIndex if is_cftime else pd.DatetimeIndex
         )
+        if not present_seasons.any():
+            raise ValueError(f"No observations match seasons={self.seasons!r}.")
 
-        agged = (
-            frame["index"]
-            .groupby(["year", "season"], sort=False)
-            .agg(["first", "count"])
+        valid_years = year.data[present_seasons]
+        valid_months = month.data[present_seasons]
+        valid_labels = season_label[present_seasons]
+        present_mask = slice(None) if present_seasons.all() else present_seasons
+
+        present_index = pd.MultiIndex.from_arrays(
+            [valid_years, valid_labels],
+            names=["year", "season"],
         )
-        first_items = agged["first"]
-        counts = agged["count"]
+        present_codes, unique_pairs = pd.factorize(present_index, sort=False)
 
-        index_class: type[CFTimeIndex | pd.DatetimeIndex]
         datetime_class: CFTimeDatetime | Callable[..., np.datetime64]
-        if _contains_cftime_datetimes(group.data):
-            index_class = CFTimeIndex
+        if is_cftime:
             datetime_class = type(first_n_items(group.data, 1).item())
         else:
-            index_class = pd.DatetimeIndex
             unit, _ = np.datetime_data(group.dtype)
             unit = cast(PDDatetimeUnitOptions, unit)
             datetime_class = partial(_datetime64_via_timestamp, unit)
@@ -990,8 +983,8 @@ class SeasonResampler(Resampler):
         unique_coord = index_class(
             np.array(
                 [
-                    datetime_class(year=year, month=season_tuples[season][0], day=1)
-                    for year, season in first_items.index
+                    datetime_class(year=y, month=season_tuples[season][0], day=1)
+                    for y, season in unique_pairs
                 ]
             )
         )
@@ -1011,7 +1004,10 @@ class SeasonResampler(Resampler):
                     [
                         datetime_class(year=y, month=m, day=1)
                         for y, m in itertools.product(
-                            range(year[0].item(), year[-1].item() + 1),
+                            range(
+                                int(valid_years.min()),
+                                int(valid_years.max()) + 1,
+                            ),
                             [s[0] for s in season_inds],
                         )
                     ]
@@ -1019,41 +1015,28 @@ class SeasonResampler(Resampler):
             )
         )
 
-        # all years and seasons
-        def get_label(year, season):
-            month, *_ = season_tuples[season]
-            return f"{year}-{month:02d}-01"
-
-        unique_codes = np.arange(len(unique_coord))
-        valid_season_mask = season_label != ""
-        first_valid_season, last_valid_season = season_label[valid_season_mask][[0, -1]]
-        first_year, last_year = year.data[[0, -1]]
+        start = 0
+        stop = len(unique_coord)
         if self.drop_incomplete:
-            if month.data[valid_season_mask][0] != season_tuples[first_valid_season][0]:
-                if "DJ" in first_valid_season:
-                    first_year += 1
-                first_valid_season = seasons[
-                    (seasons.index(first_valid_season) + 1) % len(seasons)
-                ]
-                unique_codes -= 1
+            first_valid_season = valid_labels[0]
+            last_valid_season = valid_labels[-1]
+            if valid_months[0] != season_tuples[first_valid_season][0]:
+                start += 1
+            if valid_months[-1] != season_tuples[last_valid_season][-1]:
+                stop -= 1
 
-            if (
-                month.data[valid_season_mask][-1]
-                != season_tuples[last_valid_season][-1]
-            ):
-                last_valid_season = seasons[seasons.index(last_valid_season) - 1]
-                if "DJ" in last_valid_season:
-                    last_year -= 1
-                unique_codes[-1] = -1
+        kept_coord = unique_coord[start:stop]
+        if len(kept_coord) == 0:
+            raise ValueError(f"No complete seasons found for seasons={self.seasons!r}.")
 
-        first_label = get_label(first_year, first_valid_season)
-        last_label = get_label(last_year, last_valid_season)
-
-        slicer = complete_index.slice_indexer(first_label, last_label)
-        full_index = complete_index[slicer]
+        kept_indices = complete_index.get_indexer(kept_coord)
+        full_index = complete_index[
+            int(kept_indices.min()) : int(kept_indices.max()) + 1
+        ]
+        unique_codes = full_index.get_indexer(unique_coord)
 
         final_codes = np.full(group.data.size, -1)
-        final_codes[present_seasons] = np.repeat(unique_codes, counts)
+        final_codes[present_mask] = unique_codes[present_codes]
         codes = group.copy(data=final_codes, deep=False)
 
         return EncodedGroups(codes=codes, full_index=full_index)
