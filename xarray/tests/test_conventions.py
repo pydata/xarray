@@ -642,7 +642,7 @@ class TestDecodeCF:
         path = tmp_path / "test.nc"
         ds.to_netcdf(path, engine="scipy")
         with pytest.raises(TypeError, match="use_cftime"):
-            open_dataset(path, engine="scipy", use_cftime=True)  # type: ignore[call-arg]
+            open_dataset(path, engine="scipy", use_cftime=True)
 
 
 class CFEncodedInMemoryStore(WritableCFDataStore, InMemoryDataStore):
