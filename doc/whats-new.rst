@@ -381,7 +381,7 @@ Bug Fixes
   By `Manh Nguyen <https://github.com/parabol123654>`_.
 - :py:func:`combine_nested` and :py:func:`open_mfdataset` with ``combine="nested"``
   now treat a :py:class:`pandas.Index` passed as ``concat_dim`` as a single new
-  dimension, as documented, instead of as a list of dimension names (:pull:`PRNUM`).
+  dimension, as documented, instead of as a list of dimension names (:pull:`12158`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
 
 
