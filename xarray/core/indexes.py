@@ -1683,11 +1683,13 @@ class CoordinateTransformIndex(Index):
             # TODO: rounding the decimal positions is not always the behavior we expect
             # (there are different ways to represent implicit intervals)
             # we should probably make this customizable.
-            pos = np.round(pos).astype("int")
-            # Clip positions to the coordinate bounds so that labels outside of
-            # the interval select the nearest edge (like pandas) instead of
-            # raising or wrapping around to the other end of the coordinate.
-            pos = np.clip(pos, 0, self.transform.dim_size[dim] - 1)
+            # Clip positions to the coordinate bounds before casting to int so
+            # that labels outside of the interval (including inf and values
+            # beyond int64 range) select the nearest edge (like pandas) instead
+            # of raising, overflowing, or wrapping around.
+            pos = np.clip(np.round(pos), 0, self.transform.dim_size[dim] - 1).astype(
+                "int"
+            )
             if isinstance(label0_obj, Variable):
                 results[dim] = Variable(dims0, pos)
             else:
