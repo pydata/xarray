@@ -434,6 +434,7 @@ def combine_nested(
     datasets: DatasetHyperCube,
     concat_dim: str
     | DataArray
+    | pd.Index
     | list[str]
     | Sequence[str | DataArray | pd.Index | None]
     | None,
@@ -451,6 +452,7 @@ def combine_nested(
     datasets: DataTreeHyperCube,
     concat_dim: str
     | DataArray
+    | pd.Index
     | list[str]
     | Sequence[str | DataArray | pd.Index | None]
     | None,
@@ -467,6 +469,7 @@ def combine_nested(
     datasets: DatasetHyperCube | DataTreeHyperCube,
     concat_dim: str
     | DataArray
+    | pd.Index
     | list[str]
     | Sequence[str | DataArray | pd.Index | None]
     | None,

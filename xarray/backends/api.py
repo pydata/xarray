@@ -31,7 +31,6 @@ from xarray.core.coordinates import Coordinates
 from xarray.core.dataarray import DataArray
 from xarray.core.dataset import Dataset
 from xarray.core.datatree import DataTree
-from xarray.core.indexes import Index
 from xarray.core.treenode import group_subtrees
 from xarray.core.types import ReadBuffer
 from xarray.core.utils import emit_user_level_warning
@@ -1545,10 +1544,10 @@ def open_mfdataset(
     concat_dim: (
         str
         | DataArray
-        | Index
+        | pd.Index
         | Sequence[str]
         | Sequence[DataArray]
-        | Sequence[Index]
+        | Sequence[pd.Index]
         | None
     ) = None,
     compat: CompatOptions | CombineKwargDefault = _COMPAT_DEFAULT,
