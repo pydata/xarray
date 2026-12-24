@@ -117,6 +117,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Rolling reductions of chunked arrays now keep the input chunks along the
+  rolled dimensions (:issue:`11689`, :pull:`11759`).
+  By `inchang-ing <https://github.com/inchang-ing>`_.
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
