@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -27,6 +28,7 @@ from xarray.tests import (
     requires_cftime,
     requires_dask,
     requires_netCDF4,
+    requires_scipy,
 )
 from xarray.tests.backends.base import CFEncodedBase
 
@@ -612,6 +614,35 @@ class TestDecodeCF:
         dsc = conventions.decode_cf(ds, decode_times=False, decode_timedelta=True)
         assert dsc.timedelta.dtype == np.dtype("m8[ns]")
         assert dsc.time.dtype == np.dtype("int64")
+
+    def test_decode_cf_use_cftime_removed(self) -> None:
+        ds = Dataset(
+            coords={
+                "time": (
+                    "time",
+                    np.array([1, 2, 3], dtype="int64"),
+                    {"units": "days since 2000-01-01"},
+                )
+            }
+        )
+        with pytest.raises(TypeError, match="use_cftime"):
+            conventions.decode_cf(ds, use_cftime=True)  # type: ignore[call-arg]
+
+    @requires_scipy
+    def test_open_dataset_use_cftime_removed(self, tmp_path: Path) -> None:
+        ds = Dataset(
+            coords={
+                "time": (
+                    "time",
+                    np.array([1, 2, 3], dtype="int64"),
+                    {"units": "days since 2000-01-01"},
+                )
+            }
+        )
+        path = tmp_path / "test.nc"
+        ds.to_netcdf(path, engine="scipy")
+        with pytest.raises(TypeError, match="use_cftime"):
+            open_dataset(path, engine="scipy", use_cftime=True)  # type: ignore[call-arg]
 
 
 class CFEncodedInMemoryStore(WritableCFDataStore, InMemoryDataStore):

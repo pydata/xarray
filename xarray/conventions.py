@@ -118,7 +118,6 @@ def decode_cf_variable(
     decode_times: bool | CFDatetimeCoder = True,
     decode_endianness: bool = True,
     stack_char_dim: bool = True,
-    use_cftime: bool | None = None,
     decode_timedelta: bool | CFTimedeltaCoder | None = None,
 ) -> Variable:
     """Decode a variable which may hold CF encoded information.
@@ -149,19 +148,6 @@ def decode_cf_variable(
         Whether to stack characters into bytes along the last dimension of this
         array. Passed as an argument because we need to look at the full
         dataset to figure out if this is appropriate.
-    use_cftime : bool, optional
-        Only relevant if encoded dates come from a standard calendar
-        (e.g. "gregorian", "proleptic_gregorian", "standard", or not
-        specified).  If None (default), attempt to decode times to
-        ``np.datetime64[ns]`` objects; if this is not possible, decode times to
-        ``cftime.datetime`` objects. If True, always decode times to
-        ``cftime.datetime`` objects, regardless of whether or not they can be
-        represented using ``np.datetime64[ns]`` objects.  If False, always
-        decode times to ``np.datetime64[ns]`` objects; if this is not possible
-        raise an error.
-
-        .. deprecated:: 2025.01.1
-           Please pass a :py:class:`coders.CFDatetimeCoder` instance initialized with ``use_cftime`` to the ``decode_times`` kwarg instead.
     decode_timedelta : None, bool, or CFTimedeltaCoder
         Decode cf timedeltas ("hours") to np.timedelta64.
 
@@ -214,29 +200,8 @@ def decode_cf_variable(
             )
         var = decode_timedelta.decode(var, name=name)
     if decode_times:
-        # remove checks after end of deprecation cycle
         if not isinstance(decode_times, CFDatetimeCoder):
-            if use_cftime is not None:
-                emit_user_level_warning(
-                    "Usage of 'use_cftime' as a kwarg is deprecated. "
-                    "Please pass a 'CFDatetimeCoder' instance initialized "
-                    "with 'use_cftime' to the 'decode_times' kwarg instead.\n"
-                    "Example usage:\n"
-                    "    time_coder = xr.coders.CFDatetimeCoder(use_cftime=True)\n"
-                    "    ds = xr.open_dataset(decode_times=time_coder)\n",
-                    FutureWarning,
-                )
-            decode_times = CFDatetimeCoder(use_cftime=use_cftime)
-        elif use_cftime is not None:
-            raise TypeError(
-                "Usage of 'use_cftime' as a kwarg is not allowed "
-                "if a 'CFDatetimeCoder' instance is passed to "
-                "'decode_times'. Please set 'use_cftime' "
-                "when initializing 'CFDatetimeCoder' instead.\n"
-                "Example usage:\n"
-                "    time_coder = xr.coders.CFDatetimeCoder(use_cftime=True)\n"
-                "    ds = xr.open_dataset(decode_times=time_coder)\n",
-            )
+            decode_times = CFDatetimeCoder()
         var = decode_times.decode(var, name=name)
 
     if decode_endianness and not var.dtype.isnative:
@@ -352,7 +317,6 @@ def decode_cf_variables(
     decode_times: bool | CFDatetimeCoder | Mapping[str, bool | CFDatetimeCoder] = True,
     decode_coords: bool | Literal["coordinates", "all"] = True,
     drop_variables: T_DropVariables = None,
-    use_cftime: bool | Mapping[str, bool] | None = None,
     decode_timedelta: bool
     | CFTimedeltaCoder
     | Mapping[str, bool | CFTimedeltaCoder]
@@ -408,7 +372,6 @@ def decode_cf_variables(
                     bool | CFDatetimeCoder, _item_or_default(decode_times, k, True)
                 ),
                 stack_char_dim=stack_char_dim,
-                use_cftime=_item_or_default(use_cftime, k, None),
                 decode_timedelta=_item_or_default(decode_timedelta, k, None),
             )
         except Exception as e:
@@ -494,7 +457,6 @@ def decode_cf(
     decode_times: bool | CFDatetimeCoder | Mapping[str, bool | CFDatetimeCoder] = True,
     decode_coords: bool | Literal["coordinates", "all"] = True,
     drop_variables: T_DropVariables = None,
-    use_cftime: bool | None = None,
     decode_timedelta: bool
     | CFTimedeltaCoder
     | Mapping[str, bool | CFTimedeltaCoder]
@@ -529,20 +491,6 @@ def decode_cf(
         A variable or list of variables to exclude from being parsed from the
         dataset. This may be useful to drop variables with problems or
         inconsistent values.
-    use_cftime : bool, optional
-        Only relevant if encoded dates come from a standard calendar
-        (e.g. "gregorian", "proleptic_gregorian", "standard", or not
-        specified).  If None (default), attempt to decode times to
-        ``np.datetime64[ns]`` objects; if this is not possible, decode times to
-        ``cftime.datetime`` objects. If True, always decode times to
-        ``cftime.datetime`` objects, regardless of whether or not they can be
-        represented using ``np.datetime64[ns]`` objects.  If False, always
-        decode times to ``np.datetime64[ns]`` objects; if this is not possible
-        raise an error.
-
-        .. deprecated:: 2025.01.1
-           Please pass a :py:class:`coders.CFDatetimeCoder` instance initialized with ``use_cftime`` to the ``decode_times`` kwarg instead.
-
     decode_timedelta : bool | CFTimedeltaCoder | Mapping[str, bool | CFTimedeltaCoder], optional
         If True or :py:class:`CFTimedeltaCoder`, decode variables and
         coordinates with time units in
@@ -624,7 +572,6 @@ def decode_cf(
         decode_times,
         decode_coords,
         drop_variables=drop_variables,
-        use_cftime=use_cftime,
         decode_timedelta=decode_timedelta,
     )
     ds = Dataset(vars, attrs=attrs)
