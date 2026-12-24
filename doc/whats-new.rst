@@ -379,6 +379,10 @@ Bug Fixes
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- :py:meth:`DataArray.str.extractall` no longer raises a ``ValueError`` on
+  empty arrays; it now returns an empty array with shape
+  ``(..., 0, maxgroups)`` (:issue:`12165`).
+  By `Vishal More <https://github.com/vishalmore90>`_.
 
 
 Documentation

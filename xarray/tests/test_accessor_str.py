@@ -1409,6 +1409,29 @@ def test_extractall_broadcast(dtype) -> None:
     assert_equal(res_re, expected)
 
 
+def test_extractall_empty(dtype) -> None:
+    value = xr.DataArray(np.array([], dtype=dtype), dims=["X"])
+    expected_dtype = value.dtype
+
+    res_single = value.str.extractall(pat=r"(\w+)", group_dim="ZX", match_dim="ZY")
+    assert res_single.dims == ("X", "ZX", "ZY")
+    assert res_single.shape == (0, 0, 1)
+    assert res_single.dtype == expected_dtype
+
+    res_multi = value.str.extractall(
+        pat=r"(\w+)-(\d+)", group_dim="ZX", match_dim="ZY"
+    )
+    assert res_multi.dims == ("X", "ZX", "ZY")
+    assert res_multi.shape == (0, 0, 2)
+    assert res_multi.dtype == expected_dtype
+
+    pat_arr = xr.DataArray([r"(\w+)", r"(\w+)-(\d+)"], dims=["Y"]).astype(dtype)
+    res_bcast = value.str.extractall(pat=pat_arr, group_dim="ZX", match_dim="ZY")
+    assert res_bcast.dims == ("X", "Y", "ZX", "ZY")
+    assert res_bcast.shape == (0, 2, 0, 2)
+    assert res_bcast.dtype == expected_dtype
+
+
 def test_findall_single_single_case(dtype) -> None:
     pat_str = r"(\w+)_Xy_\d*"
     pat_re = re.compile(dtype(pat_str))
