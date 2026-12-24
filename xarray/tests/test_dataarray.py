@@ -4375,16 +4375,12 @@ class TestDataArray:
         assert_identical(array.to_dataset(name="values"), expected)
 
     def test_to_dataset_coordinate_name_collision(self) -> None:
-        array = DataArray(
-            [1, 2], dims="x", coords={"x": [10, 20]}, name="x"
-        )
+        array = DataArray([1, 2], dims="x", coords={"x": [10, 20]}, name="x")
 
         with pytest.raises(ValueError, match="same name as one of its coordinates"):
             array.to_dataset()
 
-        expected = Dataset(
-            {"values": ("x", [1, 2])}, coords={"x": [10, 20]}
-        )
+        expected = Dataset({"values": ("x", [1, 2])}, coords={"x": [10, 20]})
         assert_identical(array.to_dataset(name="values"), expected)
 
     def test_to_dataset_split(self) -> None:
