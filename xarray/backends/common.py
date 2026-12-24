@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import reprlib
 import sys
 import time
 import traceback
@@ -110,10 +111,17 @@ def _normalize_path[T](path: os.PathLike | str | T) -> str | T:
     return path  # type: ignore[return-value]
 
 
-def _get_mtime(filename_or_obj: Any) -> float | None:
-    # if passed an actual file path, augment the token with
-    # the file modification time
-    mtime = None
+def _get_file_stamp(filename_or_obj: Any) -> tuple[int, ...] | None:
+    """Return a stamp of the file at ``filename_or_obj`` for dask tokens.
+
+    The modification time alone does not identify the contents of a file, as
+    tools like ``cp -p`` or ``rsync -t`` keep it when replacing a file. A file
+    replaced by renaming another one has another inode, and on POSIX the change
+    time (ctime) changes whenever a file is written to and cannot be set. The
+    size also covers files overwritten in place on Windows, where ctime is the
+    creation time.
+    """
+    stamp = None
 
     try:
         path = os.fspath(filename_or_obj)
@@ -123,9 +131,16 @@ def _get_mtime(filename_or_obj: Any) -> float | None:
     # bytes are the contents of a file, not a path
     if isinstance(path, str) and not is_remote_uri(path):
         with contextlib.suppress(OSError):
-            mtime = os.path.getmtime(os.path.expanduser(path))
+            stat = os.stat(os.path.expanduser(path))
+            stamp = (
+                stat.st_mtime_ns,
+                stat.st_ctime_ns,
+                stat.st_size,
+                stat.st_dev,
+                stat.st_ino,
+            )
 
-    return mtime
+    return stamp
 
 
 @overload
@@ -474,6 +489,11 @@ class ArrayWriter:
             return delayed_store
 
 
+def _attribute_note(name: Hashable, value: Any) -> str:
+    """Note for errors raised while setting or encoding an attribute."""
+    return f"Raised while setting attribute {name!r} with value {reprlib.repr(value)}"
+
+
 class AbstractWritableDataStore(AbstractDataStore):
     __slots__ = ()
 
@@ -582,7 +602,7 @@ class AbstractWritableDataStore(AbstractDataStore):
             variables, check_encoding_set, writer, unlimited_dims=unlimited_dims
         )
 
-    def set_attributes(self, attributes):
+    def set_attributes(self, attributes: Mapping[Any, Any]) -> None:
         """Set the dataset attributes on the data store.
 
         This provides a centralized method to set the dataset attributes on the
@@ -594,7 +614,11 @@ class AbstractWritableDataStore(AbstractDataStore):
             Dictionary of key/value (attribute name / attribute) pairs
         """
         for k, v in attributes.items():
-            self.set_attribute(k, v)
+            try:
+                self.set_attribute(k, v)
+            except Exception as e:
+                e.add_note(_attribute_note(k, v))
+                raise
 
     def set_variables(self, variables, check_encoding_set, writer, unlimited_dims=None):
         """Set the variables on the data store.
@@ -617,9 +641,13 @@ class AbstractWritableDataStore(AbstractDataStore):
         for vn, v in variables.items():
             name = _encode_variable_name(vn)
             check = vn in check_encoding_set
-            target, source = self.prepare_variable(
-                name, v, check, unlimited_dims=unlimited_dims
-            )
+            try:
+                target, source = self.prepare_variable(
+                    name, v, check, unlimited_dims=unlimited_dims
+                )
+            except Exception as e:
+                e.add_note(f"Raised while preparing variable {vn!r}")
+                raise
 
             writer.add(source, target)
 

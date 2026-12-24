@@ -49,7 +49,12 @@ def module_available(module: str, minversion: str | None = None) -> bool:
     available : bool
         Whether the module is installed.
     """
-    if importlib.util.find_spec(module) is None:
+    try:
+        spec = importlib.util.find_spec(module)
+    except ModuleNotFoundError:
+        # find_spec imports the parent of a submodule, which may be missing
+        spec = None
+    if spec is None:
         return False
 
     if minversion is not None:
@@ -64,7 +69,8 @@ def module_available(module: str, minversion: str | None = None) -> bool:
 
 
 def is_dask_collection(x: object) -> TypeGuard[DaskCollection]:
-    if module_available("dask"):
+    # dask collections can only exist once dask is imported
+    if "dask" in sys.modules:
         from dask.base import is_dask_collection
 
         # use is_dask_collection function instead of dask.typing.DaskCollection
@@ -103,7 +109,11 @@ def to_0d_object_array(
 
 
 def is_dict_like(value: Any) -> TypeGuard[Mapping[Any, Any]]:
-    return hasattr(value, "keys") and hasattr(value, "__getitem__")
+    # Look up the methods on the type: a DataArray is not dict-like, but
+    # attribute access on an instance falls back to its coordinates and
+    # attributes, which may be named "keys".
+    cls = type(value)
+    return hasattr(cls, "keys") and hasattr(cls, "__getitem__")
 
 
 def drop_missing_dims[DimType: Hashable](
@@ -225,7 +235,7 @@ def _get_chunk(  # type: ignore[no-untyped-def]
     preferred_chunk_shape = tuple(
         itertools.starmap(preferred_chunks.get, zip(dims, shape, strict=True))
     )
-    if isinstance(chunks, Number) or (chunks == "auto"):
+    if isinstance(chunks, (Number, str)):
         chunks = dict.fromkeys(dims, chunks)
     chunk_shape = tuple(
         chunks.get(dim, None) or preferred_chunk_sizes
@@ -238,6 +248,15 @@ def _get_chunk(  # type: ignore[no-untyped-def]
     else:
         limit = None
         dtype = data.dtype
+
+    if any(c == "preserve" for c in chunk_shape):
+        chunk_shape = chunkmanager.preserve_chunks(
+            chunk_shape,
+            shape=shape,
+            target=chunkmanager.get_auto_chunk_size(),
+            typesize=getattr(dtype, "itemsize", 8),
+            previous_chunks=preferred_chunk_shape,
+        )
 
     chunk_shape = chunkmanager.normalize_chunks(
         chunk_shape,

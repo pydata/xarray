@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, cast, overload, override
 
 import numpy as np
 import pandas as pd
+from pandas.errors import OutOfBoundsDatetime
 
 from xarray.core import formatting, nputils, utils
 from xarray.core.coordinate_transform import CoordinateTransform
@@ -201,7 +202,7 @@ class Index:
         """
         if variables is not None:
             # pass through
-            return dict(**variables)
+            return dict(variables)
         else:
             return {}
 
@@ -550,6 +551,9 @@ def safe_cast_to_index(array: Any) -> pd.Index:
         if values.dtype.names is not None:
             # pandas deprecates creating an index from a structured array
             values = values.astype(object)
+        if not values.dtype.isnative:
+            # pandas deprecates storing data with non-native byte order
+            values = values.astype(values.dtype.newbyteorder("="))
         try:
             index = pd.Index(values, **kwargs)
         except UnicodeEncodeError:
@@ -583,11 +587,28 @@ def _query_slice(index, label, coord_name="", method=None, tolerance=None):
         raise NotImplementedError(
             "cannot use ``method`` argument if any indexers are slice objects"
         )
-    indexer = index.slice_indexer(
-        _sanitize_slice_element(label.start),
-        _sanitize_slice_element(label.stop),
-        _sanitize_slice_element(label.step),
-    )
+    start = _sanitize_slice_element(label.start)
+    stop = _sanitize_slice_element(label.stop)
+    step = _sanitize_slice_element(label.step)
+    try:
+        indexer = index.slice_indexer(start, stop, step)
+    except OutOfBoundsDatetime:
+        # pandas parses string bounds at nanosecond resolution, which overflows
+        # for dates outside 1677-2262 even when the index uses a coarser unit.
+        # Convert them to the index unit before asking pandas to slice again.
+        if not isinstance(index, pd.DatetimeIndex) or index.dtype == np.dtype(
+            "datetime64[ns]"
+        ):
+            raise
+        unit = np.datetime_data(index.dtype)[0]
+        if isinstance(start, str):
+            start = np.datetime64(start).astype(f"M8[{unit}]")
+        if isinstance(stop, str):
+            # like pandas, include the whole period of a partial string
+            stop = np.datetime64(stop)
+            period = np.timedelta64(1, np.datetime_data(stop.dtype)[0])
+            stop = (stop + period).astype(f"M8[{unit}]") - np.timedelta64(1, unit)
+        indexer = index.slice_indexer(start, stop, step)
     if not isinstance(indexer, slice):
         # unlike pandas, in xarray we never want to silently convert a
         # slice indexer into an array indexer
@@ -848,7 +869,10 @@ class PandasIndex(Index):
 
     @override
     def sel(
-        self, labels: dict[Any, Any], method=None, tolerance=None
+        self,
+        labels: dict[Any, Any],
+        method: str | None = None,
+        tolerance: int | float | Iterable[int | float] | None = None,
     ) -> IndexSelResult:
         from xarray.core.dataarray import DataArray
         from xarray.core.variable import Variable
@@ -904,7 +928,7 @@ class PandasIndex(Index):
             if isinstance(label, Variable):
                 indexer = Variable(label.dims, indexer)
             elif isinstance(label, DataArray):
-                indexer = DataArray(indexer, coords=label._coords, dims=label.dims)
+                indexer = DataArray(indexer, coords=label.coords, dims=label.dims)
 
         return IndexSelResult({self.dim: indexer})
 
@@ -1660,6 +1684,10 @@ class CoordinateTransformIndex(Index):
             # (there are different ways to represent implicit intervals)
             # we should probably make this customizable.
             pos = np.round(pos).astype("int")
+            # Clip positions to the coordinate bounds so that labels outside of
+            # the interval select the nearest edge (like pandas) instead of
+            # raising or wrapping around to the other end of the coordinate.
+            pos = np.clip(pos, 0, self.transform.dim_size[dim] - 1)
             if isinstance(label0_obj, Variable):
                 results[dim] = Variable(dims0, pos)
             else:
@@ -1816,8 +1844,8 @@ class Indexes[T_PandasOrXarrayIndex: (Index, pd.Index)](collections.abc.Mapping)
             )
 
         self._index_type = index_type
-        self._indexes = dict(**indexes)
-        self._variables = dict(**variables)
+        self._indexes = dict(indexes)
+        self._variables = dict(variables)
 
         self._dims: Mapping[Hashable, int] | None = None
         self.__coord_name_id: dict[Any, int] | None = None
