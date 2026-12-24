@@ -1862,37 +1862,20 @@ class ArrayApiIndexingAdapter(IndexingAdapter):
             return NdArrayLikeIndexingAdapter(self.array)._vindex_get(indexer)
 
         # For array-API-only arrays, integer array indexing is supported since
-        # the 2024.12 standard. Slices are converted to arange arrays broadcasting along
-        # their axis, yielding the vectorized dimension order directly.
+        # the 2024.12 standard. Translate slices into broadcast-compatible
+        # integer arrays via _arrayize_vectorized_indexer.
         try:
             xp = self.array.__array_namespace__()
         except (AttributeError, TypeError):
             xp = None
 
-        if xp is None or not hasattr(xp, "arange"):
+        if xp is None:
             raise TypeError("Vectorized indexing is not supported")
 
         device = getattr(self.array, "device", None)
-        key = indexer.tuple
-        shape = np.broadcast_shapes(*(k.shape for k in key if not isinstance(k, slice)))
-        n_slices = sum(isinstance(k, slice) for k in key)
-        new_key = []
-        i_slice = 0
-        for size, k in zip(self.array.shape, key, strict=True):
-            if isinstance(k, slice):
-                k = xp.arange(*k.indices(size), device=device)
-                new_shape = (
-                    (1,) * (len(shape) + i_slice)
-                    + k.shape
-                    + (1,) * (n_slices - i_slice - 1)
-                )
-                i_slice += 1
-            else:
-                k = xp.broadcast_to(xp.asarray(k, device=device), shape)
-                new_shape = shape + (1,) * n_slices
-            new_key.append(xp.reshape(k, new_shape))
+        key = _arrayize_vectorized_indexer(indexer, self.shape)
         try:
-            return self.array[tuple(new_key)]
+            return self.array[tuple(xp.asarray(k, device=device) for k in key.tuple)]
         except TypeError as exc:
             raise TypeError("Vectorized indexing is not supported") from exc
 
