@@ -544,13 +544,18 @@ class Aligner[T_Alignable: Alignable]:
             new_indexes = {}
             new_variables = {}
             matching_indexes = self.objects_matching_indexes[i + 1]
+            matching_index_vars = self.objects_matching_index_vars[i + 1]
 
             for key, aligned_idx in self.aligned_indexes.items():
                 obj_idx = matching_indexes.get(key)
                 if obj_idx is not None:
                     for name, var in self.aligned_index_vars[key].items():
                         new_indexes[name] = aligned_idx
-                        new_variables[name] = var.copy(deep=self.copy)
+                        # only override the index, keep the object's own metadata
+                        obj_var = matching_index_vars[key][name]
+                        new_variables[name] = var._replace(
+                            attrs=obj_var.attrs, encoding=obj_var.encoding
+                        ).copy(deep=self.copy)
 
             objects[i + 1] = obj._overwrite_indexes(new_indexes, new_variables)
 
