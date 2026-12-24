@@ -170,9 +170,11 @@ def union_unordered_categorical_and_scalar(
 
 @implements(np.broadcast_to)
 def __extension_duck_array__broadcast(arr: T_ExtensionArray, shape: tuple):
-    if shape[0] == len(arr) and len(shape) == 1:
+    if len(shape) == 1 and shape[0] == len(arr):
         return arr
-    raise NotImplementedError("Cannot broadcast 1d-only pandas extension array.")
+
+    array = arr.to_numpy(dtype=object)
+    return np.broadcast_to(array, shape)
 
 
 @implements(np.stack)

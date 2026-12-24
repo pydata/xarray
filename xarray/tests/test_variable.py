@@ -1830,6 +1830,44 @@ class TestVariable(VariableSubclassobjects):
         with pytest.raises(NotImplementedError):
             v.set_dims(["z", "x", "y"], shape=(2, 3, 4))
 
+    @pytest.mark.parametrize(
+        "data",
+        [
+            pytest.param(
+                pd.array([10, pd.NA, 30], dtype="Int64"),
+                id="Int64",
+            ),
+            pytest.param(
+                pd.array([1.5, pd.NA, 3.5], dtype="Float64"),
+                id="Float64",
+            ),
+            pytest.param(
+                pd.array([True, pd.NA, False], dtype="boolean"),
+                id="boolean",
+            ),
+            pytest.param(
+                pd.Categorical(["a", None, "c"]),
+                id="category",
+            ),
+        ],
+    )
+    def test_set_dims_pandas_extension_array(self, data):
+        var = Variable("x", data)
+
+        actual = var.set_dims({"y": 2, "x": 3})
+
+        assert actual.shape == (2, 3)
+        assert actual.dtype == object
+
+        expected = data.to_numpy(dtype=object)
+
+        for row in range(2):
+            for col in range(3):
+                if pd.isna(expected[col]):
+                    assert pd.isna(actual.data[row, col])
+                else:
+                    assert actual.data[row, col] == expected[col]
+
     def test_stack(self):
         v = Variable(["x", "y"], [[0, 1], [2, 3]], {"foo": "bar"})
         actual = v.stack(z=("x", "y"))
