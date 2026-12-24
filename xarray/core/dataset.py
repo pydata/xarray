@@ -9826,12 +9826,14 @@ class Dataset(
                 if utils.is_dict_like(constant_values):
                     if name in constant_values.keys():
                         filtered_constant_values = constant_values[name]
-                    elif not set(var.dims).isdisjoint(constant_values.keys()):
+                    elif not set(var_pad_width).isdisjoint(constant_values.keys()):
                         filtered_constant_values = {
-                            k: v for k, v in constant_values.items() if k in var.dims
+                            k: v
+                            for k, v in constant_values.items()
+                            if k in var_pad_width
                         }
                     else:
-                        filtered_constant_values = 0  # TODO: https://github.com/pydata/xarray/pull/9353#discussion_r1724018352
+                        filtered_constant_values = None
                 else:
                     filtered_constant_values = constant_values
                 variables[name] = var.pad(
