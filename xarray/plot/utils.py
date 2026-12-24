@@ -452,7 +452,9 @@ def _assert_valid_xy(
         if isinstance(idx, PandasMultiIndex)
     }
 
-    valid_xy = (set(darray.dims) | set(darray.coords)) - multiindex_dims
+    valid_xy = (
+        set(darray.dims) | {name for name in darray.coords if darray[name].ndim > 0}
+    ) - multiindex_dims
 
     if (xy is not None) and (xy not in valid_xy):
         valid_xy_str = "', '".join(sorted(str(v) for v in valid_xy))
@@ -1879,7 +1881,9 @@ def _guess_coords_to_plot(
     """
     coords_to_plot_exist = {k: v for k, v in coords_to_plot.items() if v is not None}
     available_coords = tuple(
-        k for k in darray.coords.keys() if k not in coords_to_plot_exist.values()
+        k
+        for k in darray.coords.keys()
+        if k not in coords_to_plot_exist.values() and darray[k].ndim > 0
     )
 
     # If dims_plot[k] isn't defined then fill with one of the available dims, unless

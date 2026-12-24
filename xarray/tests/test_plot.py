@@ -23,6 +23,7 @@ from xarray.plot.utils import (
     _build_discrete_cmap,
     _color_palette,
     _determine_cmap_params,
+    _guess_coords_to_plot,
     _maybe_gca,
     get_axis,
     label_from_attrs,
@@ -2437,6 +2438,23 @@ class TestFacetGrid(PlotTestCase):
         with pytest.raises(ValueError, match=r"[Rr]ow"):
             xplt.FacetGrid(self.darray)
 
+    def test_map_dataarray_scalar_coord_error(self) -> None:
+        # GH7333: a scalar coordinate left behind by faceting is not a valid
+        # axis, and should be rejected with the same informative error as an
+        # unknown name.
+        darray = DataArray(
+            np.zeros((2, 2, 4, 5)),
+            dims=("a", "b", "y", "x"),
+            coords={"a": ["a0", "a1"], "b": [0, 1]},
+        )
+        grid = darray.sel(a="a0").plot.contour(col="b")
+
+        with pytest.raises(
+            ValueError,
+            match=r"x must be one of None, 'x', 'y'\. Received 'b' instead\.",
+        ):
+            grid.map_dataarray(xplt.pcolormesh, x="b", y="y")
+
     @pytest.mark.slow
     def test_groups(self) -> None:
         self.g.map_dataarray(xplt.imshow, "x", "y")
@@ -3686,6 +3704,34 @@ def test_assert_valid_xy() -> None:
     # A hashable that is not valid should error:
     with pytest.raises(ValueError, match="x must be one of"):
         _assert_valid_xy(darray=darray, xy="error_now", name="x")
+
+    # Scalar coordinates cannot be used as axes:
+    with pytest.raises(
+        ValueError,
+        match=r"x must be one of None, 'x', 'y'\. Received 'z' instead\.",
+    ):
+        _assert_valid_xy(
+            darray=DataArray(np.zeros((2, 2)), dims=("y", "x"), coords={"z": 1}),
+            xy="z",
+            name="x",
+        )
+
+
+@requires_matplotlib
+def test_guess_coords_to_plot_ignores_scalar_coords() -> None:
+    darray = DataArray(
+        np.zeros((2, 3, 4)),
+        dims=("z", "y", "x"),
+        coords={"z": [0, 1], "y": [0, 1, 2], "x": [0, 1, 2, 3]},
+    ).isel(z=0)
+    coords = _guess_coords_to_plot(
+        darray,
+        {"x": None, "z": None, "hue": None, "size": None},
+        {},
+        default_guess=("x",),
+        ignore_guess_kwargs=((),),
+    )
+    assert coords["x"] == "y"
 
 
 @requires_matplotlib
