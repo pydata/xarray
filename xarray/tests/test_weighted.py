@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterable
 from types import EllipsisType
 from typing import Any
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import xarray as xr
@@ -27,6 +29,50 @@ def test_weighted_non_DataArray_weights(as_dataset: bool) -> None:
 
     with pytest.raises(ValueError, match=r"`weights` must be a DataArray"):
         data.weighted([1, 2])  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("values", "retained"),
+    (
+        pytest.param([1.0, 3.0], True, id="float"),
+        pytest.param(pd.array([1, 3], dtype="Int64"), True, id="nullable-int"),
+        pytest.param(np.array([1, 3], dtype="timedelta64[ns]"), True, id="timedelta"),
+        pytest.param(pd.date_range("2000", periods=2), False, id="datetime"),
+        pytest.param(["a", "b"], False, id="string"),
+        pytest.param(pd.Categorical(["a", "b"]), False, id="categorical"),
+    ),
+)
+def test_dataset_weighted_dtype_filter(values: Any, retained: bool) -> None:
+    ds = Dataset({"numeric": ("x", [1.0, 3.0]), "candidate": ("x", values)})
+    weights = DataArray([1.0, 2.0], dims="x")
+    weighted = ds.weighted(weights)
+
+    assert_identical(
+        weighted.sum_of_weights(), Dataset({"numeric": 3.0, "candidate": 3.0})
+    )
+
+    # Quantile also accepts timedeltas, unlike some of the other reductions.
+    expected = {"numeric", "candidate"} if retained else {"numeric"}
+    assert set(weighted.quantile(0.5).data_vars) == expected
+
+
+@pytest.mark.parametrize("as_dataset", (True, False))
+def test_weighted_nullable_data_and_weights(as_dataset: bool) -> None:
+    data: DataArray | Dataset = DataArray(
+        pd.array([100, 200], dtype="Int64"), dims="x", name="values"
+    )
+    weights = DataArray(pd.array([True, True], dtype="boolean"), dims="x")
+    if as_dataset:
+        data = data.to_dataset()
+
+    expected_sum: DataArray | Dataset = DataArray(300, name="values")
+    expected_mean: DataArray | Dataset = DataArray(150, name="values")
+    if as_dataset:
+        expected_sum = expected_sum.to_dataset()
+        expected_mean = expected_mean.to_dataset()
+
+    assert_equal(data.weighted(weights).sum(), expected_sum)
+    assert_equal(data.weighted(weights).mean(), expected_mean)
 
 
 @pytest.mark.parametrize("as_dataset", (True, False))
@@ -235,6 +281,16 @@ def test_weighted_quantile_zero_weights():
     assert_allclose(expected, result)
 
 
+@pytest.mark.parametrize("q", (0.5, [0.5], [0.25, 0.75]))
+def test_weighted_quantile_preserves_singleton_dims(q: float | list[float]) -> None:
+    da = DataArray(
+        [[1.0, 3.0, 5.0]], dims=("station", "time"), coords={"station": ["A"]}
+    )
+    weights = DataArray([1.0, 1.0, 1.0], dims="time")
+    actual = da.weighted(weights).quantile(q, dim="time")
+    assert_allclose(actual, da.quantile(q, dim="time"))
+
+
 def test_weighted_quantile_simple():
     # Check that weighted quantiles return the same value as numpy quantiles
     da = DataArray([0, 1, 2, 3])
@@ -386,6 +442,38 @@ def test_weighted_mean_bool():
     assert_equal(expected, result)
 
 
+@pytest.mark.parametrize("dtype", ["uint8", "int8", "bool"])
+@pytest.mark.parametrize("n", [255, 256, 300])
+def test_weighted_small_int_weights_no_overflow(
+    dtype: str, n: int, use_dask: bool
+) -> None:
+    # https://github.com/pydata/xarray/issues/11867
+    da = DataArray(np.ones(n), dims="x")
+    weights = DataArray(np.ones(n, dtype=dtype), dims="x")
+    if use_dask:
+        da = da.chunk()
+        weights = weights.chunk()
+
+    weighted = da.weighted(weights)
+
+    assert_equal(weighted.sum_of_weights(), DataArray(n))
+    assert_equal(weighted.mean(), DataArray(1))
+
+
+def test_weighted_small_int_data_no_overflow(use_dask: bool) -> None:
+    # https://github.com/pydata/xarray/issues/11867
+    da = DataArray(np.array([100, 200], dtype="uint8"), dims="x")
+    weights = DataArray([True, True], dims="x")
+    if use_dask:
+        da = da.chunk()
+        weights = weights.chunk()
+
+    weighted = da.weighted(weights)
+
+    assert_equal(weighted.sum(), DataArray(300))
+    assert_equal(weighted.mean(), DataArray(150))
+
+
 @pytest.mark.parametrize(
     ("weights", "expected"),
     (([1, 2], 2 / 3), ([2, 0], 0), ([0, 0], 0), ([-1, 1], 0)),
@@ -430,6 +518,18 @@ def test_weighted_var_equal_weights(da, skipna, factor):
     result = da.weighted(weights).var(skipna=skipna)
 
     assert_equal(expected, result)
+
+
+@pytest.mark.parametrize(
+    ("operation", "expected"),
+    (("sum_of_squares", 6.0), ("var", 1.5), ("std", np.sqrt(1.5))),
+)
+def test_weighted_complex_variance(operation: str, expected: float) -> None:
+    da = DataArray([1 + 1j, 3 + 3j], dims="x")
+    weights = DataArray([1.0, 3.0], dims="x")
+    result = getattr(da.weighted(weights), operation)()
+    assert_allclose(result, DataArray(expected))
+    assert result.dtype.kind == "f"
 
 
 @pytest.mark.parametrize(
@@ -650,6 +750,40 @@ def test_weighted_quantile_3D(dim, q, add_nans, skipna):
     result2 = ds.weighted(weights).quantile(q, dim=dim, skipna=skipna)
 
     assert_allclose(expected, result2.data)
+
+
+@pytest.mark.parametrize(
+    ("q", "dims", "shape"),
+    [
+        pytest.param(0.5, ("station",), (0,), id="scalar_q"),
+        pytest.param([0.25, 0.75], ("quantile", "station"), (2, 0), id="list_q"),
+        pytest.param([], ("quantile", "station"), (0, 0), id="empty_q"),
+    ],
+)
+def test_weighted_quantile_empty_unreduced_dimension(
+    q: float | list[float],
+    dims: tuple[str, ...],
+    shape: tuple[int, ...],
+    use_dask: bool,
+) -> None:
+    station = np.array([], dtype=str)
+    data = DataArray(
+        np.empty((0, 3)),
+        dims=("station", "time"),
+        coords={"station": station, "time": [1, 2, 3]},
+    )
+    weights = DataArray([1, 1, 1], dims="time")
+    expected = DataArray(
+        np.empty(shape), dims=dims, coords={"station": station, "quantile": q}
+    )
+    if use_dask:
+        data = data.chunk()
+        weights = weights.chunk()
+
+    with raise_if_dask_computes():
+        actual = data.weighted(weights).quantile(q, dim="time")
+
+    assert_identical(actual.compute(), expected)
 
 
 @pytest.mark.parametrize(
@@ -877,3 +1011,115 @@ def test_dataset_weighted_none_ellipsis_equiv(coords: dict[str, Any]) -> None:
     result_ellipsis = data.weighted(weights).quantile(0.5, dim=...)
 
     assert_identical(result_none, result_ellipsis)
+
+
+@pytest.mark.parametrize("as_dataset", (True, False))
+def test_weighted_no_shared_dims_warns(as_dataset: bool) -> None:
+    # regression test for GH6952: weights on unrelated dimensions are broadcast
+    # and silently have no effect, so warn about the likely dimension mismatch
+    data: DataArray | Dataset = DataArray([0.0, 1.0, 2.0], dims="x")
+    if as_dataset:
+        data = data.to_dataset(name="a")
+    weights = DataArray([1.0, 50.0, 100.0], dims="y")
+
+    with pytest.warns(UserWarning, match=r"do not overlap with the dimensions"):
+        data.weighted(weights)
+
+
+@pytest.mark.parametrize(
+    "data",
+    (
+        pytest.param(DataArray([0.0, 1.0, 2.0], dims="x"), id="matching"),
+        pytest.param(
+            Dataset({"a": ("x", [0.0, 1.0, 2.0]), "scalar": 1.0}),
+            id="dataset-with-scalar",
+        ),
+    ),
+)
+def test_weighted_shared_dims_no_warning(data: DataArray | Dataset) -> None:
+    weights = DataArray([1.0, 50.0, 100.0], dims="x")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        data.weighted(weights).mean()
+
+
+def expand_to_size_one(var: DataArray, weights: DataArray, dims: list) -> DataArray:
+    """Give ``var`` the reduced dimensions it lacks, broadcast against the weights."""
+    for d in dims:
+        if d not in var.dims:
+            var = var.expand_dims({d: weights.sizes.get(d, 1)})
+    return var
+
+
+@pytest.mark.parametrize(
+    "operation",
+    ("sum_of_weights", "sum", "mean", "sum_of_squares", "var", "std", "quantile"),
+)
+@pytest.mark.parametrize(
+    "dim", ("x", "y", "z", ["x", "y"], ["y", "z"], ["x", "y", "z"], None)
+)
+@pytest.mark.filterwarnings("ignore:`weights` dimensions:UserWarning")
+def test_dataset_weighted_variables_without_reduced_dims(
+    operation: str, dim: str | list[str] | None
+) -> None:
+    # GH7027, GH8583, GH8679: variables are reduced as if they had size 1 along
+    # the reduced dimensions they don't have
+    ds = Dataset(
+        {
+            "a": (("x", "y"), np.arange(6.0).reshape(2, 3)),
+            "b": ("y", [1.0, np.nan, 3.0]),
+            "i": ("y", [1, 2, 3]),
+            "c": 5.0,
+        }
+    )
+    # the weights sum to zero along x for z=0
+    weights = DataArray([[0.0, 1.0], [0.0, 2.0]], dims=("x", "z"))
+    kwargs = {"q": 0.5} if operation == "quantile" else {}
+
+    result = getattr(ds.weighted(weights), operation)(dim=dim, **kwargs)
+
+    dims = ["x", "y", "z"] if dim is None else [dim] if isinstance(dim, str) else dim
+    for name, var in ds.data_vars.items():
+        expanded = expand_to_size_one(var, weights, dims)
+        expected = getattr(expanded.weighted(weights), operation)(dim=dims, **kwargs)
+        assert_allclose(result[name], expected.transpose(*result[name].dims))
+
+
+def test_dataset_weighted_mean_without_reduced_dims_is_exact() -> None:
+    ds = Dataset({"a": ("x", [1.0, 2.0]), "b": ("y", [0.1, 0.7]), "i": ("y", [1, 2])})
+    weights = DataArray([1.0, 3.0], dims="x")
+
+    result = ds.weighted(weights).mean("x")
+
+    assert_identical(result.b, ds.b)
+    assert_identical(result.i, ds.i.astype(float))
+
+
+@pytest.mark.parametrize("operation", ("sum", "mean", "var", "std", "quantile"))
+def test_dataset_weighted_non_numeric(operation: str) -> None:
+    # GH9322
+    ds = Dataset(
+        {
+            "a": ("x", [1.0, 2.0, 3.0]),
+            "text": ("x", ["a", "b", "c"]),
+            "time": ("x", np.array(["2000-01-01"] * 3, dtype="datetime64[ns]")),
+            "scalar_text": "a",
+        }
+    )
+    weights = DataArray([1.0, 2.0, 3.0], dims="x")
+    kwargs = {"q": 0.5} if operation == "quantile" else {}
+
+    result = getattr(ds.weighted(weights), operation)(dim="x", **kwargs)
+
+    expected = getattr(ds[["a"]].weighted(weights), operation)(dim="x", **kwargs)
+    assert_identical(result, expected)
+
+
+def test_dataset_weighted_non_numeric_sum_of_weights() -> None:
+    ds = Dataset({"a": ("x", [1.0, np.nan]), "text": ("x", ["a", "b"])})
+    weights = DataArray([1.0, 2.0], dims="x")
+
+    result = ds.weighted(weights).sum_of_weights("x")
+
+    assert_identical(result, Dataset({"a": 1.0, "text": 3.0}))

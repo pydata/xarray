@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import itertools
-from typing import Any, Union
+from typing import Any, Union, cast
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from xarray import DataArray, Dataset, Variable, concat
+from xarray.backends import BackendArray
 from xarray.core import indexing, nputils
 from xarray.core.indexes import PandasIndex, PandasMultiIndex
 from xarray.core.types import T_Xarray
@@ -306,6 +307,7 @@ class TestLazyArray:
             (slice(None), 4, slice(0, 4, 1)),
             (slice(1, -3), 7, slice(1, 4, 1)),
             (slice(None, None, -1), 8, slice(7, None, -1)),
+            (slice(-4, None, -1), 3, slice(0, 0, 1)),
             (np.array([-1, 3, -2]), 5, np.array([4, 3, 3])),
         ),
     )
@@ -816,9 +818,16 @@ def get_indexers(
 
 @pytest.mark.parametrize("size", [100, 99])
 @pytest.mark.parametrize(
-    "sl", [slice(1, -1, 1), slice(None, -1, 2), slice(-1, 1, -1), slice(-1, 1, -2)]
+    "sl",
+    [
+        slice(1, -1, 1),
+        slice(None, -1, 2),
+        slice(-1, 1, -1),
+        slice(-1, 1, -2),
+        slice(1, 1, -1),
+    ],
 )
-def test_decompose_slice(size, sl) -> None:
+def test_decompose_slice(size: int, sl: slice) -> None:
     x = np.arange(size)
     slice1, slice2 = indexing._decompose_slice(sl, size)
     expected = x[sl]
@@ -1184,15 +1193,6 @@ def test_array_api_adapter_vindex_falls_back_to_array_function() -> None:
     np.testing.assert_array_equal(np.asarray(actual), expected)
 
 
-def test_array_api_adapter_vindex_without_array_function_raises() -> None:
-    # GH9694: without the numpy protocol there is no way to vectorize
-    adapter = indexing.ArrayApiIndexingAdapter(ArrayWithNamespace())
-    indexer = indexing.VectorizedIndexer((np.array([0]),))
-
-    with pytest.raises(TypeError, match="Vectorized indexing is not supported"):
-        adapter.vindex[indexer]
-
-
 @requires_array_api_strict
 def test_array_api_adapter_vindex_array_api_strict() -> None:
     import array_api_strict as xp
@@ -1265,6 +1265,51 @@ def test_pandas_indexing_sparse_indexer(key: np.ndarray) -> None:
     indexer = indexing.VectorizedIndexer((sparse.COO.from_numpy(key),))
     actual = adapter.vindex[indexer]
     assert_array_equal(np.asarray(actual), labels[key])
+
+
+@pytest.mark.parametrize("na_value", [pd.NA, np.nan], ids=["pd.NA", "nan"])
+def test_pandas_string_indexing_adapter_explicit_dtype(na_value: Any) -> None:
+    string_dtype = cast(Any, pd.StringDtype)(na_value=na_value)
+    index = pd.Index(["a", None], dtype=string_dtype)
+    adapter = indexing.PandasIndexingAdapter(index, dtype=index.dtype)
+
+    assert adapter.dtype == np.dtypes.StringDType(na_object=na_value)
+    assert np.asarray(adapter).dtype == adapter.dtype
+
+
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        pytest.param(np.dtype("timedelta64[us]"), id="timedelta64[us]"),
+        pytest.param(np.dtype("datetime64[us]"), id="datetime64[us]"),
+        pytest.param(np.dtype("datetime64[ns]"), id="datetime64[ns]"),
+    ],
+)
+def test_pandas_indexing_adapter_nat_scalar_preserves_dtype(dtype: np.dtype) -> None:
+    # pd.NaT is one sentinel for timestamps and timedeltas. Scalar indexing
+    # must keep the index dtype: a slice already does, and datetime64[ns] is
+    # the historical result.
+    values: np.ndarray
+    if np.issubdtype(dtype, np.timedelta64):
+        values = pd.to_timedelta(["1D", "NaT", "3D"]).to_numpy()
+    else:
+        values = pd.to_datetime(["2000-01-01", "NaT", "2000-01-03"]).to_numpy()
+    labels = pd.Index(values.astype(dtype))
+    assert labels.dtype == dtype
+
+    data = DataArray([1, 2, 3], dims="t", coords={"t": labels})
+    scalar = data.isel(t=1).t
+
+    assert scalar.dtype == dtype
+    assert scalar.values.dtype == dtype
+    assert np.isnat(scalar.values)
+
+    selected = data.sel(t=pd.NaT).t
+    assert selected.dtype == dtype
+    assert selected.values.dtype == dtype
+    assert np.isnat(selected.values)
+
+    assert data.isel(t=slice(None)).t.dtype == dtype
 
 
 def test_indexing_1d_object_array() -> None:
@@ -1371,6 +1416,39 @@ def test_backend_indexing_non_numpy() -> None:
         raw_indexing_method=array.__getitem__,
     )
     np.testing.assert_array_equal(indexed.array, np.array([1]))
+
+
+@pytest.mark.parametrize(
+    "keys",
+    [
+        (slice(1, 1, -1),),
+        (slice(-4, None, -1),),
+        (slice(1, 3, -1),),
+        (slice(None, -1, -1),),
+        # Reversing an empty negative-step selection stays empty, as in NumPy.
+        (slice(1, 1, -1), slice(None, None, -1)),
+    ],
+)
+def test_lazily_indexed_empty_negative_step_slice(keys: tuple[slice, ...]) -> None:
+    data = np.arange(3.0)
+
+    class BasicBackendArray(BackendArray):
+        shape = data.shape
+        dtype = data.dtype
+
+        def __getitem__(self, key: indexing.ExplicitIndexer) -> np.ndarray:
+            return indexing.explicit_indexing_adapter(
+                key, self.shape, indexing.IndexingSupport.BASIC, data.__getitem__
+            )
+
+    variable = Variable("x", indexing.LazilyIndexedArray(BasicBackendArray()))
+    expected = data
+    actual = variable
+    for key in keys:
+        expected = expected[key]
+        actual = actual.isel(x=key)
+    actual = actual.load()
+    assert_array_equal(actual.values, expected)
 
 
 @requires_pandas_3

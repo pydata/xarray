@@ -4,10 +4,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from typing import Any, Generic
+from typing import Any, Generic, Self
 
 from xarray.core import duck_array_ops
-from xarray.core.types import Self
 from xarray.namedarray._typing import DimsLike, DimType_co
 
 
@@ -812,7 +811,6 @@ class NamedArrayAggregations(Generic[DimType_co]):  # noqa: UP046
         dask.array.cumsum
         Dataset.cumsum
         DataArray.cumsum
-        NamedArray.cumulative
         :ref:`agg`
             User guide on reduction or aggregation operations.
 
@@ -886,7 +884,6 @@ class NamedArrayAggregations(Generic[DimType_co]):  # noqa: UP046
         dask.array.cumprod
         Dataset.cumprod
         DataArray.cumprod
-        NamedArray.cumulative
         :ref:`agg`
             User guide on reduction or aggregation operations.
 

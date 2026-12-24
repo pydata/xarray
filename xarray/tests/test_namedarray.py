@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import sys
+import sysconfig
 from abc import abstractmethod
 from collections.abc import Hashable, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Generic, cast, overload
@@ -705,8 +706,15 @@ def test_fake_target_chunksize_cftime() -> None:
 
     faked_chunksize, dtype = fake_target_chunksize(input_array, target_chunksize)  # type: ignore[arg-type,unused-ignore]
 
-    # sys.getsizeof of the object array is smaller on 32-bit platforms
-    assert faked_chunksize == (73 if sys.maxsize > 2**32 else 146)
+    # sys.getsizeof of the object array is smaller on 32-bit platforms and larger on
+    # free-threaded builds, which have a larger object header
+    if sys.maxsize <= 2**32:
+        expected = 146
+    elif sysconfig.get_config_var("Py_GIL_DISABLED"):
+        expected = 64
+    else:
+        expected = 73
+    assert faked_chunksize == expected
     assert dtype == np.float64
 
 
@@ -724,3 +732,13 @@ def test_module_available_version_none(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_module_available_valid() -> None:
     """module_available should return True for an installed module with version check."""
     assert module_available("packaging", minversion="0.0.1") is True
+
+
+def test_module_available_missing_parent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """module_available should return False for a submodule of a missing package."""
+    # no finders, so the import system doesn't search any paths, and a package
+    # faked as missing with a None entry, like the conftest does
+    monkeypatch.setattr(sys, "modules", {"xarray_faked_missing_package": None})
+    monkeypatch.setattr(sys, "meta_path", [])
+    assert module_available("xarray_no_such_package.client") is False
+    assert module_available("xarray_faked_missing_package.client") is False

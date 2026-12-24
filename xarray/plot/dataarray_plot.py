@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import functools
-import warnings
 from collections.abc import Callable, Hashable, Iterable, MutableMapping
 from typing import TYPE_CHECKING, Any, Literal, Union, cast, overload
 
@@ -18,6 +17,7 @@ from xarray.plot.utils import (
     _add_legend,
     _assert_valid_xy,
     _check_col_wrap,
+    _compute_plot_inputs,
     _determine_guide,
     _ensure_plottable,
     _group_hue_values,
@@ -527,6 +527,7 @@ def line(
         assert "args" not in kwargs
 
     ax = get_axis(figsize, size, aspect, ax)
+    darray = _compute_plot_inputs(darray, [x, y, hue])
     xplt, yplt, hueplt, hue_label = _infer_line_data(darray, x, y, hue)
 
     # Remove pd.Intervals if contained in xplt.values and/or yplt.values.
@@ -883,7 +884,7 @@ artist :
     )
     def newplotfunc(
         darray: DataArray,
-        *args: Any,
+        *,
         x: Hashable | None = None,
         y: Hashable | None = None,
         z: Hashable | None = None,
@@ -948,43 +949,11 @@ artist :
             # TypeError to be consistent with pandas
             raise TypeError("No numeric data to plot.")
 
-        # The allargs dict passed to _easy_facetgrid above contains args
-        if args == ():
-            args = kwargs.pop("args", ())
-
-        if args:
-            assert "args" not in kwargs
-            # TODO: Deprecated since 2022.10:
-            msg = "Using positional arguments is deprecated for plot methods, use keyword arguments instead."
-            assert x is None
-            x = args[0]
-            if len(args) > 1:
-                assert y is None
-                y = args[1]
-            if len(args) > 2:
-                assert z is None
-                z = args[2]
-            if len(args) > 3:
-                assert hue is None
-                hue = args[3]
-            if len(args) > 4:
-                raise ValueError(msg)
-            else:
-                warnings.warn(msg, FutureWarning, stacklevel=2)
-            del msg
-        del args
-
         _is_facetgrid = kwargs.pop("_is_facetgrid", False)
 
         if plotfunc.__name__ == "scatter":
             size_ = kwargs.pop("_size", markersize)
             size_r = _MARKERSIZE_RANGE
-
-            # Remove any nulls, .where(m, drop=True) doesn't work when m is
-            # a dask array, so load the array to memory.
-            # It will have to be loaded to memory at some point anyway:
-            darray = darray.compute()
-            darray = darray.where(darray.notnull(), drop=True)
         else:
             size_ = kwargs.pop("_size", linewidth)
             size_r = _LINEWIDTH_RANGE
@@ -996,6 +965,11 @@ artist :
         if not _is_facetgrid:
             # Guess what coords to use if some of the values in coords_to_plot are None:
             coords_to_plot = _guess_coords_to_plot(darray, coords_to_plot, kwargs)
+        darray = _compute_plot_inputs(darray, coords_to_plot.values())
+        if plotfunc.__name__ == "scatter":
+            # Remove any nulls, .where(m, drop=True) doesn't work when m is
+            # a dask array, so this needs the computed data
+            darray = darray.where(darray.notnull(), drop=True)
         plts = _prepare_plot1d_data(darray, coords_to_plot, plotfunc.__name__)
         xplt = plts.pop("x", None)
         yplt = plts.pop("y", None)
@@ -1141,14 +1115,14 @@ def _add_labels(
             if label is not None:
                 getattr(ax, f"set_{axis}label")(label)
 
-        if np.issubdtype(darray.dtype, np.datetime64):
+        if getattr(darray.dtype, "kind", None) == "M":
             _set_concise_date(ax, axis=axis)
 
 
 @overload
 def lines(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     darray: DataArray,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
@@ -1188,7 +1162,7 @@ def lines(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def lines(
     darray: T_DataArray,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
@@ -1228,7 +1202,7 @@ def lines(
 @overload
 def lines(
     darray: T_DataArray,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
@@ -1315,7 +1289,7 @@ def lines(
 @overload
 def scatter(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     darray: DataArray,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
@@ -1355,7 +1329,7 @@ def scatter(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def scatter(
     darray: T_DataArray,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
@@ -1395,7 +1369,7 @@ def scatter(
 @overload
 def scatter(
     darray: T_DataArray,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
@@ -1609,7 +1583,7 @@ artist :
     )
     def newplotfunc(
         darray: DataArray,
-        *args: Any,
+        *,
         x: Hashable | None = None,
         y: Hashable | None = None,
         figsize: Iterable[float] | None = None,
@@ -1645,21 +1619,6 @@ artist :
         **kwargs: Any,
     ) -> Any:
         # All 2d plots in xarray share this function signature.
-
-        if args:
-            # TODO: Deprecated since 2022.10:
-            msg = "Using positional arguments is deprecated for plot methods, use keyword arguments instead."
-            assert x is None
-            x = args[0]
-            if len(args) > 1:
-                assert y is None
-                y = args[1]
-            if len(args) > 2:
-                raise ValueError(msg)
-            else:
-                warnings.warn(msg, FutureWarning, stacklevel=2)
-            del msg
-        del args
 
         # Decide on a default for the colorbar before facetgrids
         if add_colorbar is None:
@@ -1733,6 +1692,7 @@ artist :
         xlab, ylab = _infer_xy_labels(
             darray=darray, x=x, y=y, imshow=imshow_rgb, rgb=rgb
         )
+        darray = _compute_plot_inputs(darray, [xlab, ylab])
 
         xval = darray[xlab]
         yval = darray[ylab]
@@ -1859,9 +1819,9 @@ artist :
 @overload
 def imshow(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     darray: DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: float | None = None,
@@ -1899,9 +1859,9 @@ def imshow(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def imshow(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -1939,9 +1899,9 @@ def imshow(
 @overload
 def imshow(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2074,9 +2034,9 @@ def imshow(
 @overload
 def contour(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     darray: DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: float | None = None,
@@ -2114,9 +2074,9 @@ def contour(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def contour(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2154,9 +2114,9 @@ def contour(
 @overload
 def contour(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2206,9 +2166,9 @@ def contour(
 @overload
 def contourf(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     darray: DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2246,9 +2206,9 @@ def contourf(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def contourf(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2286,9 +2246,9 @@ def contourf(
 @overload
 def contourf(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2338,9 +2298,9 @@ def contourf(
 @overload
 def pcolormesh(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     darray: DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2378,9 +2338,9 @@ def pcolormesh(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def pcolormesh(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2418,9 +2378,9 @@ def pcolormesh(
 @overload
 def pcolormesh(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2504,7 +2464,6 @@ def pcolormesh(
             y = _infer_interval_breaks(y, axis=1, scale=yscale)
             y = _infer_interval_breaks(y, axis=0, scale=yscale)
 
-    ax.grid(False)
     primitive = ax.pcolormesh(x, y, z, **kwargs)
 
     # by default, pcolormesh picks "round" values for bounds
@@ -2520,9 +2479,9 @@ def pcolormesh(
 @overload
 def surface(
     darray: DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2560,9 +2519,9 @@ def surface(
 @overload
 def surface(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2600,9 +2559,9 @@ def surface(
 @overload
 def surface(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,

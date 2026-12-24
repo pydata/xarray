@@ -3,6 +3,10 @@ preview = ["pixi-build"]
 channels = ["conda-forge", "nodefaults", "https://prefix.dev/keewis-oss"]
 platforms = ["win-64", "linux-64", "osx-arm64"]
 requires-pixi = ">=0.82.1"
+# Some free-threaded conda-forge builds have no PyPI mapping yet, so pixi would
+# install these packages a second time from PyPI for the PyPI dependencies of
+# test-py315t. Remove once their mapping exists.
+conda-pypi-map = { "conda-forge" = "ci/conda-pypi-map.json" }
 
 [package]
 name = "xarray"
@@ -25,9 +29,6 @@ git = "*"       # needed for dynamic versioning
 
 [dependencies]
 xarray = { path = "." }
-
-[target.linux-64.dependencies]
-pydap-server = "*"
 
 [feature.py312.dependencies]
 python = "3.12.*"
@@ -56,6 +57,9 @@ boto3 = "*"
 fsspec = "*"
 aiobotocore = "*"
 
+[feature.backends.target.linux-64.dependencies]
+pydap-server = "*"
+
 [feature.numba.dependencies]
 numba = "*"
 numbagg = "!=0.9.5" # 0.9.5 rejects list axes passed by dask.array.nanmedian
@@ -67,8 +71,6 @@ iris = "*"        # depends on dask
 
 [feature.accel.dependencies]
 flox = "*"
-# TODO: remove once https://github.com/xarray-contrib/flox/issues/520 is fixed
-numpy_groupies = "<0.14"
 bottleneck = "*"
 numexpr = "*"
 pyarrow = "*"
@@ -128,7 +130,11 @@ h5netcdf = "1.8.*"
 h5py = "3.14.*"
 hdf5 = "1.14.*"
 iris = "3.13.*"
-lxml = "6.0.*"             # Optional dep of pydap
+# iris < 3.16.1 breaks with python-xxhash >= 4 (it no longer accepts str):
+# https://github.com/SciTools/iris/issues/7251
+# TODO: remove once the minimum version of iris is >= 3.16.1
+python-xxhash = ">=3.0,<4.0"
+lxml = "6.0.*"               # Optional dep of pydap
 matplotlib-base = "3.10.*"
 nc-time-axis = "1.4.*"
 # netcdf follows a 1.major.minor[.patch] convention
@@ -154,7 +160,6 @@ pytest = "!=9.1.0"
 pytest-asyncio = "*"
 pytest-cov = "*"
 pytest-env = "*"
-pytest-mypy-plugins = ">=4.0.0"
 pytest-reportlog = "*"
 pytest-timeout = "*"
 pytest-xdist = "*"
@@ -197,13 +202,14 @@ ipython = "*"
 jupyter_client = "*"
 ncdata = ">=0.4"                   # support for iris>=3.16. See https://github.com/SciTools/ncdata/issues/255
 packaging = ">=26.0"
+pip = "*"                          # jupyterlite-xeus builds a wheel from the local checkout
 pydata-sphinx-theme = "*"
 pyproj = "*"
 rich = "*"                         # for Zarr tree()
 setuptools = "*"
 sphinx-autosummary-accessors = "*"
 sphinx-copybutton = "*"
-sphinx-design = "*"
+sphinx-design = ">=0.8"
 sphinx-inline-tabs = "*"
 sphinx-llm = ">=1.1"               # for llms_txt_suppress_unknown_node_warnings
 sphinx = ">=8,<9"
@@ -215,24 +221,20 @@ sphinxext-rediraffe = "*"
 cfgrib = "*"
 # use the official version once https://github.com/jupyterlite/jupyterlite-sphinx/pull/346 has been resolved
 jupyterlite-sphinx = ">=0.23.0"
-jupyterlite-xeus = ">=4.4.1"
+jupyterlite-xeus = ">=8"
 make = "*"
 myst-nb = ">=1.4.0,<2"
 
 [feature.doc.tasks]
-_prepare-environment = { cmd = "python create_environment.py", cwd = "doc" }
-doc = { cmd = "make html", cwd = "doc", description = "Build the HTML documentation.", depends-on = [
-  "_prepare-environment",
-] }
-doc-clean = { cmd = "make clean && make html", cwd = "doc", description = "Clean build artifacts and rebuild the HTML documentation from scratch.", depends-on = [
-  "_prepare-environment",
-] }
+doc = { cmd = "make html", cwd = "doc", description = "Build the HTML documentation." }
+doc-clean = { cmd = "make clean && make html", cwd = "doc", description = "Clean build artifacts and rebuild the HTML documentation from scratch." }
 host-static-doc = { cmd = "python -m http.server -b 127.0.0.1 -d _build/html 5455", cwd = "doc", description = "serve the static documentation" }
 linkcheck = { cmd = "make linkcheck", cwd = "doc", description = "Check URLs in documentation." }
 
 
 [feature.typing.dependencies]
 mypy = "==2.4.1"
+pytest-mypy-plugins = ">=4.0.0"
 pyright = "*"
 hypothesis = "*"
 lxml = "*"
@@ -283,7 +285,7 @@ gitpython = "*"
 cytoolz = "*"
 
 [feature.release.tasks]
-release-contributors = { cmd = "python ci/release_contributors.py", description = "Generate a list of contributors for a release." }
+release-contributors = { cmd = "python ci/release_contributors.py", description = "Generate a list of contributors for a release.", default-environment = "release" }
 
 [feature.dev.dependencies]
 ipython = ">=9.8.0,<10"
@@ -358,7 +360,6 @@ build-package = { cmd = "pixi publish --path ci/recipe/pixi.toml --target-dir di
 
 [tasks]
 build-and-host-doc = [
-  { task = "build-package" },
   { task = "doc" },
   { task = "host-static-doc" },
 ]
@@ -417,6 +418,61 @@ python = "*"
 [feature.py315.dependencies]
 python = "3.15.*"
 
+[feature.py315t]
+# only tested on linux in CI
+platforms = ["linux-64"]
+
+[feature.py315t.dependencies]
+python-freethreading = "3.15.*"
+
+[feature.py315t.activation.env]
+# cftime, netCDF4, google-crc32c (used by numcodecs) and lxml (used by pydap) don't
+# declare free-threading support yet, so importing them would enable the GIL for
+# the rest of the test run (cftime is imported by xarray itself). Keep it disabled.
+PYTHON_GIL = "0"
+
+# The dependencies of the test environments that have free-threaded builds.
+# numba/numbagg/sparse, h5py/h5netcdf, numexpr, iris (cf-units), cartopy, rasterio
+# and lz4 are left out until they have free-threaded builds on conda-forge.
+[feature.free-threading.dependencies]
+# backends
+netcdf4 = "*"
+zarr = "*"
+pydap = "*"
+lxml = "*"
+fsspec = "*"
+# dask (dask-core, as the dask metapackage requires pyarrow from conda-forge)
+dask-core = "*"
+# accel
+flox = "*"
+opt_einsum = "*"
+# viz
+matplotlib-base = "*"
+nc-time-axis = "*"
+seaborn-base = "*"
+# dependencies of distributed (installed from PyPI, see below)
+msgpack-python = "*"
+psutil = "*"
+tornado = "*"
+# extras
+pint = "*"
+array-api-strict = "*"
+scipy = "*"
+toolz = "*"
+pooch = "*"
+cftime = "*"
+# aiobotocore is installed from PyPI (see below) and requires python-dateutil<3
+python-dateutil = "<3"
+
+[feature.free-threading.pypi-dependencies]
+# no free-threaded builds of these (or of their dependencies cytoolz, wrapt and
+# aiohttp) on conda-forge yet; boto3 has to come from PyPI as aiobotocore pins
+# botocore exactly
+pyarrow = "*"
+bottleneck = "*"
+distributed = "*"
+aiobotocore = { version = "*", extras = ["boto3"] }
+
 [environments]
 # Testing
 # test-just-xarray = { features = ["test"] } # https://github.com/pydata/xarray/pull/10888/files#r2511336147
@@ -440,7 +496,7 @@ test-py315-no-numba = { features = [
   "extras",
 ] }
 test-py315-no-dask = { features = [
-  "py314",
+  "py315",
   "nodask",
   "test",
   "backends",
@@ -494,6 +550,8 @@ test-py312-with-typing = { features = [
   "typing",
   "typing-stubs",
 ] }
+
+test-py315t = { features = ["py315t", "test", "free-threading"] }
 
 test-py315-with-typing = { features = [
   "py315",

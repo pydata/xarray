@@ -33,6 +33,11 @@ def _maybe_null_out(result, axis, mask, min_count=1):
         null_mask = mask.size - duck_array_ops.sum(mask)
         result = where(null_mask < min_count, np.nan, result)
 
+    elif not hasattr(result, "dtype"):
+        # reducing an object array over all axes returns a Python scalar
+        if mask.size - duck_array_ops.sum(mask) < min_count:
+            result = np.nan
+
     return result
 
 
@@ -109,7 +114,7 @@ def _nanmean_ddof_object(ddof, value, axis=None, dtype=None, **kwargs):
 
     ddof argument will be used in _nanvar method.
     """
-    valid_count = count(value, axis=axis)
+    valid_count = count(value, axis=axis, keepdims=kwargs.get("keepdims", False))
     value = fillna(value, 0)
     # As dtype inference is impossible for object dtype, we assume float
     # https://github.com/dask/dask/issues/3162
@@ -117,8 +122,9 @@ def _nanmean_ddof_object(ddof, value, axis=None, dtype=None, **kwargs):
         dtype = float
 
     data = np.sum(value, axis=axis, dtype=dtype, **kwargs)
-    data = data / (valid_count - ddof)
-    return where_method(data, valid_count != 0)
+    denominator = valid_count - ddof
+    # NaN where there are too few valid values, like for float data
+    return data / where_method(denominator, denominator > 0)
 
 
 def nanmean(a, axis=None, dtype=None, out=None):
@@ -164,6 +170,9 @@ def nanvar(a, axis=None, dtype=None, out=None, ddof=0):
 
 
 def nanstd(a, axis=None, dtype=None, out=None, ddof=0):
+    if a.dtype.kind == "O":
+        return np.sqrt(_nanvar_object(a, axis=axis, dtype=dtype, ddof=ddof))
+
     with warnings.catch_warnings():
         warnings.filterwarnings(
             "ignore", r"Degrees of freedom <= 0 for slice", category=RuntimeWarning

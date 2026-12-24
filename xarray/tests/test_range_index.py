@@ -203,6 +203,45 @@ def test_range_index_isel() -> None:
     assert_identical(actual, expected)
 
 
+def test_range_index_isel_negative_positions() -> None:
+    ds = create_dataset_arange(0.0, 5.0, 1.0)
+    ds["v"] = ("x", np.arange(5) * 10)
+
+    actual = ds.isel(x=[-1, -2])
+    expected = xr.Dataset({"v": ("x", [40, 30])}, coords={"x": [4.0, 3.0]})
+    assert_identical(actual, expected)
+    assert isinstance(actual.xindexes["x"], PandasIndex)
+
+
+def test_range_index_isel_negative_positions_new_dim() -> None:
+    ds = create_dataset_arange(0.0, 5.0, 1.0)
+    ds["v"] = ("x", np.arange(5) * 10)
+
+    actual = ds.isel(x=xr.Variable("y", [-1, 0]))
+    expected = xr.Dataset(
+        {"v": ("y", [40, 0])}, coords={"x": ("y", [4.0, 0.0])}
+    ).set_xindex("x")
+    assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
+
+
+@pytest.mark.parametrize(
+    "mask",
+    [
+        pytest.param(np.array([False, True, False, True, True]), id="numpy"),
+        pytest.param(
+            xr.DataArray([False, True, False, True, True], dims="x"), id="DataArray"
+        ),
+    ],
+)
+def test_range_index_isel_boolean_mask(mask: np.ndarray | xr.DataArray) -> None:
+    ds = create_dataset_arange(0.0, 5.0, 1.0)
+    ds["v"] = ("x", np.arange(5) * 10)
+
+    actual = ds.isel(x=mask)
+    expected = xr.Dataset({"v": ("x", [10, 30, 40])}, coords={"x": [1.0, 3.0, 4.0]})
+    assert_identical(actual, expected)
+
+
 def test_range_index_empty_slice() -> None:
     """Test that empty slices of RangeIndex are printable and preserve step.
 
@@ -301,6 +340,26 @@ def test_range_index_sel() -> None:
         ds.sel(x=0.1, method="nearest", tolerance=1e-3)
 
 
+def test_range_index_sel_nearest_out_of_bounds() -> None:
+    ds = create_dataset_arange(0.0, 1.0, 0.1)
+
+    # Labels past the coordinate bounds select the nearest edge, like they do
+    # with a PandasIndex, instead of raising IndexError.
+    actual = ds.sel(x=1.6, method="nearest")
+    expected = ds.isel(x=-1)
+    assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
+
+    # Negative labels must not wrap around to the other end of the coordinate.
+    actual = ds.sel(x=-0.4, method="nearest")
+    expected = ds.isel(x=0)
+    assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
+
+    # Same for array labels.
+    actual = ds.sel(x=[-0.4, 0.42, 1.6], method="nearest")
+    expected = ds.isel(x=[0, 4, 9])
+    assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
+
+
 def test_range_index_to_pandas_index() -> None:
     ds = create_dataset_arange(0.0, 1.0, 0.1)
 
@@ -341,30 +400,36 @@ def test_range_index_repr_inline() -> None:
 
 
 def test_range_index_equals_floating_point_tolerance() -> None:
-    """Test that equals() handles floating point precision errors correctly.
+    ds1 = create_dataset_arange(0.3, 1.0, 0.1)
+    ds2 = create_dataset_arange(0.0, 1.0, 0.1).isel(x=slice(3, None))
+    index1 = ds1.xindexes["x"]
+    index2 = ds2.xindexes["x"]
 
-    When slicing a RangeIndex, floating point errors can accumulate in the
-    internal state (e.g., stop=0.30000000000000004 vs stop=0.3), but the
-    indexes should still be considered equal if they represent the same values.
-    """
-    # Create an index directly
-    index1 = RangeIndex.arange(0.0, 0.3, 0.1, dim="x")
-
-    # Create the same index by slicing a larger one
-    # This will accumulate floating point error: stop = 0.0 + 3 * 0.1 = 0.30000000000000004
-    index_large = RangeIndex.arange(0.0, 1.0, 0.1, dim="x")
-    ds_large = xr.Dataset(coords=xr.Coordinates.from_xindex(index_large))
-    ds_sliced = ds_large.isel(x=slice(3))
-    index2 = ds_sliced.xindexes["x"]
-
-    # They should be equal despite tiny floating point differences
     assert index1.equals(index2)
     assert index2.equals(index1)
-
-    # Verify they represent the same values
-    ds1 = xr.Dataset(coords=xr.Coordinates.from_xindex(index1))
-    ds2 = xr.Dataset(coords=xr.Coordinates.from_xindex(index2))
+    assert ds1["x"].values[0] != ds2["x"].values[0]
     assert np.allclose(ds1["x"].values, ds2["x"].values)
+    xr.align(ds1, ds2, join="exact")
+
+
+@pytest.mark.parametrize("size", [0, 1, 10])
+def test_range_index_equals_sliced_large_offset(size: int) -> None:
+    ds = create_dataset_arange(1_000_000_000.1, 1_000_000_100.1, 0.1)
+    sliced = ds.isel(x=slice(32, 32 - 3 * size, -3))
+    start = 1_000_000_003.3
+    fresh = create_dataset_arange(start, start - (size - 0.5) * 0.3, -0.3)
+
+    assert sliced.xindexes["x"].equals(fresh.xindexes["x"])
+    assert fresh.xindexes["x"].equals(sliced.xindexes["x"])
+    xr.align(sliced, fresh, join="exact")
+
+
+def test_range_index_equals_large_offset_different_start() -> None:
+    start = float(2**52)
+    index1 = RangeIndex.arange(start, start + 10, 1.0, dim="x")
+    index2 = RangeIndex.arange(start + 1, start + 11, 1.0, dim="x")
+
+    assert not index1.equals(index2)
 
 
 def test_range_index_equals_different_sizes() -> None:
@@ -405,19 +470,47 @@ def test_range_index_equals_different_type() -> None:
 
 
 def test_range_index_equals_exact() -> None:
-    """Test that equals(exact=True) requires exact floating point match."""
-    # Create an index directly
-    index1 = RangeIndex.arange(0.0, 0.3, 0.1, dim="x")
-
-    # Create an index whose start differs by a tiny floating point amount
-    index2 = RangeIndex.arange(1e-12, 0.3 + 1e-12, 0.1, dim="x")
-
-    # Default (exact=False) should be equal due to np.isclose tolerance
+    index1 = RangeIndex.arange(1.0, 1.0000095, 1e-6, dim="x")
+    index2 = RangeIndex.arange(1.0, 1.0000095, np.nextafter(1e-6, 1.0), dim="x")
     assert index1.equals(index2)
-
-    # With exact=True, tiny floating point differences cause inequality
     assert not index1.equals(index2, exact=True)
 
-    # But identical indexes should still be equal with exact=True
-    index3 = RangeIndex.arange(0.0, 0.3, 0.1, dim="x")
+    index3 = RangeIndex.arange(1.0, 1.0000095, 1e-6, dim="x")
     assert index1.equals(index3, exact=True)
+
+
+def test_range_index_equals_linspace_arange() -> None:
+    # linspace computes the step from start and stop, which loses precision at
+    # large offsets, but the values still only differ by rounding errors
+    index1 = RangeIndex.linspace(1000.0, 1001.0, 11, dim="x")
+    index2 = RangeIndex.arange(1000.0, 1001.05, 0.1, dim="x")
+    assert index1.step != index2.step
+
+    assert index1.equals(index2)
+    assert index2.equals(index1)
+
+
+@pytest.mark.parametrize(
+    ("stop1", "step1", "stop2", "step2"),
+    [(1.0, 0.1, 1.0, 0.1 * (1 + 9e-6)), (1e-8, 1e-9, 2e-8, 2e-9)],
+)
+def test_range_index_equals_different_steps(
+    stop1: float, step1: float, stop2: float, step2: float
+) -> None:
+    index1 = RangeIndex.arange(0.0, stop1, step1, dim="x")
+    index2 = RangeIndex.arange(0.0, stop2, step2, dim="x")
+
+    assert not index1.equals(index2)
+    assert not index2.equals(index1)
+
+
+def test_range_index_align_different_steps() -> None:
+    ds1 = create_dataset_arange(0.0, 1.0, 0.1)
+    ds2 = create_dataset_arange(0.0, 1.0, 0.100001)
+
+    with pytest.raises(
+        xr.AlignmentError, match="cannot align objects with join='exact'"
+    ):
+        xr.align(ds1, ds2, join="exact")
+    with pytest.raises(NotImplementedError, match="doesn't support alignment"):
+        xr.align(ds1, ds2, join="inner")

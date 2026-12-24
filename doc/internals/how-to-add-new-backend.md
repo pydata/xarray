@@ -236,7 +236,6 @@ The standard coders implemented in Xarray are:
 
 - {py:class}`xarray.coding.strings.CharacterArrayCoder()`
 - {py:class}`xarray.coding.strings.EncodedStringCoder()`
-- {py:class}`xarray.coding.variables.UnsignedIntegerCoder()`
 - {py:class}`xarray.coding.variables.CFMaskCoder()`
 - {py:class}`xarray.coding.variables.CFScaleOffsetCoder()`
 - {py:class}`xarray.coding.times.CFTimedeltaCoder()`
@@ -534,7 +533,7 @@ list. The behaviour with the list shall be the same as `OUTER` indexing.
 
 If you support more complex indexing as explicit indexing or
 numpy indexing, you can have a look to the implementation of Zarr backend and Scipy backend,
-currently available in {py:mod}`~xarray.backends` module.
+currently available in the `xarray.backends` module.
 
 (rst-preferred-chunks)=
 

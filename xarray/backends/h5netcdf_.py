@@ -7,7 +7,6 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any, Self, cast, override
 
 import numpy as np
-from packaging.version import Version
 
 from xarray.backends.common import (
     BACKEND_ENTRYPOINTS,
@@ -15,6 +14,7 @@ from xarray.backends.common import (
     BytesIOProxy,
     T_PathFileOrDataStore,
     WritableCFDataStore,
+    _attribute_note,
     _normalize_path,
     _open_remote_file,
     _raise_if_zarr_store,
@@ -52,6 +52,8 @@ from xarray.core.variable import Variable
 
 if TYPE_CHECKING:
     import h5netcdf
+    from h5netcdf.core import EnumType as h5EnumType
+    from netCDF4 import EnumType as ncEnumType
 
     from xarray.backends.common import AbstractDataStore
     from xarray.core.dataset import Dataset
@@ -172,6 +174,17 @@ class H5NetCDFStore(WritableCFDataStore):
             autoclose=self.autoclose,
         )
 
+    def __dask_tokenize__(self) -> object:
+        """Token for dask, identifying the data by the type, file manager, and group.
+
+        dask would otherwise pickle the store, including the random id of its
+        file manager, and so give every store a different token (GH11814).
+        Subclasses with state that changes the data need to add it.
+        """
+        from dask.base import normalize_token
+
+        return normalize_token((type(self), self._manager, self._group))
+
     @classmethod
     def open(
         cls,
@@ -190,6 +203,10 @@ class H5NetCDFStore(WritableCFDataStore):
         open_kwargs: dict[str, Any] | None = None,
     ):
         import h5netcdf
+
+        # a relative path made absolute, like by open_dataset, so that reopening
+        # the file doesn't depend on the working directory
+        filename = _normalize_path(filename)
 
         if isinstance(filename, str) and is_remote_uri(filename) and driver is None:
             mode_ = "rb" if mode == "r" else mode
@@ -234,17 +251,12 @@ class H5NetCDFStore(WritableCFDataStore):
             "invalid_netcdf": invalid_netcdf,
             "decode_vlen_strings": decode_vlen_strings,
             "driver": driver,
+            "format": format,
         }
         if driver_kwds is not None:
             kwargs.update(driver_kwds)
         if phony_dims is not None:
             kwargs["phony_dims"] = phony_dims
-        if Version(h5netcdf.__version__) > Version("1.6.4"):
-            kwargs["format"] = format
-        elif format == "NETCDF4_CLASSIC":
-            raise ValueError(
-                "h5netcdf >= 1.7.0 is required to save output in NETCDF4_CLASSIC format."
-            )
 
         if lock is None:
             if mode == "r":
@@ -252,12 +264,22 @@ class H5NetCDFStore(WritableCFDataStore):
             else:
                 lock = combine_locks([HDF5_LOCK, get_write_lock(filename)])
 
-        manager_cls = (
-            CachingFileManager
-            if isinstance(filename, str) and not is_remote_uri(filename)
-            else PickleableFileManager
-        )
-        manager = manager_cls(h5netcdf.File, filename, mode=mode, kwargs=kwargs)
+        manager: FileManager[Any]
+        if isinstance(filename, str) and not is_remote_uri(filename):
+            share = mode == "r" and lock is HDF5_LOCK
+            # Shared handles use the same HDF5 lock as reads.
+            manager = CachingFileManager(
+                h5netcdf.File,
+                filename,
+                mode=mode,
+                kwargs=kwargs,
+                lock=HDF5_LOCK if share else None,
+                share=share,
+            )
+        else:
+            manager = PickleableFileManager(
+                h5netcdf.File, filename, mode=mode, kwargs=kwargs
+            )
 
         return cls(
             manager,
@@ -383,12 +405,17 @@ class H5NetCDFStore(WritableCFDataStore):
 
     @override
     def prepare_variable(
-        self, name, variable, check_encoding=False, unlimited_dims=None
-    ):
+        self,
+        name: str,
+        variable: Variable,
+        check_encoding: bool = False,
+        unlimited_dims: set[str] | None = None,
+    ) -> tuple[H5NetCDFArrayWrapper, Any]:
         import h5py
 
         _ensure_no_forward_slash_in_name(name)
         attrs = variable.attrs.copy()
+        dtype: np.dtype | ncEnumType | h5EnumType
         dtype = _get_datatype(
             variable, nc_format=self.format, raise_on_invalid_encoding=check_encoding
         )
@@ -453,9 +480,13 @@ class H5NetCDFStore(WritableCFDataStore):
             nc4_var = self.ds[name]
 
         for k, v in attrs.items():
-            if self.format == "NETCDF4_CLASSIC":
-                v = encode_nc3_attr_value(v)
-            nc4_var.attrs[k] = v
+            try:
+                if self.format == "NETCDF4_CLASSIC":
+                    v = encode_nc3_attr_value(v)
+                nc4_var.attrs[k] = v
+            except Exception as e:
+                e.add_note(_attribute_note(k, v))
+                raise
 
         target = H5NetCDFArrayWrapper(name, self)
 
@@ -468,23 +499,6 @@ class H5NetCDFStore(WritableCFDataStore):
     @override
     def close(self, **kwargs):
         self._manager.close(**kwargs)
-
-
-def _check_phony_dims(phony_dims):
-    emit_phony_dims_warning = False
-    if phony_dims is None:
-        emit_phony_dims_warning = True
-        phony_dims = "access"
-    return emit_phony_dims_warning, phony_dims
-
-
-def _emit_phony_dims_warning():
-    emit_user_level_warning(
-        "The 'phony_dims' kwarg now defaults to 'access'. "
-        "Previously 'phony_dims=None' would raise an error. "
-        "For full netcdf equivalence please use phony_dims='sort'.",
-        UserWarning,
-    )
 
 
 def _normalize_filename_or_obj(
@@ -560,16 +574,13 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         group=None,
         lock=None,
         invalid_netcdf=None,
-        phony_dims=None,
+        phony_dims="access",
         decode_vlen_strings=True,
         driver=None,
         driver_kwds=None,
         storage_options: dict[str, Any] | None = None,
         open_kwargs: dict[str, Any] | None = None,
     ) -> Dataset:
-        # Keep this message for some versions
-        # remove and set phony_dims="access" above
-        emit_phony_dims_warning, phony_dims = _check_phony_dims(phony_dims)
 
         filename_or_obj = _normalize_filename_or_obj(filename_or_obj)
         store = H5NetCDFStore.open(
@@ -600,12 +611,6 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
                 decode_timedelta=decode_timedelta,
             )
 
-        # only warn if phony_dims exist in file
-        # remove together with the above check
-        # after some versions
-        if store.ds._root._phony_dim_count > 0 and emit_phony_dims_warning:
-            _emit_phony_dims_warning()
-
         return ds
 
     @override
@@ -624,7 +629,7 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         group: str | None = None,
         lock=None,
         invalid_netcdf=None,
-        phony_dims=None,
+        phony_dims="access",
         decode_vlen_strings=True,
         driver=None,
         driver_kwds=None,
@@ -668,7 +673,7 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         group: str | None = None,
         lock=None,
         invalid_netcdf=None,
-        phony_dims=None,
+        phony_dims="access",
         decode_vlen_strings=True,
         driver=None,
         driver_kwds=None,
@@ -679,10 +684,6 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         from xarray.backends.common import _iter_nc_groups
         from xarray.core.treenode import NodePath
         from xarray.core.utils import close_on_error
-
-        # Keep this message for some versions
-        # remove and set phony_dims="access" above
-        emit_phony_dims_warning, phony_dims = _check_phony_dims(phony_dims)
 
         filename_or_obj = _normalize_filename_or_obj(filename_or_obj)
         store = H5NetCDFStore.open(
@@ -728,12 +729,6 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
                 else:
                     group_name = str(NodePath(path_group))
                 groups_dict[group_name] = group_ds
-
-        # only warn if phony_dims exist in file
-        # remove together with the above check
-        # after some versions
-        if store.ds._root._phony_dim_count > 0 and emit_phony_dims_warning:
-            _emit_phony_dims_warning()
 
         return groups_dict
 

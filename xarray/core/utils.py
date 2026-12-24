@@ -157,12 +157,21 @@ def did_you_mean(
     return msg
 
 
+def pandas_string_dtype_to_numpy(dtype: pd.StringDtype) -> np.dtypes.StringDType:
+    """Convert pandas StringDtype, preserving its missing-value marker."""
+    # NumPy and pandas typing stubs differ on accepted missing-value markers.
+    return np.dtypes.StringDType(na_object=cast(Any, dtype.na_value))
+
+
 def get_valid_numpy_dtype(array: np.ndarray | pd.Index) -> np.dtype:
     """Return a numpy compatible dtype from either a numpy array or a pandas.Index.
 
     Used for wrapping a pandas.Index as an xarray.Variable.
 
     """
+    if isinstance(array.dtype, pd.StringDtype):
+        return pandas_string_dtype_to_numpy(array.dtype)
+
     if isinstance(array, pd.PeriodIndex):
         return np.dtype("O")
 
@@ -539,9 +548,9 @@ class FrozenMappingWarningOnValuesAccess(Frozen[K, V]):
     def get(self, key: K, /) -> V | None: ...
 
     @overload
-    def get(self, key: K, /, default: V | T) -> V | T: ...
+    def get[T](self, key: K, /, default: V | T) -> V | T: ...
 
-    def get(self, key: K, default: T | None = None) -> V | T | None:
+    def get[T](self, key: K, default: T | None = None) -> V | T | None:
         self._warn()
         return super().get(key, default)
 
@@ -959,9 +968,8 @@ def drop_dims_from_indexers(
 
         invalid = indexers.keys() - set(dims)
         if invalid:
-            warnings.warn(
-                f"Dimensions {invalid} do not exist. Expected one or more of {dims}",
-                stacklevel=2,
+            emit_user_level_warning(
+                f"Dimensions {invalid} do not exist. Expected one or more of {dims}"
             )
         for key in invalid:
             indexers.pop(key)
