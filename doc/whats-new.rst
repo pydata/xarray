@@ -374,6 +374,12 @@ Bug Fixes
   when it is evicted from the file cache while dask reads other files, no longer
   raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`Dataset.to_netcdf`, :py:meth:`DataArray.to_netcdf`,
+  :py:meth:`DataTree.to_netcdf` and :py:func:`save_mfdataset` no longer leave the
+  file open if computing a dask array fails with ``compute=True``. Writing to the same
+  path again could raise an error or mix in data of the failed write
+  (:issue:`12148`, :pull:`12150`).
+  By `Viranshul Panchal <https://github.com/Viranshul-P>`_.
 - :py:meth:`DataArray.var` and :py:meth:`DataArray.std` on ``object`` arrays now
   give the right result when reducing the last axis of a 2-D array, return NaN when
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
