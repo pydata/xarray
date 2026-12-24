@@ -723,6 +723,21 @@ def vars_as_keys(ds):
     return tuple(sorted(ds))
 
 
+def _tree_vars_as_keys(tree: DataTree) -> tuple[tuple[str, Hashable], ...]:
+    """Key a DataTree by the data variables in each of its nodes.
+
+    The DataTree counterpart of ``vars_as_keys``: two trees get the same key
+    when they hold the same data variables at the same relative paths.
+    """
+    return tuple(
+        sorted(
+            (path, name)
+            for path, node in tree.subtree_with_keys
+            for name in node.data_vars
+        )
+    )
+
+
 def groupby_defaultdict[T, K: Hashable](
     iter: list[T],
     key: Callable[[T], K],
@@ -792,8 +807,84 @@ def _combine_single_variable_hypercube(
     return concatenated
 
 
+def _combine_datatrees_by_coords(
+    trees: list[DataTree],
+    compat: CompatOptions | CombineKwargDefault,
+    data_vars,
+    coords,
+    fill_value,
+    join: JoinOptions | CombineKwargDefault,
+    combine_attrs: CombineAttrsOptions,
+) -> DataTree:
+    """combine_by_coords for a list of DataTree objects.
+
+    Mirrors the Dataset path: group the trees by the data variables in each
+    node, concatenate each group into a hypercube ordered by the dimension
+    coordinates on the root nodes, then merge the groups.
+    """
+    # fill_value=None only switches on the complete-hypercube check, so it's fine.
+    # Other values would have to reach merge_trees, which doesn't support them yet,
+    # so fail before doing any concatenation.
+    if fill_value is not None and fill_value is not dtypes.NA:
+        raise NotImplementedError(
+            "fill_value is not yet supported for DataTree objects in combine_by_coords"
+        )
+
+    concatenated_groups = [
+        _combine_single_variable_hypercube(
+            list(trees_with_same_vars),
+            fill_value=fill_value,
+            data_vars=data_vars,
+            coords=coords,
+            compat=compat,
+            join=join,
+            combine_attrs=combine_attrs,
+        )
+        for _, trees_with_same_vars in groupby_defaultdict(
+            trees, key=_tree_vars_as_keys
+        )
+    ]
+
+    return merge(
+        concatenated_groups,
+        compat=compat,
+        join=join,
+        combine_attrs=combine_attrs,
+    )
+
+
+@overload
 def combine_by_coords(
-    data_objects: Iterable[Dataset | DataArray] = [],
+    data_objects: Iterable[DataTree],
+    compat: CompatOptions | CombineKwargDefault = ...,
+    data_vars: Literal["all", "minimal", "different"]
+    | list[str]
+    | CombineKwargDefault
+    | None = ...,
+    coords: str | CombineKwargDefault = ...,
+    fill_value: object = ...,
+    join: JoinOptions | CombineKwargDefault = ...,
+    combine_attrs: CombineAttrsOptions = ...,
+) -> DataTree: ...
+
+
+@overload
+def combine_by_coords(
+    data_objects: Iterable[Dataset | DataArray] = ...,
+    compat: CompatOptions | CombineKwargDefault = ...,
+    data_vars: Literal["all", "minimal", "different"]
+    | list[str]
+    | CombineKwargDefault
+    | None = ...,
+    coords: str | CombineKwargDefault = ...,
+    fill_value: object = ...,
+    join: JoinOptions | CombineKwargDefault = ...,
+    combine_attrs: CombineAttrsOptions = ...,
+) -> Dataset | DataArray: ...
+
+
+def combine_by_coords(
+    data_objects: Iterable[DataTree | Dataset | DataArray] = [],
     compat: CompatOptions | CombineKwargDefault = _COMPAT_DEFAULT,
     data_vars: Literal["all", "minimal", "different"]
     | list[str]
@@ -803,7 +894,7 @@ def combine_by_coords(
     fill_value: object = dtypes.NA,
     join: JoinOptions | CombineKwargDefault = _JOIN_DEFAULT,
     combine_attrs: CombineAttrsOptions = "no_conflicts",
-) -> Dataset | DataArray:
+) -> Dataset | DataArray | DataTree:
     """Attempt to auto-magically combine the given datasets (or data arrays) into one.
 
     The combination uses dimension coordinates.
@@ -830,8 +921,12 @@ def combine_by_coords(
 
     Parameters
     ----------
-    data_objects : Iterable of Datasets or DataArrays
-        Data objects to combine.
+    data_objects : Iterable of Datasets, DataArrays or DataTrees
+        Data objects to combine. DataTree objects can't be mixed with other
+        types. Trees are ordered for concatenation using the dimension
+        coordinates on their root nodes, and trees that hold the same data
+        variables at the same paths are concatenated together before the
+        results are merged.
 
     compat : {"identical", "equals", "broadcast_equals", "no_conflicts", "override"}, \
              default: "no_conflicts"
@@ -917,9 +1012,10 @@ def combine_by_coords(
 
     Returns
     -------
-    combined : xarray.Dataset or xarray.DataArray
+    combined : xarray.Dataset, xarray.DataArray or xarray.DataTree
         Will return a Dataset unless all the inputs are unnamed DataArrays, in which case a
-        DataArray will be returned.
+        DataArray will be returned, or DataTrees, in which case a DataTree will be
+        returned.
 
     See Also
     --------
@@ -1072,8 +1168,18 @@ def combine_by_coords(
     data_objects = list(data_objects)
 
     if any(isinstance(data_object, DataTree) for data_object in data_objects):
-        raise NotImplementedError(
-            "combine_by_coords() does not yet support DataTree objects."
+        if not all(isinstance(data_object, DataTree) for data_object in data_objects):
+            raise ValueError(
+                "Can't combine a mix of DataTree and non-DataTree objects."
+            )
+        return _combine_datatrees_by_coords(
+            cast(list[DataTree], data_objects),
+            compat=compat,
+            data_vars=data_vars,
+            coords=coords,
+            fill_value=fill_value,
+            join=join,
+            combine_attrs=combine_attrs,
         )
 
     if not data_objects:
