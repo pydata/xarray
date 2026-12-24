@@ -1,10 +1,9 @@
 name: xeus-python-kernel
 channels:
-  - https://prefix.dev/emscripten-forge-4x
+  - https://prefix.dev/emscripten-forge/6x
   - https://prefix.dev/conda-forge
 dependencies:
   - xeus-python
-  - "{{ local-package }}"
   - numpy
   - pandas
   - packaging
@@ -27,3 +26,6 @@ dependencies:
   - setuptools
   - toolz
   - zarr
+  # Local wheels are installed without dependencies. Keep xarray's dependencies above.
+  - pip:
+      - ..

@@ -1041,6 +1041,11 @@ class TestDataArray:
         with pytest.raises(TypeError, match=r"chunks=None is not supported"):
             DataArray(np.ones((3, 4))).chunk(None)  # type: ignore[arg-type]
 
+    @pytest.mark.parametrize("chunks", [(3, 3), [3, 3], ((2, 1), (2, 2))])
+    def test_chunk_sequence_raises(self, chunks: tuple | list) -> None:
+        with pytest.raises(TypeError, match=r"dimension-ordered tuple or list"):
+            DataArray(np.ones((3, 4))).chunk(chunks)  # type: ignore[arg-type]
+
     @requires_dask
     def test_chunk(self) -> None:
         unblocked = DataArray(np.ones((3, 4)))
@@ -1050,18 +1055,13 @@ class TestDataArray:
         assert blocked.chunks == ((3,), (4,))
         first_dask_name = blocked.data.name
 
-        with pytest.warns(FutureWarning):
-            blocked = unblocked.chunk(chunks=((2, 1), (2, 2)))  # type: ignore[arg-type]
+        blocked = unblocked.chunk(chunks={"dim_0": (2, 1), "dim_1": (2, 2)})
         assert blocked.chunks == ((2, 1), (2, 2))
         assert blocked.data.name != first_dask_name
 
-        with pytest.warns(FutureWarning):
-            blocked = unblocked.chunk(chunks=(3, 3))  # type: ignore[arg-type]
+        blocked = unblocked.chunk(chunks={"dim_0": 3, "dim_1": 3})
         assert blocked.chunks == ((3,), (3, 1))
         assert blocked.data.name != first_dask_name
-
-        with pytest.raises(ValueError), pytest.warns(FutureWarning):
-            blocked.chunk(chunks=(3, 3, 3))  # type: ignore[arg-type]
 
         # name doesn't change when rechunking by same amount
         # this fails if ReprObject doesn't have __dask_tokenize__ defined

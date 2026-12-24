@@ -9,7 +9,9 @@ import pandas as pd
 import pytest
 
 import xarray as xr
+from xarray.backends.common import BackendArray
 from xarray.coding.cftimeindex import _parse_array_of_cftime_strings
+from xarray.core import indexing
 from xarray.core.types import (
     Interp1dOptions,
     InterpnOptions,
@@ -1424,3 +1426,41 @@ def test_interp_vectorized_empty_dim(use_dask: bool) -> None:
     actual = da.interp(z=new_z)
     expected = xr.DataArray(np.zeros((0, 3)), dims=("t", "r"), coords={"z": new_z})
     assert_identical(actual.compute(), expected)
+
+
+class RecordingBackendArray(BackendArray):
+    """Backend array that records the indexers it receives."""
+
+    def __init__(self, data: np.ndarray) -> None:
+        self.data = data
+        self.shape = data.shape
+        self.dtype = data.dtype
+        self.keys: list[indexing.ExplicitIndexer] = []
+
+    def __getitem__(self, key: indexing.ExplicitIndexer) -> np.ndarray:
+        self.keys.append(key)
+        return indexing.explicit_indexing_adapter(
+            key, self.shape, indexing.IndexingSupport.BASIC, self.data.__getitem__
+        )
+
+
+@requires_scipy
+@pytest.mark.parametrize("method", ["linear", "cubic"])
+def test_interp_lazy_backend_array(method: InterpOptions) -> None:
+    # transposing a lazily loaded array before subsetting it turns the subset into
+    # a vectorized indexer over every element, which is very slow (GH12136)
+    data = np.arange(90.0).reshape(5, 6, 3)
+    backend_array = RecordingBackendArray(data)
+    coords = {"x": np.arange(5), "y": np.arange(6)}
+    lazy = xr.DataArray(
+        indexing.LazilyIndexedArray(backend_array), dims=("x", "y", "z"), coords=coords
+    )
+    expected = xr.DataArray(data, dims=("x", "y", "z"), coords=coords).interp(
+        x=[0.5, 1.5], y=[1.5, 2.5], method=method
+    )
+    actual = lazy.interp(x=[0.5, 1.5], y=[1.5, 2.5], method=method)
+    assert_allclose(actual, expected)
+    assert backend_array.keys
+    assert not any(
+        isinstance(key, indexing.VectorizedIndexer) for key in backend_array.keys
+    )

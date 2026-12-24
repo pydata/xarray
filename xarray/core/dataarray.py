@@ -1638,8 +1638,8 @@ class DataArray(
 
         Parameters
         ----------
-        chunks : int, "auto", "preserve", tuple of int or mapping of hashable to int or a pandas frequency string, optional
-            Chunk sizes along each dimension, e.g., ``5``, ``"auto"``, ``(5, 5)`` or
+        chunks : int, "auto", "preserve" or mapping of hashable to int or a pandas frequency string, optional
+            Chunk sizes along each dimension, e.g., ``5``, ``"auto"``,
             ``{"x": 5, "y": 5}`` or ``{"x": 5, "time": "YE"}``.
             ``"preserve"`` never splits existing chunks, but combines them into larger
             chunks close to the target size (dask's ``array.chunk-size``). Data that is
@@ -1698,36 +1698,15 @@ class DataArray(
         >>> da.chunk(x=1).chunk(x=-1).chunks
         ((3,), (4,))
         """
-        chunk_mapping: T_ChunksFreq
-        if chunks is None:
-            raise TypeError("chunks=None is not supported. Use chunks={} instead.")
-
-        if isinstance(chunks, float | str | int):
-            # ignoring type; unclear why it won't accept a Literal into the value.
-            chunk_mapping = dict.fromkeys(self.dims, chunks)
-        elif isinstance(chunks, tuple | list):
-            utils.emit_user_level_warning(
-                "Supplying chunks as dimension-order tuples is deprecated. "
-                "It will raise an error in the future. Instead use a dict with dimension names as keys.",
-                category=FutureWarning,
-            )
-            if len(chunks) != len(self.dims):
-                raise ValueError(
-                    f"chunks must have the same number of elements as dimensions. "
-                    f"Expected {len(self.dims)} elements, got {len(chunks)}."
-                )
-            chunk_mapping = dict(zip(self.dims, chunks, strict=True))
-        else:
-            chunk_mapping = either_dict_or_kwargs(chunks, chunks_kwargs, "chunk")
-
         ds = self._to_temp_dataset().chunk(
-            chunk_mapping,
+            chunks,
             name_prefix=name_prefix,
             token=token,
             lock=lock,
             inline_array=inline_array,
             chunked_array_type=chunked_array_type,
             from_array_kwargs=from_array_kwargs,
+            **chunks_kwargs,
         )
         return self._from_temp_dataset(ds)
 
@@ -3580,6 +3559,21 @@ class DataArray(
         -------
         dropped : DataArray
             A new dataarray with dropped indexes.
+
+        Examples
+        --------
+        Create a DataArray with an index on its ``x`` coordinate:
+
+        >>> array = xr.DataArray([1, 2], coords={"x": [10, 20]}, dims="x")
+        >>> array.xindexes
+        Indexes:
+            x        PandasIndex
+
+        Drop the index while retaining the coordinate values:
+
+        >>> array.drop_indexes("x").xindexes
+        Indexes:
+            *empty*
         """
         ds = self._to_temp_dataset().drop_indexes(coord_names, errors=errors)
         return self._from_temp_dataset(ds)

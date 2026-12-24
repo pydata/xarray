@@ -1309,6 +1309,12 @@ class TestDataset:
         with pytest.raises(TypeError, match=r"chunks=None is not supported"):
             data.chunk(None)  # type: ignore[arg-type]
 
+    @pytest.mark.parametrize("chunks", [(3, 3), [3, 3]])
+    def test_chunk_sequence_raises(self, chunks: tuple | list) -> None:
+        data = create_test_data()
+        with pytest.raises(TypeError, match=r"dimension-ordered tuple or list"):
+            data.chunk(chunks)  # type: ignore[arg-type]
+
     @requires_dask
     def test_chunk(self) -> None:
         data = create_test_data()
@@ -9130,6 +9136,59 @@ def test_trapezoid_datetime(use_dask, use_cftime) -> None:
 
     actual2 = da.integrate("time", datetime_unit="h")
     assert_allclose(actual, actual2 / 24.0)
+
+
+def test_integrate_timedelta(use_dask) -> None:
+    # GH:issue:12062
+    da = xr.DataArray(
+        np.array([10, 20, 30, 40], dtype="timedelta64[s]"),
+        dims="x",
+        coords={"x": [0.0, 1.0, 2.0, 3.0]},
+    )
+    if use_dask:
+        da = da.chunk({"x": 2})
+
+    # The integral uses the timedelta values as they are, without
+    # subtracting the minimum as an offset.
+    actual = da.integrate("x")
+    expected = xr.DataArray(75.0)
+    assert_allclose(expected, actual.compute())
+
+    actual_cumulative = da.cumulative_integrate("x")
+    expected_cumulative = xr.DataArray(
+        [0.0, 15.0, 40.0, 75.0], dims="x", coords=da.coords
+    )
+    assert_allclose(expected_cumulative, actual_cumulative.compute())
+
+    # datetime_unit converts the timedelta data, like in differentiate.
+    assert_allclose(
+        xr.DataArray(75000.0), da.integrate("x", datetime_unit="ms").compute()
+    )
+
+    # NaT becomes NaN, like numeric data with NaN.
+    da_nat = xr.DataArray(
+        np.array([10, 20, "NaT", 40], dtype="timedelta64[s]"),
+        dims="x",
+        coords={"x": [0.0, 1.0, 2.0, 3.0]},
+    )
+    assert np.isnan(da_nat.integrate("x"))
+    assert_allclose(
+        xr.DataArray([0.0, 15.0, np.nan, np.nan], dims="x", coords=da_nat.coords),
+        da_nat.cumulative_integrate("x"),
+    )
+
+
+def test_integrate_datetime_data(use_cftime: bool) -> None:
+    # GH:issue:12062
+    da = xr.DataArray(
+        xr.date_range("2000", periods=4, freq="1D", use_cftime=use_cftime),
+        dims="x",
+        coords={"x": [0.0, 1.0, 2.0, 3.0]},
+    )
+    with pytest.raises(TypeError, match="not meaningful"):
+        da.integrate("x")
+    with pytest.raises(TypeError, match="not meaningful"):
+        da.cumulative_integrate("x")
 
 
 def test_no_dict() -> None:
