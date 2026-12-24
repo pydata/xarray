@@ -132,4 +132,4 @@ class TestVariableHashable:
     def test_as_variable(self, dim: DimT) -> None:
         expected = Variable([dim], [1, 2, 3])
         assert_identical(as_variable(([dim], [1, 2, 3])), expected)
-        assert_identical(as_variable([1, 2, 3], name=dim, auto_convert=False), expected)
+        assert_identical(as_variable([1, 2, 3], name=dim), expected)
