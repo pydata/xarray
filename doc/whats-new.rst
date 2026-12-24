@@ -25,6 +25,9 @@ New Features
   This option guarantees that chunks in xarray match on-disk chunks (or existing
   chunks) or multiples of them. No chunk splitting allowed (:pull:`11060`).
   By `Julia Signell <https://github.com/jsignell>`_.
+- :py:meth:`Variable.chunk` and ``NamedArray.chunk`` also support
+  ``chunks="preserve"`` now (:pull:`12149`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 - Subclasses of :py:class:`DataArray` / :py:class:`Dataset` can now keep their own type
   in all binary operations and NumPy ufuncs involving plain xarray DataArrays / Datasets
   (including cases where this was previously impossible,

@@ -48,6 +48,7 @@ from xarray.namedarray.utils import (
     infix_dims,
     is_dict_like,
     is_duck_dask_array,
+    resolve_preserve_chunks,
     to_0d_object_array,
 )
 
@@ -893,9 +894,12 @@ class NamedArray(
 
         Parameters
         ----------
-        chunks : int, tuple or dict, optional
-            Chunk sizes along each dimension, e.g., ``5``, ``(5, 5)`` or
+        chunks : int, "auto", "preserve", tuple or dict, optional
+            Chunk sizes along each dimension, e.g., ``5``, ``"auto"``, ``(5, 5)`` or
             ``{'x': 5, 'y': 5}``.
+            ``"preserve"`` never splits existing chunks, but combines them into larger
+            chunks close to the target size (dask's ``array.chunk-size``). Data that is
+            not chunked yet becomes a single chunk.
         chunked_array_type: str, optional
             Which chunked array type to coerce this datasets' arrays to.
             Defaults to 'dask' if installed, else whatever is registered via the `ChunkManagerEntrypoint` system.
@@ -926,7 +930,9 @@ class NamedArray(
         if chunks is None:
             raise TypeError("chunks=None is not supported. Use chunks={} instead.")
 
-        if isinstance(chunks, float | str | int | tuple | list):
+        if isinstance(chunks, str) and chunks == "preserve":
+            chunks = dict.fromkeys(self.dims, chunks)
+        elif isinstance(chunks, float | str | int | tuple | list):
             # TODO we shouldn't assume here that other chunkmanagers can handle these types
             # TODO should we call normalize_chunks here?
             pass  # dask.array.from_array can handle these directly
@@ -942,6 +948,11 @@ class NamedArray(
             }
 
         chunkmanager = guess_chunkmanager(chunked_array_type)
+
+        if is_dict_like(chunks):
+            chunks = resolve_preserve_chunks(
+                chunks, self, chunkmanager, keys=range(self.ndim)
+            )
 
         data_old = self._data
         if chunkmanager.is_chunked_array(data_old):

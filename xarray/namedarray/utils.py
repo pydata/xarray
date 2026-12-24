@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
     from xarray.core.types import T_ChunkDim
     from xarray.namedarray._typing import DuckArray, duckarray
+    from xarray.namedarray.core import NamedArray
     from xarray.namedarray.parallelcompat import ChunkManagerEntrypoint
 
 
@@ -284,6 +285,48 @@ def _get_chunk(  # type: ignore[no-untyped-def]
                     )
 
     return dict(zip(dims, chunk_shape, strict=True))
+
+
+def resolve_preserve_chunks(
+    chunks: Mapping[Any, T_ChunkDim],
+    array: NamedArray[Any, Any, Any],
+    chunkmanager: ChunkManagerEntrypoint[Any],
+    *,
+    keys: Iterable[Hashable],
+) -> Mapping[Any, T_ChunkDim]:
+    """Replace ``"preserve"`` in `chunks` with chunk sizes based on the current chunks.
+
+    Parameters
+    ----------
+    chunks : mapping of hashable to chunk sizes
+        Requested chunk sizes, does not need to contain all `keys`.
+    array : NamedArray
+        The array to chunk.
+    chunkmanager : ChunkManagerEntrypoint
+        The chunk manager used to chunk the array.
+    keys : iterable of hashable
+        The key in `chunks` of each axis of the array.
+
+    Returns
+    -------
+    Mapping with the same keys as `chunks`.
+    """
+    if not any(isinstance(c, str) and c == "preserve" for c in chunks.values()):
+        return chunks
+
+    keys = tuple(keys)
+    chunk_shape = chunkmanager.preserve_chunks(
+        tuple(chunks.get(key, ()) for key in keys),
+        shape=array.shape,
+        target=chunkmanager.get_auto_chunk_size(),
+        typesize=getattr(array.dtype, "itemsize", 8),
+        previous_chunks=array.chunks,
+    )
+    return {
+        key: chunk
+        for key, chunk in zip(keys, chunk_shape, strict=True)
+        if key in chunks
+    }
 
 
 def fake_target_chunksize(

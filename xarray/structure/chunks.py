@@ -14,6 +14,7 @@ from xarray.namedarray.parallelcompat import (
     get_chunked_array_type,
     list_chunkmanagers,
 )
+from xarray.namedarray.utils import resolve_preserve_chunks
 
 if TYPE_CHECKING:
     from xarray.core.dataarray import DataArray
@@ -77,17 +78,8 @@ def _maybe_chunk(
     chunks = {dim: chunks[dim] for dim in var.dims if dim in chunks}
 
     if var.ndim:
-        if any(c == "preserve" for c in chunks.values()):
-            chunk_shape = chunkmanager.preserve_chunks(
-                tuple(chunks.get(dim, ()) for dim in var.dims),
-                shape=var.shape,
-                target=chunkmanager.get_auto_chunk_size(),
-                typesize=getattr(var.dtype, "itemsize", 8),
-                previous_chunks=var.chunks,
-            )
-            chunks = {
-                dim: chunk_shape[i] for i, dim in enumerate(var.dims) if dim in chunks
-            }
+        # resolve "preserve" before the chunks are used in the token below
+        chunks = resolve_preserve_chunks(chunks, var, chunkmanager, keys=var.dims)
 
         if isinstance(chunkmanager, DaskManager) or any(
             v is chunkmanager and k == "dask" for k, v in list_chunkmanagers().items()
