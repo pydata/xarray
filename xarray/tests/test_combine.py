@@ -471,6 +471,16 @@ class TestNestedCombine:
         actual = combine_nested(objs, data_vars="all", concat_dim=dim)
         assert_identical(expected, actual)
 
+    @pytest.mark.parametrize("n_objs", [1, 2])
+    def test_nested_concat_along_new_dim_pandas_index(self, n_objs: int) -> None:
+        # A bare pd.Index must be treated as a single concat_dim, like a
+        # DataArray, not as a list of dimension names.
+        objs = [Dataset({"a": ("x", [10 * (i + 1)]), "x": [0]}) for i in range(n_objs)]
+        dim = pd.Index([100 + 50 * i for i in range(n_objs)], name="baz")
+        expected = concat(objs, dim=dim, data_vars="all")
+        actual = combine_nested(objs, data_vars="all", concat_dim=dim)
+        assert_identical(expected, actual)
+
     def test_nested_merge_with_self(self):
         data = Dataset({"x": 0})
         actual = combine_nested([data, data, data], concat_dim=None)
