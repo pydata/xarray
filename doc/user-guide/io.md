@@ -457,6 +457,55 @@ It is possible to append or overwrite netCDF variables using the `mode='a'`
 argument. When using this option, all variables in the dataset will be written
 to the original netCDF file, regardless if they exist in the original dataset.
 
+(io.netcdf_regions)=
+
+### Writing to a region of a file
+
+Use `region` with `mode='a'` to write to a part of the variables in an existing netCDF
+file. This makes it possible to create large files step by step, without dask arrays for
+the values. First create the file from a `Dataset` with dummy values stored in
+{ref}`dask <dask>` and `compute=False`, which writes the dimensions, attributes
+and indexes, but not the values of the dask arrays:
+
+```{code-cell}
+import dask.array
+
+nc_region_filename = "saved_in_regions.nc"
+
+# Only the dtype, shape and chunks of this dask array are used
+dummies = dask.array.zeros(30, chunks=10)
+template = xr.Dataset({"foo": ("x", dummies)}, coords={"x": np.arange(30)})
+template.to_netcdf(nc_region_filename, compute=False);
+```
+
+Then write the values. `region` is either a mapping from dimension names to integer
+slices, or `"auto"` to find the slices by matching the indexes with the file:
+
+```{code-cell}
+ds = xr.Dataset({"foo": ("x", np.arange(30.0))}, coords={"x": np.arange(30)})
+ds.isel(x=slice(0, 10)).to_netcdf(nc_region_filename, mode="a", region="auto")
+ds.isel(x=slice(10, 30)).to_netcdf(
+    nc_region_filename, mode="a", region={"x": slice(10, 30)}
+)
+```
+
+```{code-cell}
+:tags: [remove-input]
+
+os.remove(nc_region_filename)
+```
+
+Values are encoded like the variables in the file, e.g. with the same `scale_factor` or
+time units. The dimensions, indexes and attributes in the file do not change, and all
+variables that you write must already exist in the file.
+
+```{warning}
+Unlike Zarr stores, netCDF files do not support writes from several processes at the same
+time, even if the regions do not overlap. Do not create the file with `engine="scipy"` and
+`compute=False`: scipy writes the whole file again when it closes it, which can remove the
+regions that you wrote.
+```
+
 (io.netcdf_groups)=
 
 ### Groups
