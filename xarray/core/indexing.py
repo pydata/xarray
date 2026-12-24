@@ -1884,6 +1884,11 @@ class ArrayApiIndexingAdapter(IndexingAdapter):
 
     @override
     def _vindex_get(self, indexer: VectorizedIndexer) -> Any:
+        # Arrays implementing both protocols (e.g. sparse) handle paired
+        # indexing through ``__array_function__``, mirroring the fallback
+        # used elsewhere in ``as_indexable`` (GH9694).
+        if hasattr(self.array, "__array_function__"):
+            return NdArrayLikeIndexingAdapter(self.array)._vindex_get(indexer)
         return self.array[self._vectorized_key(indexer)]
 
     @override
