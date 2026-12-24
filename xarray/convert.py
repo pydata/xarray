@@ -10,6 +10,7 @@ from xarray.conventions import decode_cf
 from xarray.core import duck_array_ops
 from xarray.core.dataarray import DataArray
 from xarray.core.dtypes import get_fill_value
+from xarray.core.utils import emit_user_level_warning
 from xarray.namedarray.pycompat import array_type
 
 iris_forbidden_keys = {
@@ -80,6 +81,11 @@ def _get_iris_args(attrs):
 # TODO: Add converting bounds from xarray to Iris and back
 def to_iris(dataarray):
     """Convert a DataArray into an Iris Cube."""
+    emit_user_level_warning(
+        "DataArray.to_iris is deprecated and will be removed in a future version. "
+        "Use ncdata (ncdata.iris_xarray.cubes_from_xarray) instead.",
+        FutureWarning,
+    )
     # Iris not a hard dependency
     import iris
     from iris.fileformats.netcdf import parse_cell_methods
@@ -156,6 +162,11 @@ def _name(iris_obj, default="unknown"):
 
 def from_iris(cube):
     """Convert an Iris cube into a DataArray."""
+    emit_user_level_warning(
+        "DataArray.from_iris is deprecated and will be removed in a future version. "
+        "Use ncdata (ncdata.iris_xarray.cubes_to_xarray) instead.",
+        FutureWarning,
+    )
     import iris.exceptions
 
     name = _name(cube)
