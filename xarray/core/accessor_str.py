@@ -2371,9 +2371,8 @@ class StringAccessor[T_DataArray: DataArray]:
             )
 
         _get_count = lambda x, ipat: len(ipat.findall(x))
-        maxcount = int(
-            self._apply(func=_get_count, func_args=(pat,), dtype=np.int_).max()
-        )
+        counts = self._apply(func=_get_count, func_args=(pat,), dtype=np.int_)
+        maxcount = int(counts.max()) if counts.size else 0
 
         if isinstance(pat, re.Pattern):
             maxgroups = pat.groups
