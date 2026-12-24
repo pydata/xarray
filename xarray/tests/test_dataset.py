@@ -8467,7 +8467,7 @@ class TestDataset:
                         )
                     else:
                         self._test_data_var_interior(
-                            ds[data_var_name], data_var, padded_dim_name, 0
+                            ds[data_var_name], data_var, padded_dim_name, np.nan
                         )
                 elif constant_values:
                     self._test_data_var_interior(
@@ -8479,6 +8479,44 @@ class TestDataset:
                     )
             else:
                 assert_array_equal(data_var, ds[data_var_name])
+
+    @pytest.mark.parametrize(
+        "constant_values",
+        [
+            pytest.param({"b": 99}, id="per-var"),
+            pytest.param({"y": 99}, id="per-dim"),
+        ],
+    )
+    def test_pad_constant_values_unmatched_vars(
+        self, constant_values: dict[str, int]
+    ) -> None:
+        ds = xr.Dataset(
+            {
+                "a": ("x", [1.0, 2.0]),
+                "b": ("y", [3.0, 4.0]),
+                "t": (
+                    "x",
+                    np.array(["2020-01-01", "2020-01-02"], dtype="datetime64[D]"),
+                ),
+                "i": ("z", [5, 6]),
+            }
+        )
+        actual = ds.pad(x=1, y=1, z=1, constant_values=constant_values)
+        expected = xr.Dataset(
+            {
+                "a": ("x", [np.nan, 1.0, 2.0, np.nan]),
+                "b": ("y", [99.0, 3.0, 4.0, 99.0]),
+                "t": (
+                    "x",
+                    np.array(
+                        ["NaT", "2020-01-01", "2020-01-02", "NaT"],
+                        dtype="datetime64[D]",
+                    ),
+                ),
+                "i": ("z", [np.nan, 5.0, 6.0, np.nan]),
+            }
+        )
+        xr.testing.assert_identical(actual, expected)
 
     @pytest.mark.parametrize(
         ["keep_attrs", "attrs", "expected"],

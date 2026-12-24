@@ -379,6 +379,11 @@ Bug Fixes
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- :py:meth:`Dataset.pad` now pads data variables that are not matched by a
+  mapping ``constant_values`` with ``None`` (i.e. ``NaN`` / ``NaT`` via
+  ``dtypes.maybe_promote``) instead of ``0`` (e.g. ``1970-01-01`` for
+  ``datetime64``), matching the default behavior (:issue:`12162`).
+  By `Vishal More <https://github.com/vishalmore90>`_.
 
 
 Documentation
