@@ -1683,6 +1683,37 @@ class TestDataset:
         expected = xr.Dataset({"a": 2})
         assert_identical(actual, expected)
 
+    @pytest.mark.parametrize("indexer", [1, DataArray(1)], ids=["int", "DataArray"])
+    @pytest.mark.parametrize("as_coord", [True, False])
+    def test_isel_scalar_dimension_conflict(
+        self, indexer: int | DataArray, as_coord: bool
+    ) -> None:
+        # regression test for GH10806: "x" is a dimension of "a", but the
+        # variable "x" is along "y", so indexing "y" would make "x" a scalar
+        ds = Dataset({"a": ("x", [1, 2, 3]), "x": ("y", [4, 5])})
+        if not as_coord:
+            ds = ds.reset_coords("x")
+
+        with pytest.raises(ValueError, match=r"already exists as a scalar"):
+            ds.isel(y=indexer)
+        with pytest.raises(ValueError, match=r"already exists as a scalar"):
+            ds.sel(y=indexer)
+
+        # no conflict if "x" stays 1D, or if the dimension "x" is removed too
+        expected = Dataset({"a": ("x", [1, 2, 3]), "x": ("y", [5])})
+        if not as_coord:
+            expected = expected.reset_coords("x")
+        assert_identical(ds.isel(y=[1]), expected)
+
+        expected = Dataset({"a": 3, "x": 5})
+        if as_coord:
+            expected = expected.set_coords("x")
+        assert_identical(ds.isel(y=indexer, x=2), expected)
+
+        if as_coord:
+            expected = Dataset({"a": ("x", [1, 2, 3])})
+            assert_identical(ds.isel(y=indexer, drop=True), expected)
+
     def test_isel_dataarray(self) -> None:
         """Test for indexing by DataArray."""
         data = create_test_data()
