@@ -910,7 +910,10 @@ class LazilyVectorizedIndexedArray(ExplicitlyIndexedNDArrayMixin):
         self._check_and_raise_if_non_basic_indexer(indexer)
         # If the indexed array becomes a scalar, return LazilyIndexedArray
         if all(isinstance(ind, integer_types) for ind in indexer.tuple):
-            key = BasicIndexer(tuple(k[indexer.tuple] for k in self.key.tuple))
+            # Key arrays may not be fully broadcast yet (e.g., after transpose)
+            key = BasicIndexer(
+                tuple(k[indexer.tuple] for k in np.broadcast_arrays(*self.key.tuple))
+            )
             return LazilyIndexedArray(self.array, key)
         return type(self)(self.array, self._updated_key(indexer))
 

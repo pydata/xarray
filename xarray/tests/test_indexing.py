@@ -515,6 +515,15 @@ class TestLazyArray:
         ]
         check_indexing(v_eager, v_lazy, indexers)
 
+    def test_transposed_lazily_indexed_array_scalar_indexing(self) -> None:
+        # Transposed lazy arrays keep unbroadcast key arrays; scalar indexing
+        # should still work
+        original = np.arange(4 * 5 * 6).reshape(4, 5, 6)
+        lazy = indexing.LazilyIndexedArray(indexing.NumpyIndexingAdapter(original))
+        transposed = lazy.transpose((2, 0, 1))
+        actual = transposed[indexing.BasicIndexer((1, 2, 3))]
+        assert_array_equal(actual.get_duck_array(), original[2, 3, 1])
+
     def test_lazily_indexed_array_vindex_setitem(self) -> None:
         lazy = indexing.LazilyIndexedArray(np.random.rand(10, 20, 30))
 
