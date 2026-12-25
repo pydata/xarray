@@ -1861,15 +1861,50 @@ class PandasExtensionArrayIndexingAdapter(NdArrayLikeIndexingAdapter):
     def transpose(self, order) -> PandasExtensionArray:
         return self.array
 
+    def _convert_scalar(self, item):
+        if item is pd.NaT:
+            dtype = self.array.array.dtype
+            if isinstance(dtype, pd.ArrowDtype):
+                import pyarrow as pa
+
+                pyarrow_dtype = dtype.pyarrow_dtype
+                if pa.types.is_timestamp(pyarrow_dtype):
+                    return np.asarray(np.datetime64("NaT", pyarrow_dtype.unit))
+                if pa.types.is_duration(pyarrow_dtype):
+                    return np.asarray(np.timedelta64("NaT", pyarrow_dtype.unit))
+            return to_0d_array(np.datetime64("NaT", "ns"))
+        if item is pd.NA and isinstance(self.array.array.dtype, pd.ArrowDtype):
+            import pyarrow as pa
+
+            pyarrow_dtype = self.array.array.dtype.pyarrow_dtype
+            if pa.types.is_timestamp(pyarrow_dtype):
+                return np.asarray(np.datetime64("NaT", pyarrow_dtype.unit))
+            if pa.types.is_duration(pyarrow_dtype):
+                return np.asarray(np.timedelta64("NaT", pyarrow_dtype.unit))
+            return to_0d_array(item)
+        if isinstance(item, pd.Timestamp) and item.tz is None:
+            return np.asarray(item.to_datetime64())
+        if isinstance(item, pd.Timedelta):
+            return np.asarray(item.to_numpy())
+        if isinstance(item, timedelta):
+            return np.asarray(np.timedelta64(item))
+        return to_0d_array(item)
+
     def _index_get(
         self, indexer: ExplicitIndexer, func_name: str
     ) -> PandasExtensionArray | np.ndarray:
         (key,) = indexer.tuple
         if getattr(key, "ndim", 0) > 1:
-            indexable = NumpyIndexingAdapter(np.asarray(self.array))
+            arr = self.array.array
+            # Avoid float64 rounding for large integer extension dtypes.
+            if pd.api.types.is_integer_dtype(arr.dtype):
+                values = np.asarray(arr.to_numpy(dtype=object))
+            else:
+                values = np.asarray(arr)
+            indexable = NumpyIndexingAdapter(values)
             return getattr(indexable, func_name)(indexer)
         if isinstance(key, integer_types) or getattr(key, "ndim", None) == 0:
-            return to_0d_array(self.array.array[int(key)])
+            return self._convert_scalar(self.array.array[int(key)])
         return self.array[key]
 
     @override

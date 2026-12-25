@@ -3076,14 +3076,16 @@ class TestBackendIndexing:
         assert (lazy[[0, 1, 5]] == ["a", "b", "b"]).all()
         scalar = lazy[0]
         assert scalar.dims == ()
+        assert scalar.shape == ()
         assert scalar.to_numpy().item() == "a"
-        assert "a" in repr(scalar)
+        assert "1 values" in repr(scalar)
 
         eager = Variable(dims=("x"), data=self.cat)
         eager_scalar = eager[0]
         assert eager_scalar.dims == ()
+        assert eager_scalar.shape == ()
         assert eager_scalar.to_numpy().item() == "a"
-        assert "a" in repr(eager_scalar)
+        assert "'a'" in repr(eager_scalar)
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("load_async", [True, False])

@@ -278,10 +278,32 @@ class PandasExtensionArray[T_ExtensionArray: pd.api.extensions.ExtensionArray](
     @override
     def __getitem__(self, key) -> PandasExtensionArray[T_ExtensionArray]:
         if isinstance(key, tuple):
-            # Pandas ExtensionArrays are strictly 1-D; strip Ellipsis so e.g.
-            # (0, Ellipsis) does not produce a broken 0-D ExtensionArray, and
-            # unpack single-element tuples (pyarrow arrays reject 1-tuples).
-            key = tuple(k for k in key if k is not Ellipsis)
+            # Pandas ExtensionArrays are strictly 1-D; expand Ellipsis to a
+            # full slice so tuple positions are preserved (e.g. (Ellipsis, None)),
+            # and unpack single-element tuples (pyarrow arrays reject 1-tuples).
+            ellipsis_count = sum(k is Ellipsis for k in key)
+            if ellipsis_count > 1:
+                raise IndexError(
+                    "an index can only have a single ellipsis ('...')"
+                )
+            if ellipsis_count == 1:
+                key = tuple(slice(None) if k is Ellipsis else k for k in key)
+                # For 1D, (index, Ellipsis)/(Ellipsis, index) expands to a form
+                # that over-indexes a 1D array; collapse the redundant full slice.
+                if len(key) == 2:
+                    k0, k1 = key
+
+                    def _is_newaxis(k):
+                        return (
+                            k is None
+                            or k is np.newaxis
+                            or (isinstance(k, bool) and not isinstance(k, np.ndarray))
+                        )
+
+                    if isinstance(k1, slice) and k1 == slice(None) and not _is_newaxis(k0):
+                        key = (k0,)
+                    elif isinstance(k0, slice) and k0 == slice(None) and not _is_newaxis(k1):
+                        key = (k1,)
             if len(key) == 1:
                 (key,) = key
             elif len(key) == 0:
