@@ -223,7 +223,7 @@ ds1 = xr.Dataset(
 )
 ds2 = xr.Dataset(
     {"data": xr.DataArray([[5, 6], [7, 8]], dims=("x", "y"))},
-    coords={"x": [2, 3], "y": [4, 5]},
+    coords={"x": [2, 3], "y": [5, 6]},
 )
 
 # combine the datasets
