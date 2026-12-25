@@ -417,8 +417,9 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
             v = u * nw - h + 1
             w = np.diff(v)
 
-            # Apply the weights
-            return (data * w).sum(axis=1)
+            # Zero interpolation coefficients must not multiply infinite values.
+            contributing_data = np.where(w != 0, data, np.zeros_like(data))
+            return (contributing_data * w).sum(axis=1)
 
         if skipna is None and da.dtype.kind in "cfO":
             skipna = True

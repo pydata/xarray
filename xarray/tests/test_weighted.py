@@ -353,6 +353,17 @@ def test_weighted_quantile_equal_weights(
     assert_allclose(expected, result)
 
 
+@pytest.mark.parametrize("extreme", [np.inf, -np.inf])
+def test_weighted_quantile_infinite_extreme_values(extreme: float) -> None:
+    data = DataArray([1.0, 2.0, 3.0, extreme], dims="x")
+    weights = xr.ones_like(data)
+
+    expected = data.quantile(0.5)
+    result = data.weighted(weights).quantile(0.5)
+
+    assert_allclose(expected, result)
+
+
 @pytest.mark.skip(reason="`method` argument is not currently exposed")
 @pytest.mark.parametrize(
     "da",
