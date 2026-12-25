@@ -388,10 +388,10 @@ def array_notnull_equiv(arr1, arr2):
         return lazy_equiv
 
 
-def count(data, axis=None):
+def count(data, axis=None, keepdims=False):
     """Count the number of non-NA in this array along the given axis or axes."""
     xp = get_array_namespace(data)
-    return xp.sum(xp.logical_not(isnull(data)), axis=axis)
+    return xp.sum(xp.logical_not(isnull(data)), axis=axis, keepdims=keepdims)
 
 
 def sum_where(data, axis=None, dtype=None, where=None):
