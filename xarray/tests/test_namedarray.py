@@ -13,24 +13,28 @@ from packaging.version import Version
 
 from xarray.core.indexing import ExplicitlyIndexed
 from xarray.namedarray._typing import (
+    Default,
     DimType_co,
     DType_co,
+    IndexKeyLike,
     ShapeType_co,
     _arrayfunction_or_api,
     _default,
+    arrayapi,
 )
 from xarray.namedarray.core import NamedArray, from_array
 from xarray.namedarray.utils import fake_target_chunksize, module_available
 from xarray.tests import requires_array_api_strict, requires_cftime
 
 if TYPE_CHECKING:
+    from enum import IntEnum
     from types import ModuleType
 
     from numpy.typing import ArrayLike, DTypeLike, NDArray
 
     from xarray.namedarray._typing import (
         AttrsLike,
-        Default,
+        Device,
         DuckArray,
         IndexKeyLike,
         IntOrUnknown,
@@ -68,21 +72,201 @@ class CustomArray[ShapeType_co, DType_co: np.dtype[Any]](
 class CustomArrayIndexable[ShapeType_co, DType_co: np.dtype[Any]](
     CustomArrayBase[ShapeType_co, DType_co], ExplicitlyIndexed
 ):
+    @property
+    def _api(self) -> arrayapi[Any, DType_co]:
+        # this fake only ever wraps NEP 47 arrays: narrow the union once here
+        # and every forwarded member below needs no cast:
+        if not isinstance(self.array, arrayapi):
+            raise TypeError(
+                f"this fake requires an array API (NEP 47) array, "
+                f"got {type(self.array)}"
+            )
+        return self.array
+
     def __getitem__(
         self, key: IndexKeyLike | CustomArrayIndexable[Any, Any], /
     ) -> CustomArrayIndexable[Any, DType_co]:
         if isinstance(key, CustomArrayIndexable):
             if isinstance(key.array, type(self.array)):
-                # TODO: key.array is duckarray here, can it be narrowed down further?
-                # an _arrayapi cannot be used on a _arrayfunction for example.
-                return type(self)(array=self.array[key.array])  # type: ignore[index]
+                return type(self)(array=self._api[key.array])
             else:
                 raise TypeError("key must have the same array type as self")
         else:
-            return type(self)(array=self.array[key])
+            return type(self)(array=self._api[key])
 
-    def __array_namespace__(self) -> ModuleType:
+    def __array_namespace__(self, /, *, api_version: str | None = None) -> ModuleType:
         return np
+
+    # Members required by the arrayapi protocol, matching numpy:
+    def to_device(
+        self, device: Device, /, stream: None = None
+    ) -> CustomArrayIndexable[Any, DType_co]:
+        # the wrapped array is always host-resident:
+        return self
+
+    @property
+    def device(self) -> Device:
+        return self._api.device
+
+    @property
+    def mT(self) -> CustomArrayIndexable[Any, DType_co]:
+        return type(self)(array=self._api.mT)
+
+    def __setitem__(
+        self,
+        key: IndexKeyLike | Any,  # same width as the arrayapi protocol
+        value: arrayapi[Any, Any] | bool | int | float | complex,
+        /,
+    ) -> None:
+        self._api[key] = value
+
+    # DLPack:
+    def __dlpack__(
+        self,
+        /,
+        *,
+        stream: Any = None,
+        max_version: tuple[int, int] | None = None,
+        dl_device: tuple[IntEnum, int] | None = None,
+        copy: bool | None = None,
+    ) -> Any:
+        return self._api.__dlpack__(
+            stream=stream, max_version=max_version, dl_device=dl_device, copy=copy
+        )
+
+    def __dlpack_device__(self, /) -> tuple[IntEnum, int]:
+        return self._api.__dlpack_device__()
+
+    # Conversion to python scalars, only for 0-dimensional arrays:
+    def __bool__(self, /) -> bool:
+        return bool(self._api)
+
+    def __complex__(self, /) -> complex:
+        return complex(self._api)
+
+    def __float__(self, /) -> float:
+        return float(self._api)
+
+    def __index__(self, /) -> int:
+        return int(self._api.__index__())
+
+    def __int__(self, /) -> int:
+        return int(self._api)
+
+    # The operators required by the arrayapi protocol. They are forwarded to the
+    # wrapped array and the result is wrapped back up; neither dims nor dtypes
+    # are tracked, this fake only has to satisfy the protocol. The binary
+    # operators return Any on purpose: the wrapped numpy operation is not
+    # dtype-tracked here, and a self-referential return type would put mypy
+    # into a recursive protocol check whenever this fake is matched against
+    # the arrayapi protocol with a free dtype parameter.
+    def __abs__(self, /) -> CustomArrayIndexable[Any, DType_co]:
+        return type(self)(abs(self._api))
+
+    def __invert__(self, /) -> CustomArrayIndexable[Any, DType_co]:
+        return type(self)(~self._api)
+
+    def __neg__(self, /) -> CustomArrayIndexable[Any, DType_co]:
+        return type(self)(-self._api)
+
+    def __pos__(self, /) -> CustomArrayIndexable[Any, DType_co]:
+        return type(self)(+self._api)
+
+    def __add__(self, other: Any, /) -> Any:
+        return type(self)(self._api + other)
+
+    def __floordiv__(self, other: Any, /) -> Any:
+        return type(self)(self._api // other)
+
+    def __mod__(self, other: Any, /) -> Any:
+        return type(self)(self._api % other)
+
+    def __mul__(self, other: Any, /) -> Any:
+        return type(self)(self._api * other)
+
+    def __pow__(self, other: Any, /) -> Any:
+        return type(self)(self._api**other)
+
+    def __sub__(self, other: Any, /) -> Any:
+        return type(self)(self._api - other)
+
+    def __truediv__(self, other: Any, /) -> Any:
+        return type(self)(self._api / other)
+
+    def __matmul__(self, other: Any, /) -> Any:
+        return type(self)(self._api @ other)
+
+    def __and__(self, other: Any, /) -> Any:
+        return type(self)(self._api & other)
+
+    def __lshift__(self, other: Any, /) -> Any:
+        return type(self)(self._api << other)
+
+    def __or__(self, other: Any, /) -> Any:
+        return type(self)(self._api | other)
+
+    def __rshift__(self, other: Any, /) -> Any:
+        return type(self)(self._api >> other)
+
+    def __xor__(self, other: Any, /) -> Any:
+        return type(self)(self._api ^ other)
+
+    def __eq__(self, other: Any, /) -> Any:
+        return type(self)(self._api == other)
+
+    def __ge__(self, other: Any, /) -> Any:
+        return type(self)(self._api >= other)
+
+    def __gt__(self, other: Any, /) -> Any:
+        return type(self)(self._api > other)
+
+    def __le__(self, other: Any, /) -> Any:
+        return type(self)(self._api <= other)
+
+    def __lt__(self, other: Any, /) -> Any:
+        return type(self)(self._api < other)
+
+    def __ne__(self, other: Any, /) -> Any:
+        return type(self)(self._api != other)
+
+    def __radd__(self, other: Any, /) -> Any:
+        return type(self)(other + self._api)
+
+    def __rfloordiv__(self, other: Any, /) -> Any:
+        return type(self)(other // self._api)
+
+    def __rmod__(self, other: Any, /) -> Any:
+        return type(self)(other % self._api)
+
+    def __rmul__(self, other: Any, /) -> Any:
+        return type(self)(other * self._api)
+
+    def __rpow__(self, other: Any, /) -> Any:
+        return type(self)(other**self._api)
+
+    def __rsub__(self, other: Any, /) -> Any:
+        return type(self)(other - self._api)
+
+    def __rtruediv__(self, other: Any, /) -> Any:
+        return type(self)(other / self._api)
+
+    def __rmatmul__(self, other: Any, /) -> Any:
+        return type(self)(other @ self._api)
+
+    def __rand__(self, other: Any, /) -> Any:
+        return type(self)(other & self._api)
+
+    def __rlshift__(self, other: Any, /) -> Any:
+        return type(self)(other << self._api)
+
+    def __ror__(self, other: Any, /) -> Any:
+        return type(self)(other | self._api)
+
+    def __rrshift__(self, other: Any, /) -> Any:
+        return type(self)(other >> self._api)
+
+    def __rxor__(self, other: Any, /) -> Any:
+        return type(self)(other ^ self._api)
 
 
 def check_duck_array_typevar[DType: np.dtype[Any]](
@@ -451,7 +635,7 @@ class TestNamedArray(NamedArraySubclassobjects):
                 dims_ = copy.copy(self._dims) if dims is _default else dims
 
                 attrs_: Mapping[Any, Any] | None
-                if attrs is _default:
+                if isinstance(attrs, Default):
                     attrs_ = None if self._attrs is None else self._attrs.copy()
                 else:
                     attrs_ = attrs
@@ -534,7 +718,7 @@ class TestNamedArray(NamedArraySubclassobjects):
                 dims_ = copy.copy(self._dims) if dims is _default else dims
 
                 attrs_: Mapping[Any, Any] | None
-                if attrs is _default:
+                if isinstance(attrs, Default):
                     attrs_ = None if self._attrs is None else self._attrs.copy()
                 else:
                     attrs_ = attrs

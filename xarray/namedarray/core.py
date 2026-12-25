@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import copy
 import math
+import operator
 import warnings
-from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
 from itertools import starmap
 from types import EllipsisType
 from typing import (
@@ -29,6 +30,7 @@ from xarray.core.indexing import (
 from xarray.core.utils import emit_user_level_warning
 from xarray.namedarray._aggregations import NamedArrayAggregations
 from xarray.namedarray._typing import (
+    Default,
     DimType_co,
     DType_co,
     ErrorHandlingWithWarn,
@@ -40,6 +42,7 @@ from xarray.namedarray._typing import (
     _sparsearrayfunction_or_api,
     arrayapi,
     chunkedarray,
+    duckarray,
 )
 from xarray.namedarray.parallelcompat import guess_chunkmanager
 from xarray.namedarray.pycompat import to_numpy
@@ -52,14 +55,19 @@ from xarray.namedarray.utils import (
 )
 
 if TYPE_CHECKING:
+    from enum import IntEnum
+    from types import ModuleType
+
     from numpy.typing import ArrayLike, NDArray
 
     from xarray.core.types import T_Chunks
     from xarray.namedarray._typing import (
         AttrsLike,
         Chunks,
-        Default,
+        Device,
         DimsLike,
+        DType,
+        IndexKey,
         IntOrUnknown,
         NestedList,
         Shape,
@@ -548,6 +556,772 @@ class NamedArray(
         except Exception as exc:
             raise TypeError("len() of unsized object") from exc
 
+    # < Array api >
+
+    # def _maybe_asarray(
+    #     self, x: bool | int | float | complex | NamedArray[Any, Any]
+    # ) -> NamedArray[Any, Any]:
+    #     """
+    #     If x is a scalar, use asarray with the same dtype as self.
+    #     If it is namedarray already, respect the dtype and return it.
+
+    #     Array API always promotes scalars to the same dtype as the other array.
+    #     Arrays are promoted according to result_types.
+    #     """
+    #     from xarray.namedarray._array_api import asarray
+
+    #     if isinstance(x, NamedArray):
+    #         # x is proper array. Respect the chosen dtype.
+    #         return x
+    #     # x is a scalar. Use the same dtype as self.
+    #     # TODO: Is this a good idea? x[Any, int] + 1.4 => int result then.
+    #     return asarray(x, dtype=self.dtype)
+
+    def _promote_scalar(
+        self: NamedArray[Any, Any],
+        scalar: bool | int | float | complex,
+        dtype_category: str | None = None,
+        func_name: str = "",
+    ) -> NamedArray[Any, Any]:
+        """Return a promoted version of a Python scalar appropriate for use with operations on x.
+
+        This may raise an OverflowError in cases where the scalar is an
+        integer that is too large to fit in a NumPy integer dtype, or
+        TypeError when the scalar type is incompatible with the dtype of x.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> x = NamedArray((), np.array(-2, dtype=np.int8))
+        >>> x._promote_scalar(3)
+        <xarray.NamedArray ()> Size: 1B
+        array(3, dtype=int8)
+        """
+        from xarray.namedarray._array_api import asarray, iinfo
+        from xarray.namedarray._array_api._dtypes import (
+            _boolean_dtypes,
+            _dtype_categories,
+            _floating_dtypes,
+            _integer_dtypes,
+        )
+
+        if dtype_category is not None:
+            _allowed_dtypes = _dtype_categories[dtype_category]
+            if self.dtype not in _allowed_dtypes:
+                raise TypeError(
+                    f"Only {dtype_category} dtypes are allowed in {func_name}. "
+                    "Got {self.dtype}."
+                )
+
+        # Note: Only Python scalar types that match the array dtype are
+        # allowed.
+        if isinstance(scalar, bool):
+            if self.dtype not in _boolean_dtypes:
+                raise TypeError(
+                    "Python bool scalars can only be promoted with bool arrays"
+                )
+        elif isinstance(scalar, int):
+            if self.dtype in _boolean_dtypes:
+                raise TypeError(
+                    "Python int scalars cannot be promoted with bool arrays"
+                )
+            if self.dtype in _integer_dtypes:
+                info = iinfo(self.dtype)
+                if not (info.min <= scalar <= info.max):
+                    raise OverflowError(
+                        "Python int scalars must be within the bounds of the dtype for integer arrays"
+                    )
+            # int + array(floating) is allowed
+        elif isinstance(scalar, float):
+            if self.dtype not in _floating_dtypes:
+                raise TypeError(
+                    "Python float scalars can only be promoted with floating-point arrays."
+                )
+        elif isinstance(scalar, complex):
+            if self.dtype not in _floating_dtypes:
+                raise TypeError(
+                    "Python complex scalars can only be promoted with floating-point arrays."
+                )
+        else:
+            raise TypeError("'scalar' must be a Python scalar")
+
+        # Note: scalars are unconditionally cast to the same dtype as the
+        # array.
+
+        # Note: the spec only specifies integer-dtype/int promotion
+        # behavior for integers within the bounds of the integer dtype.
+        # Outside of those bounds we use the default NumPy behavior (either
+        # cast or raise OverflowError).
+        # a dummy device cannot be handed to the data namespace:
+        return asarray(scalar, dtype=self.dtype, device=self.device)
+
+    def _inplace_op(
+        self,
+        op: Callable[
+            [duckarray[Any, DType_co], duckarray[Any, Any]], duckarray[Any, DType_co]
+        ],
+        other: bool | int | float | complex | NamedArray[Any, Any],
+    ) -> None:
+        """Apply an in-place operator to the underlying data array.
+
+        The other operand is promoted to a data array first, so that the
+        operator is only ever handed duck arrays. Note that the duck array
+        protocols do not cover the in-place operators: the signature keeps the
+        dtype of the first operand (in-place ops keep it), while the second
+        operand's shape and dtype genuinely change under promotion and so stay
+        unknown.
+        """
+        _other = (
+            other._data
+            if isinstance(other, NamedArray)
+            else self._promote_scalar(other)._data
+        )
+        self._data = op(self._data, _other)
+
+    # Required methods below:
+
+    def __abs__(self, /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import abs
+
+        return abs(self)
+
+    def __add__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import add
+
+        return add(self, other)
+
+    def __and__(
+        self, other: int | bool | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import bitwise_and
+
+        return bitwise_and(self, other)
+
+    def __array_namespace__(self, /, *, api_version: str | None = None) -> ModuleType:
+        if api_version is not None and api_version not in (
+            "2021.12",
+            "2022.12",
+            "2023.12",
+            "2024.12",
+        ):
+            raise ValueError(f"Unrecognized array API version: {api_version!r}")
+        import xarray.namedarray._array_api as array_api
+
+        return array_api
+
+    # Note: the conversions below are not part of the duck array protocols,
+    # so the data array has to be cast before calling them:
+    def __bool__(self, /) -> bool:
+        return bool(cast(Any, self._data).__bool__())
+
+    def __complex__(self, /) -> complex:
+        return complex(cast(Any, self._data).__complex__())
+
+    def __dlpack__(
+        self,
+        /,
+        *,
+        # the DLPack stream is a C-API capsule whose concrete type is
+        # implementation-specific, so it has no static type to narrow to:
+        stream: Any | None = None,
+        max_version: tuple[int, int] | None = None,
+        dl_device: tuple[IntEnum, int] | None = None,
+        copy: bool | None = None,
+    ) -> Any:
+        return cast(Any, self._data).__dlpack__(
+            stream=stream, max_version=max_version, dl_device=dl_device, copy=copy
+        )
+
+    def __dlpack_device__(self, /) -> tuple[IntEnum, int]:
+        return cast("tuple[IntEnum, int]", cast(Any, self._data).__dlpack_device__())
+
+    def __eq__(  # type: ignore[override]
+        self, other: float | bool | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import equal
+
+        return equal(self, other)
+
+    def __float__(self, /) -> float:
+        return float(cast(Any, self._data).__float__())
+
+    def __floordiv__(
+        self, other: float | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import floor_divide
+
+        return floor_divide(self, other)
+
+    def __ge__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import greater_equal
+
+        return greater_equal(self, other)
+
+    def __getitem__(
+        self,
+        key: NamedArray[Any, Any]
+        | IndexKey
+        | tuple[NamedArray[Any, Any] | IndexKey, ...],
+    ) -> NamedArray[Any, Any]:
+        """Return self[key].
+
+        Some rules:
+        * Integer, removes the dim.
+        * Slice and ellipsis, maintains same dim.
+        * None, adds a dim.
+        * integer array, removes the dim if 1 sized(?)
+        * boolean array,
+        * tuple follows above but on that specific axis.
+
+        Examples
+        --------
+        Basic indexing:
+
+        >>> x = NamedArray(("x",), np.array([3, 5, 7]))
+        >>> x[0]
+        <xarray.NamedArray ()> Size: 8B
+        np.int64(3)
+        >>> x[-1]
+        <xarray.NamedArray ()> Size: 8B
+        np.int64(7)
+        >>> x[0:2]
+        <xarray.NamedArray (x: 2)> Size: 16B
+        array([3, 5])
+        >>> x[None]
+        <xarray.NamedArray (dim_1: 1, x: 3)> Size: 24B
+        array([[3, 5, 7]])
+        >>> x[...]
+        <xarray.NamedArray (x: 3)> Size: 24B
+        array([3, 5, 7])
+
+        Indexing with integer array:
+
+        >>> key = NamedArray(("x",), np.array([0, 0, 0, -1], dtype=int))
+        >>> x[key]
+        <xarray.NamedArray (x: 4)> Size: 32B
+        array([3, 3, 3, 7])
+
+        Indexing with boolean array:
+
+        >>> key = NamedArray(("x",), np.array([1, 0, 1], dtype=bool))
+        >>> x[key]
+        <xarray.NamedArray (x: 2)> Size: 16B
+        array([3, 7])
+        >>> key = NamedArray(("x",), np.array([0, 0, 0], dtype=bool))
+        >>> x[key]
+        <xarray.NamedArray (x: 0)> Size: 0B
+        array([], dtype=int64)
+
+        Multidmensional basic indexing:
+
+        >>> x = NamedArray(
+        ...     ("z", "y", "x"), np.array([[[1], [2], [3]], [[4], [5], [6]]])
+        ... )
+        >>> x[0, 0, 0]
+        <xarray.NamedArray ()> Size: 8B
+        np.int64(1)
+        >>> x[1:2]
+        <xarray.NamedArray (z: 1, y: 3, x: 1)> Size: 24B
+        array([[[4],
+                [5],
+                [6]]])
+        >>> x[:, None, :, :]
+        <xarray.NamedArray (z: 2, dim_3: 1, y: 3, x: 1)> Size: 48B
+        array([[[[1],
+                 [2],
+                 [3]]],
+        <BLANKLINE>
+        <BLANKLINE>
+               [[[4],
+                 [5],
+                 [6]]]])
+        >>> x[..., 0]
+        <xarray.NamedArray (z: 2, y: 3)> Size: 48B
+        array([[1, 2, 3],
+               [4, 5, 6]])
+
+        Multidimensional indexing with integer array:
+
+        >>> x = NamedArray(
+        ...     ("z", "y", "x"), np.array([[[1], [2], [3]], [[4], [5], [6]]])
+        ... )
+        >>> key = NamedArray(("z",), np.array([1, -1]))
+        >>> x[key]
+        <xarray.NamedArray (z: 2, y: 3, x: 1)> Size: 48B
+        array([[[4],
+                [5],
+                [6]],
+        <BLANKLINE>
+               [[4],
+                [5],
+                [6]]])
+        >>> x[key, 0]
+        <xarray.NamedArray (z: 2, x: 1)> Size: 16B
+        array([[4],
+               [4]])
+        >>> key = NamedArray(("z", "i"), np.array([[1], [-1]]))
+        >>> x[key]
+        <xarray.NamedArray (z: 2, i: 1, y: 3, x: 1)> Size: 48B
+        array([[[[4],
+                 [5],
+                 [6]]],
+        <BLANKLINE>
+        <BLANKLINE>
+               [[[4],
+                 [5],
+                 [6]]]])
+
+        Boolean arrays remove the indexed dimensions, and a 0-dimensional boolean
+        array adds a dimension:
+
+        >>> key = NamedArray(("z",), np.array([True, False]))
+        >>> x[key]
+        <xarray.NamedArray (z: 1, y: 3, x: 1)> Size: 24B
+        array([[[1],
+                [2],
+                [3]]])
+        >>> key = NamedArray((), np.array(False))
+        >>> x[key]
+        <xarray.NamedArray (dim_3: 0, z: 2, y: 3, x: 1)> Size: 0B
+        array([], shape=(0, 2, 3, 1), dtype=int64)
+
+
+        OLD
+
+        ND array:
+
+        >>> x = NamedArray(("x", "y"), np.arange(3 * 4).reshape((3, 4)))
+        >>> xm = x[0]
+        >>> xm.dims, xm.shape
+        (('y',), (4,))
+        >>> xm = x[slice(0)]
+        >>> xm.dims, xm.shape
+        (('x', 'y'), (0, 4))
+        >>> xm = x[None]
+        >>> xm.dims, xm.shape
+        (('dim_2', 'x', 'y'), (1, 3, 4))
+        >>> key = NamedArray(("x", "y"), np.ones((3, 4), dtype=bool))
+        >>> xm = x[key]
+        >>> xm.dims, xm.shape
+        ((('x', 'y'),), (12,))
+
+        0D array:
+
+        >>> x = NamedArray((), np.array(False, dtype=np.bool))
+        >>> key = NamedArray((), np.array(False, dtype=np.bool))
+        >>> xm = x[key]
+        >>> xm.dims, xm.shape
+        (('dim_0',), (0,))
+
+        Tuple keys with boolean or raw arrays are not supported yet:
+
+        >>> x = NamedArray(("x", "y"), np.zeros((2, 3)))
+        >>> mask = NamedArray(("x",), np.array([True, False]))
+        >>> x[mask, :]
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: boolean array indexing inside a tuple key is not implemented yet
+        >>> raw = np.array([0, 1])
+        >>> x[raw, :]
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: indexing with a raw ndarray is not supported; wrap it in a NamedArray
+
+        A boolean mask with mismatched dim names warns, and is applied
+        positionally, as numpy does:
+
+        >>> import warnings
+        >>> x = NamedArray(("x", "y"), np.arange(6).reshape(2, 3))
+        >>> mask = NamedArray(
+        ...     ("y", "x"), np.array([[True, False, True], [False, True, False]])
+        ... )
+        >>> with warnings.catch_warnings(record=True) as caught:
+        ...     _ = warnings.simplefilter("always")
+        ...     result = x[mask]
+        ...     print(caught[0].category.__name__)
+        ...
+        UserWarning
+        >>> result.shape, result.data.tolist()
+        ((3,), [0, 2, 4])
+        """
+        from xarray.namedarray._array_api._data_type_functions import (
+            isdtype,
+        )
+        from xarray.namedarray._array_api._utils import (
+            _atleast1d_dims,
+            _check_indexing_dims,
+            _dims_from_tuple_indexing,
+            _flatten_dims,
+            _new_unique_dim_name,
+        )
+
+        if isinstance(key, NamedArray) and isdtype(key.dtype, "bool"):
+            # Boolean array indexing follows the same rules as numpy: the mask
+            # either has the same number of dimensions as this array (or fewer,
+            # matching the leading dims), or is 0-dimensional, in which case a
+            # new dimension is added.
+            if key.ndim > self.ndim:
+                raise IndexError(
+                    f"too many indices for array: array is {self.ndim}-dimensional, "
+                    f"but {key.ndim} were indexed"
+                )
+            # The mask is applied positionally, as numpy does, so mismatched dim
+            # names mean the data indexed is not the data the names promise:
+            _check_indexing_dims(self.dims[: key.ndim], key.dims)
+            # Note: indexing a duck array with a duck array is not covered by
+            # the array protocols, so the data array is cast here:
+            _data = cast(Any, self._data)[key._data]
+            if key.ndim == 0:
+                _dims = (_new_unique_dim_name(self.dims),) + self.dims
+            else:
+                _dims = (
+                    _flatten_dims(_atleast1d_dims(self.dims[: key.ndim]))
+                    + self.dims[key.ndim :]
+                )
+            return self._new(_dims, _data)
+        elif (
+            isinstance(key, int | slice | tuple | NamedArray)
+            or key is None
+            or key is ...
+        ):
+            # TODO: __getitem__ not always available, use expand_dims
+            _key_tuple = key if isinstance(key, tuple) else (key,)
+            if any(
+                isinstance(k, NamedArray) and isdtype(k.dtype, "bool")
+                for k in _key_tuple
+            ):
+                raise NotImplementedError(
+                    "boolean array indexing inside a tuple key is not implemented yet"
+                )
+            # _dims = _dims_from_tuple_indexing(self.dims, _key_tuple)
+
+            try:
+                _dims = _dims_from_tuple_indexing(
+                    self.dims,
+                    tuple(
+                        k.dims if isinstance(k, NamedArray) else k for k in _key_tuple
+                    ),
+                )
+            except IndexError:
+                # too many indices, keep numpy's message:
+                raise
+            except NotImplementedError:
+                # dims that cannot be resolved yet, keep the reason:
+                raise
+            except Exception:
+                raise NotImplementedError(f"{self=}\n{key=}") from None
+
+            _data = cast(Any, self._data)[
+                tuple(k._data if isinstance(k, NamedArray) else k for k in _key_tuple)
+            ]
+
+            return self._new(_dims, _data)
+        else:
+            raise NotImplementedError(f"{key=} is not supported")
+
+    def __gt__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import greater
+
+        return greater(self, other)
+
+    def __index__(self, /) -> int:
+        return int(cast(Any, self._data).__index__())
+
+    def __int__(self, /) -> int:
+        return int(cast(Any, self._data).__int__())
+
+    def __invert__(self, /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import bitwise_invert
+
+        return bitwise_invert(self)
+
+    def __iter__(self: NamedArray[Any, Any], /) -> Iterator[NamedArray[Any, Any]]:
+        from xarray.namedarray._array_api import asarray
+
+        # TODO: smarter way to retain dims, xarray?
+        # Note: duck arrays are iterable at runtime, but the array protocols
+        # do not require __iter__, so this cannot be checked here:
+        return (asarray(i) for i in cast(Any, self._data))
+
+    def __le__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import less_equal
+
+        return less_equal(self, other)
+
+    def __lshift__(self, other: int | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import bitwise_left_shift
+
+        return bitwise_left_shift(self, other)
+
+    def __lt__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import less
+
+        return less(self, other)
+
+    def __matmul__(self, other: NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import matmul
+
+        return matmul(self, other)
+
+    def __mod__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import remainder
+
+        return remainder(self, other)
+
+    def __mul__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import multiply
+
+        return multiply(self, other)
+
+    def __ne__(  # type: ignore[override]
+        self, other: float | bool | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import not_equal
+
+        return not_equal(self, other)
+
+    def __neg__(self, /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import negative
+
+        return negative(self)
+
+    def __or__(
+        self, other: int | bool | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import bitwise_or
+
+        return bitwise_or(self, other)
+
+    def __pos__(self, /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import positive
+
+        return positive(self)
+
+    def __pow__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import pow
+
+        return pow(self, other)
+
+    def __rshift__(self, other: int | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import bitwise_right_shift
+
+        return bitwise_right_shift(self, other)
+
+    def __setitem__(
+        self,
+        key: NamedArray[Any, Any]
+        | IndexKey
+        | tuple[NamedArray[Any, Any] | IndexKey, ...],
+        value: float | bool | NamedArray[Any, Any],
+        /,
+    ) -> None:
+        """Set self[key] to value.
+
+        Examples
+        --------
+        1D array
+
+        >>> import numpy as np
+        >>> x = NamedArray(("x",), np.array([1, 2, 3]))
+        >>> key = NamedArray(("x",), np.array([0, 1, 2]))
+        >>> x[key] = 7
+        >>> x
+        <xarray.NamedArray (x: 3)> Size: 24B
+        array([7, 7, 7])
+
+        ND array
+
+        >>> x = NamedArray(("x", "y"), np.array([[1, 2, 3]]))
+        >>> key = (
+        ...     0,
+        ...     NamedArray(("y",), np.array([1])),
+        ... )
+        >>> value = 7
+        >>> x[key] = value
+        >>> x
+        <xarray.NamedArray (x: 1, y: 3)> Size: 24B
+        array([[1, 7, 3]])
+        """
+        keys: list[object] = []
+        for i, k in enumerate(key if isinstance(key, tuple) else (key,)):
+            if isinstance(k, NamedArray):
+                from xarray.namedarray._array_api._utils import (
+                    _check_indexing_dims,
+                )
+
+                # stacklevel 3 to point at the user code, as the inline warn did:
+                _check_indexing_dims(self.dims[i : i + 1], k.dims, stacklevel=3)
+                keys.append(k._data)
+            else:
+                keys.append(k)
+        _key = tuple(keys)
+
+        _value = value._data if isinstance(value, NamedArray) else value
+
+        cast(Any, self._data)[_key] = _value
+
+    def __sub__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import subtract
+
+        return subtract(self, other)
+
+    def __truediv__(
+        self, other: float | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import divide
+
+        return divide(self, other)
+
+    def __xor__(
+        self, other: int | bool | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import bitwise_xor
+
+        return bitwise_xor(self, other)
+
+    def __iadd__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        self._inplace_op(operator.iadd, other)
+        return self
+
+    def __radd__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import add
+
+        return add(other, self)
+
+    def __iand__(
+        self, other: int | bool | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        self._inplace_op(operator.iand, other)
+        return self
+
+    def __rand__(
+        self, other: int | bool | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import bitwise_and
+
+        return bitwise_and(other, self)
+
+    def __ifloordiv__(
+        self, other: float | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        self._inplace_op(operator.ifloordiv, other)
+        return self
+
+    def __rfloordiv__(
+        self, other: float | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import floor_divide
+
+        return floor_divide(other, self)
+
+    def __ilshift__(self, other: int | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        self._inplace_op(operator.ilshift, other)
+        return self
+
+    def __rlshift__(self, other: int | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import bitwise_left_shift
+
+        return bitwise_left_shift(other, self)
+
+    def __imatmul__(self, other: NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        self._inplace_op(operator.imatmul, other)
+        return self
+
+    def __rmatmul__(self, other: NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import matmul
+
+        return matmul(other, self)
+
+    def __imod__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        self._inplace_op(operator.imod, other)
+        return self
+
+    def __rmod__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import remainder
+
+        return remainder(other, self)
+
+    def __imul__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        self._inplace_op(operator.imul, other)
+        return self
+
+    def __rmul__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import multiply
+
+        return multiply(other, self)
+
+    def __ior__(
+        self, other: int | bool | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        self._inplace_op(operator.ior, other)
+        return self
+
+    def __ror__(
+        self, other: int | bool | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import bitwise_or
+
+        return bitwise_or(other, self)
+
+    def __ipow__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        self._inplace_op(operator.ipow, other)
+        return self
+
+    def __rpow__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import pow
+
+        return pow(other, self)
+
+    def __irshift__(self, other: int | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        self._inplace_op(operator.irshift, other)
+        return self
+
+    def __rrshift__(self, other: int | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import bitwise_right_shift
+
+        return bitwise_right_shift(other, self)
+
+    def __isub__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        self._inplace_op(operator.isub, other)
+        return self
+
+    def __rsub__(self, other: float | NamedArray[Any, Any], /) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import subtract
+
+        return subtract(other, self)
+
+    def __itruediv__(
+        self, other: float | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        self._inplace_op(operator.itruediv, other)
+        return self
+
+    def __rtruediv__(
+        self, other: float | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import divide
+
+        return divide(other, self)
+
+    def __ixor__(
+        self, other: int | bool | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        self._inplace_op(operator.ixor, other)
+        return self
+
+    def __rxor__(
+        self, other: int | bool | NamedArray[Any, Any], /
+    ) -> NamedArray[Any, Any]:
+        from xarray.namedarray._array_api import bitwise_xor
+
+        return bitwise_xor(other, self)
+
+    def to_device(self, device: Device, /, stream: None = None) -> Self:
+        if isinstance(self._data, arrayapi):
+            return self._replace(data=self._data.to_device(device, stream=stream))
+        else:
+            raise NotImplementedError("Only array api are valid.")
+
     @property
     def dtype(self) -> DType_co:
         """Data-type of the array’s elements.
@@ -558,6 +1332,30 @@ class NamedArray(
         numpy.dtype
         """
         return self._data.dtype
+
+    @property
+    def device(self) -> Device:
+        """Device of the array’s elements.
+
+        See Also
+        --------
+        ndarray.device
+        """
+        # Note: duck arrays that predate the array API (dask, pandas-backed
+        # adapters) have no device, so the property returns None, which every
+        # array API namespace accepts as the default device.
+        return getattr(self._data, "device", None)
+
+    @property
+    def mT(self) -> NamedArray[Any, DType_co]:
+        if isinstance(self._data, arrayapi):
+            from xarray.namedarray._array_api._utils import _infer_dims
+
+            _data = self._data.mT
+            _dims = _infer_dims(_data.shape)
+            return self._new(_dims, _data)
+        else:
+            raise NotImplementedError("self._data missing mT")
 
     @property
     def shape(self) -> Shape:
@@ -574,6 +1372,8 @@ class NamedArray(
         """
         return self._data.shape
 
+    # </ Array api >
+
     @property
     def nbytes(self) -> IntOrUnknown:
         """Total bytes consumed by the elements of the data array.
@@ -581,7 +1381,7 @@ class NamedArray(
         If the underlying data array does not include ``nbytes``, estimates
         the bytes consumed based on the ``size`` and ``dtype``.
         """
-        from xarray.namedarray._array_api import _get_data_namespace
+        from xarray.namedarray._array_api._utils import _get_data_namespace
 
         if hasattr(self._data, "nbytes"):
             return self._data.nbytes  # type: ignore[no-any-return]
@@ -677,7 +1477,10 @@ class NamedArray(
         if isinstance(self._data, arrayapi):
             from xarray.namedarray._array_api import imag
 
-            return imag(self)
+            # the array API function keeps the dims of the input:
+            return cast(
+                "NamedArray[ShapeType, np.dtype[ScalarType], DimType_co]", imag(self)
+            )
 
         return self._new(data=self._data.imag)
 
@@ -694,8 +1497,27 @@ class NamedArray(
         if isinstance(self._data, arrayapi):
             from xarray.namedarray._array_api import real
 
-            return real(self)
+            # the array API function keeps the dims of the input:
+            return cast(
+                "NamedArray[ShapeType, np.dtype[ScalarType], DimType_co]", real(self)
+            )
         return self._new(data=self._data.real)
+
+    @overload
+    def __array__(
+        self, dtype: None = ..., /, *, copy: bool | None = ...
+    ) -> np.ndarray[Any, DType_co]: ...
+    @overload
+    def __array__(
+        self, dtype: DType, /, *, copy: bool | None = ...
+    ) -> np.ndarray[Any, DType]: ...
+    def __array__(
+        self, dtype: DType | None = None, /, *, copy: bool | None = None
+    ) -> np.ndarray[Any, DType] | np.ndarray[Any, DType_co]:
+        return cast(
+            "np.ndarray[Any, DType] | np.ndarray[Any, DType_co]",
+            np.asarray(self._data, dtype=dtype, copy=copy),
+        )
 
     def __dask_tokenize__(self) -> object:
         # Use v.data, instead of v._data, in order to cope with the wrappers
@@ -1092,12 +1914,12 @@ class NamedArray(
         from xarray.namedarray._array_api import astype
 
         # TODO: what to do if dask-backended?
-        if fill_value is _default:
+        if isinstance(fill_value, Default):
             dtype, fill_value = dtypes.maybe_promote(self.dtype)
         else:
             dtype = dtypes.result_type(self.dtype, fill_value)
 
-        if sparse_format is _default:
+        if isinstance(sparse_format, Default):
             sparse_format = "coo"
         try:
             as_sparse = getattr(sparse, f"as_{sparse_format.lower()}")
@@ -1160,7 +1982,8 @@ class NamedArray(
         axes = self.get_axis_num(dims)
         assert isinstance(axes, tuple)
 
-        return permute_dims(self, axes)
+        # permute_dims only rearranges the existing dims:
+        return cast("NamedArray[Any, DType_co, DimType_co]", permute_dims(self, axes))
 
     @property
     def T(self) -> NamedArray[Any, DType_co, DimType_co]:
@@ -1198,7 +2021,7 @@ class NamedArray(
         Examples
         --------
         >>> data = np.asarray([[1.0, 2.0], [3.0, 4.0]])
-        >>> array = xr.NamedArray(("x", "y"), data)
+        >>> array = NamedArray(("x", "y"), data)
         >>> array.sizes
         {'x': 2, 'y': 2}
 
@@ -1267,18 +2090,17 @@ class NamedArray(
         Examples
         --------
         >>> data = np.asarray([[1.0, 2.0], [3.0, 4.0]])
-        >>> array = xr.NamedArray(("x", "y"), data)
-
-
-        # expand dimensions by specifying a new dimension name
-        >>> expanded = array.expand_dims(dim="z")
+        >>> x = NamedArray(("x", "y"), data)
+        >>> expanded = x.expand_dims(dim="z")
         >>> expanded.dims
         ('z', 'x', 'y')
-
         """
         from xarray.namedarray._array_api import expand_dims
 
-        return expand_dims(self, dim=dim)
+        # expand_dims adds new (possibly auto-named) dims on top of the existing:
+        return cast(
+            "NamedArray[Any, DType_co, DimType_co | str]", expand_dims(self, dim=dim)
+        )
 
 
 def _raise_if_any_duplicate_dimensions[DimType_co: Hashable](
@@ -1289,3 +2111,9 @@ def _raise_if_any_duplicate_dimensions[DimType_co: Hashable](
         raise ValueError(
             f"{err_context} cannot handle duplicate dimensions, but dimensions {repeated_dims} appear more than once on this object's dims: {dims}"
         )
+
+
+if __name__ == "__main__":
+    import doctest
+
+    doctest.testmod()

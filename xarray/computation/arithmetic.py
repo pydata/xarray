@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numbers
+import operator
 from typing import TYPE_CHECKING, Any, Generic, Literal, NoReturn, Self, overload
 
 import numpy as np
@@ -17,7 +18,11 @@ from xarray.core._typed_ops import (
     DatasetOpsMixin,
     VariableOpsMixin,
 )
-from xarray.core.common import ImplementsArrayReduce, ImplementsDatasetReduce
+from xarray.core.common import (
+    AbstractArray,
+    ImplementsArrayReduce,
+    ImplementsDatasetReduce,
+)
 from xarray.core.options import OPTIONS, _get_keep_attrs
 from xarray.namedarray._typing import DimType_co, DType_co, ShapeType_co
 from xarray.namedarray.utils import is_duck_array
@@ -131,6 +136,93 @@ class SupportsArithmetic:
             dask="allowed",
             keep_attrs=_get_keep_attrs(default=True),
         )
+
+
+class VariablePermissiveApi(
+    VariableOpsMixin[ShapeType_co, DType_co, DimType_co],
+    Generic[ShapeType_co, DType_co, DimType_co],  # noqa: UP046
+):
+    """Carries xarray's own ND array API over the one ``NamedArray`` provides.
+
+    ``NamedArray`` implements the array API operators and the scalar and iteration
+    protocols, which only take array API arrays and Python scalars, and which
+    return and yield bare arrays. ``Variable`` stays permissive: its operators also
+    take lists, bare duck arrays (dask or pandas backed) and index coordinates,
+    through ``Variable._binary_op``, ``_inplace_binary_op`` and the named
+    broadcasting of ``_broadcast_compat_data``, while its iteration yields
+    ``Variable`` objects and its conversions use ``Variable.values``.
+    """
+
+    __slots__ = ()
+
+    # Only members in this class's own namespace come before the operators that
+    # NamedArray defines in Variable's MRO, so xarray's operators are bound here
+    # instead of being inherited from VariableOpsMixin alone. They are not
+    # redefined: _typed_ops.py is generated, and these implementations call back
+    # into Variable._binary_op, _inplace_binary_op and _unary_op.
+    __add__ = VariableOpsMixin.__add__
+    __and__ = VariableOpsMixin.__and__
+    __eq__ = VariableOpsMixin.__eq__
+    __floordiv__ = VariableOpsMixin.__floordiv__
+    __ge__ = VariableOpsMixin.__ge__
+    __gt__ = VariableOpsMixin.__gt__
+    __iadd__ = VariableOpsMixin.__iadd__
+    __iand__ = VariableOpsMixin.__iand__
+    __ifloordiv__ = VariableOpsMixin.__ifloordiv__
+    __ilshift__ = VariableOpsMixin.__ilshift__
+    __imod__ = VariableOpsMixin.__imod__
+    __imul__ = VariableOpsMixin.__imul__
+    __invert__ = VariableOpsMixin.__invert__
+    __ior__ = VariableOpsMixin.__ior__
+    __ipow__ = VariableOpsMixin.__ipow__
+    __irshift__ = VariableOpsMixin.__irshift__
+    __isub__ = VariableOpsMixin.__isub__
+    __itruediv__ = VariableOpsMixin.__itruediv__
+    __ixor__ = VariableOpsMixin.__ixor__
+    __le__ = VariableOpsMixin.__le__
+    __lshift__ = VariableOpsMixin.__lshift__
+    __lt__ = VariableOpsMixin.__lt__
+    __mod__ = VariableOpsMixin.__mod__
+    __mul__ = VariableOpsMixin.__mul__
+    __ne__ = VariableOpsMixin.__ne__
+    __neg__ = VariableOpsMixin.__neg__
+    __or__ = VariableOpsMixin.__or__
+    __pos__ = VariableOpsMixin.__pos__
+    __pow__ = VariableOpsMixin.__pow__
+    __radd__ = VariableOpsMixin.__radd__
+    __rand__ = VariableOpsMixin.__rand__
+    __rfloordiv__ = VariableOpsMixin.__rfloordiv__
+    __rmod__ = VariableOpsMixin.__rmod__
+    __rmul__ = VariableOpsMixin.__rmul__
+    __ror__ = VariableOpsMixin.__ror__
+    __rpow__ = VariableOpsMixin.__rpow__
+    __rshift__ = VariableOpsMixin.__rshift__
+    __rsub__ = VariableOpsMixin.__rsub__
+    __rtruediv__ = VariableOpsMixin.__rtruediv__
+    __rxor__ = VariableOpsMixin.__rxor__
+    __sub__ = VariableOpsMixin.__sub__
+    __truediv__ = VariableOpsMixin.__truediv__
+    __xor__ = VariableOpsMixin.__xor__
+
+    # Same for the ND array protocol members: xarray's implementations read
+    # `.values`, which resolves indexing and caching adapters (and handles pandas
+    # extension arrays), and iteration yields Variable objects rather than the
+    # plain NamedArray objects that NamedArray.__iter__ builds.
+    __array__ = AbstractArray.__array__
+    __bool__ = AbstractArray.__bool__
+    __complex__ = AbstractArray.__complex__
+    __float__ = AbstractArray.__float__
+    __int__ = AbstractArray.__int__
+    __iter__ = AbstractArray.__iter__
+
+    def __abs__(self) -> Variable[ShapeType_co, Any, DimType_co]:
+        # not just bound from VariableOpsMixin like the operators above: abs() is
+        # typed against SupportsAbs[T], whose T cannot be solved from the type
+        # parameters of a generic Variable, so this needs the concrete signature
+        # that the generated file uses for the unary operators. The dtype is Any
+        # because numpy's abs() does not preserve it (int8 -> int64, bool ->
+        # int64), so the result dtype cannot be expressed statically.
+        return self._unary_op(operator.abs)
 
 
 class VariableArithmetic(

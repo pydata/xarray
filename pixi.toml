@@ -191,6 +191,53 @@ generate-ops-ci = { cmd = 'test -z "$(git status --porcelain)" && echo "Success!
   'pre-commit',
 ] }
 
+# based on marray's pixi `xp-tests` feature (https://github.com/mdhaber/marray)
+[feature.xp-tests.dependencies]
+pytest = "*"
+pytest-xdist = "*"
+pytest-json-report = "*"
+hypothesis = ">=6.151.0"
+ndindex = ">=1.8"
+array-api-strict = "*"
+array-api-compat = "*"
+
+[feature.xp-tests.tasks]
+clean-xp-tests = { cwd = ".", cmd = "rm -rf array-api-tests" }
+clone-xp-tests.cmd = "git clone https://github.com/data-apis/array-api-tests.git"
+clone-xp-tests.cwd = "."
+clone-xp-tests.depends-on = ["clean-xp-tests"]
+checkout-xp-tests.cmd = [
+  "git",
+  "reset",
+  "--hard",
+  "2026.02.26",
+  "&&",
+  "git",
+  "submodule",
+  "update",
+  "--init",
+]
+checkout-xp-tests.cwd = "array-api-tests"
+checkout-xp-tests.depends-on = ["clone-xp-tests"]
+xp-tests.cmd = [
+  "pytest",
+  "-c",
+  "pytest.ini",
+  "-v",
+  "-rxXfE",
+  "-W",
+  "ignore::UserWarning",
+  "--skips-file",
+  "../xarray/tests/namedarray_array_api_skips.txt",
+  "--max-examples=100",
+  "--derandomize",
+  "--disable-deadline",
+  "array_api_tests/",
+]
+xp-tests.env.ARRAY_API_TESTS_MODULE = "xarray.namedarray._array_api"
+xp-tests.cwd = "array-api-tests"
+xp-tests.depends-on = ["checkout-xp-tests"]
+
 [feature.doc.dependencies]
 python = "3.15.*"
 cartopy_offlinedata = "*"          # Natural Earth data, avoids downloads (and timeouts) while executing notebooks
@@ -579,6 +626,7 @@ test-py312-min-versions = { features = [
   "min-versions",
 ] }
 
+test-py315-array-api = { features = ["py315", "xp-tests"] }
 
 # Extra
 typing = { features = ["typing", "typing-stubs"] }

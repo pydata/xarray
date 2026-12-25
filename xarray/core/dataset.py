@@ -1041,11 +1041,11 @@ class Dataset(
                 self._coord_names = coord_names
             if dims is not None:
                 self._dims = dims
-            if attrs is not _default:
+            if not isinstance(attrs, Default):
                 self._attrs = attrs
             if indexes is not None:
                 self._indexes = indexes
-            if encoding is not _default:
+            if not isinstance(encoding, Default):
                 self._encoding = encoding
             obj = self
         else:
@@ -1055,11 +1055,11 @@ class Dataset(
                 coord_names = self._coord_names.copy()
             if dims is None:
                 dims = self._dims.copy()
-            if attrs is _default:
+            if isinstance(attrs, Default):
                 attrs = copy.copy(self._attrs)
             if indexes is None:
                 indexes = self._indexes.copy()
-            if encoding is _default:
+            if isinstance(encoding, Default):
                 encoding = copy.copy(self._encoding)
             obj = self._construct_direct(
                 variables, coord_names, dims, attrs, indexes, encoding

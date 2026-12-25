@@ -31,6 +31,7 @@ if TYPE_CHECKING:
         "display_default_indexes",
         "file_cache_maxsize",
         "keep_attrs",
+        "namedarray_dim_mismatch",
         "netcdf_engine_order",
         "warn_for_unclosed_files",
         "use_bottleneck",
@@ -64,6 +65,7 @@ if TYPE_CHECKING:
         display_default_indexes: Literal["default"] | bool
         file_cache_maxsize: int
         keep_attrs: Literal["default"] | bool
+        namedarray_dim_mismatch: Literal["warn", "error"]
         netcdf_engine_order: Sequence[Literal["netcdf4", "h5netcdf", "scipy"]]
         warn_for_unclosed_files: bool
         use_bottleneck: bool
@@ -97,6 +99,7 @@ OPTIONS: T_Options = {
     "display_default_indexes": False,
     "file_cache_maxsize": 128,
     "keep_attrs": "default",
+    "namedarray_dim_mismatch": "warn",
     "netcdf_engine_order": ("netcdf4", "h5netcdf", "scipy"),
     "warn_for_unclosed_files": False,
     "use_bottleneck": False,
@@ -136,6 +139,7 @@ _VALIDATORS = {
     "display_default_indexes": lambda choice: choice in [True, False, "default"],
     "file_cache_maxsize": _positive_integer,
     "keep_attrs": lambda choice: choice in [True, False, "default"],
+    "namedarray_dim_mismatch": lambda value: value in ("warn", "error"),
     "netcdf_engine_order": lambda engines: set(engines) <= _NETCDF_ENGINES,
     "use_bottleneck": lambda value: isinstance(value, bool),
     "use_new_combine_kwarg_defaults": lambda value: isinstance(value, bool),
@@ -347,6 +351,13 @@ class set_options:
         * ``True`` : always keep attrs
         * ``False`` : always discard attrs
         * ``"default"`` : keep attrs only in unambiguous circumstances
+
+    namedarray_dim_mismatch : {"warn", "error"}, default: "warn"
+        What to do when the dim names of an array used to index another array
+        do not line up with the dims being indexed. Numpy only checks shapes
+        (it happily accepts a (3, 1) key against a (3, 3) subspace); this
+        option controls what happens when the dim *names* disagree instead:
+        ``"warn"`` warns, ``"error"`` raises ``ValueError``.
 
     netcdf_engine_order : sequence of {"netcdf4", "h5netcdf", "scipy"}
         Preference order of backend engines to use when reading or writing
