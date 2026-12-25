@@ -7006,9 +7006,10 @@ class DataArray(
         Notes
         -----
         Datetime and cftime coordinates are passed to `func` as float nanoseconds
-        since 1970-01-01, as in :py:meth:`DataArray.polyfit`, and the coefficients
-        refer to that scale. To fit in other units or relative to another origin,
-        convert the coordinate first, e.g. to fit along days since the first time:
+        since 1970-01-01, and timedelta coordinates as float nanoseconds, as in
+        :py:meth:`DataArray.polyfit`, and the coefficients refer to that scale. To fit
+        in other units or relative to another origin, convert the coordinate first,
+        e.g. to fit along days since the first time:
         ``da.curvefit((t - t[0]) / np.timedelta64(1, "D"), func, reduce_dims="time")``
         with ``t = da.time``.
 

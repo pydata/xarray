@@ -972,7 +972,11 @@ def _ensure_numeric(data: Dataset | DataArray) -> Dataset | DataArray:
         elif x.dtype.kind == "m":
             # timedeltas: a plain astype(float) maps NaT to a large sentinel value
             # (e.g. -1.8e19) instead of NaN, so mask those positions back to NaN.
-            return duck_array_ops.astype(x, dtype=float).where(x.notnull())
+            # Scale to ns like datetimes, after the cast so that it can't overflow.
+            ns_per_unit = np.array(1, dtype=x.dtype) / np.timedelta64(1, "ns")
+            return (
+                duck_array_ops.astype(x, dtype=float).where(x.notnull()) * ns_per_unit
+            )
         return x
 
     if isinstance(data, Dataset):
