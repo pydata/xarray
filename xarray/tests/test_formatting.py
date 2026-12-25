@@ -131,6 +131,13 @@ class TestFormatting:
             actual = " ".join(formatting.format_items(item))
             assert expected == actual
 
+    def test_format_items_large_timedelta(self) -> None:
+        import numpy as np
+
+        x = np.array([10**12], dtype="timedelta64[s]")
+        result = " ".join(formatting.format_items(x))
+        assert "11574074" in result
+
     def test_format_array_flat(self) -> None:
         actual = formatting.format_array_flat(np.arange(100), 2)
         expected = "..."

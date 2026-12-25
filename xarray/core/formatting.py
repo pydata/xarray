@@ -213,14 +213,26 @@ def format_items(x):
     if not isinstance(x, PandasExtensionArray) and np.issubdtype(
         x.dtype, np.timedelta64
     ):
-        x = astype(x, dtype="timedelta64[ns]")
-        day_part = x[~pd.isnull(x)].astype("timedelta64[D]").astype("timedelta64[ns]")
-        time_needed = x[~pd.isnull(x)] != day_part
-        day_needed = day_part != np.timedelta64(0, "ns")
-        if array_all(np.logical_not(day_needed)):
-            timedelta_format = "time"
-        elif array_all(np.logical_not(time_needed)):
-            timedelta_format = "date"
+        try:
+            converted = astype(x, dtype="timedelta64[ns]")
+            # Older numpy silently wraps on overflow instead of raising;
+            # detect that here so we fall back to the original array.
+            if not np.array_equal(converted.astype(x.dtype), x, equal_nan=True):
+                raise OverflowError
+            x = converted
+            day_part = (
+                x[~pd.isnull(x)].astype("timedelta64[D]").astype("timedelta64[ns]")
+            )
+            time_needed = x[~pd.isnull(x)] != day_part
+            day_needed = day_part != np.timedelta64(0, "ns")
+            if array_all(np.logical_not(day_needed)):
+                timedelta_format = "time"
+            elif array_all(np.logical_not(time_needed)):
+                timedelta_format = "date"
+        except (OverflowError, ValueError):
+            # Values may exceed the range of nanosecond timedelta64; keep the
+            # original array and the default "datetime" format.
+            pass
 
     formatted = [format_item(xi, timedelta_format) for xi in x]
     return formatted
