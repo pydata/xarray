@@ -150,11 +150,18 @@ def decode_cf_variable(
         array. Passed as an argument because we need to look at the full
         dataset to figure out if this is appropriate.
     use_cftime : bool, optional
-        Whether to decode times to ``cftime.datetime`` objects. Kept for
-        backend compatibility: third-party backends may still declare and
-        forward this keyword even though it is no longer accepted by
-        ``open_dataset`` or ``decode_cf``. Prefer passing a
-        :py:class:`coders.CFDatetimeCoder` instance to ``decode_times``.
+        Only relevant if encoded dates come from a standard calendar
+        (e.g. "gregorian", "proleptic_gregorian", "standard", or not
+        specified).  If None (default), attempt to decode times to
+        ``np.datetime64[ns]`` objects; if this is not possible, decode times to
+        ``cftime.datetime`` objects. If True, always decode times to
+        ``cftime.datetime`` objects, regardless of whether or not they can be
+        represented using ``np.datetime64[ns]`` objects.  If False, always
+        decode times to ``np.datetime64[ns]`` objects; if this is not possible
+        raise an error.
+
+        .. deprecated:: 2025.01.1
+           Please pass a :py:class:`coders.CFDatetimeCoder` instance initialized with ``use_cftime`` to the ``decode_times`` kwarg instead.
     decode_timedelta : None, bool, or CFTimedeltaCoder
         Decode cf timedeltas ("hours") to np.timedelta64.
 
@@ -207,14 +214,28 @@ def decode_cf_variable(
             )
         var = decode_timedelta.decode(var, name=name)
     if decode_times:
+        # remove checks after end of deprecation cycle
         if not isinstance(decode_times, CFDatetimeCoder):
+            if use_cftime is not None:
+                emit_user_level_warning(
+                    "Usage of 'use_cftime' as a kwarg is deprecated. "
+                    "Please pass a 'CFDatetimeCoder' instance initialized "
+                    "with 'use_cftime' to the 'decode_times' kwarg instead.\n"
+                    "Example usage:\n"
+                    "    time_coder = xr.coders.CFDatetimeCoder(use_cftime=True)\n"
+                    "    ds = xr.open_dataset(decode_times=time_coder)\n",
+                    FutureWarning,
+                )
             decode_times = CFDatetimeCoder(use_cftime=use_cftime)
         elif use_cftime is not None:
             raise TypeError(
                 "Usage of 'use_cftime' as a kwarg is not allowed "
                 "if a 'CFDatetimeCoder' instance is passed to "
                 "'decode_times'. Please set 'use_cftime' "
-                "when initializing 'CFDatetimeCoder' instead."
+                "when initializing 'CFDatetimeCoder' instead.\n"
+                "Example usage:\n"
+                "    time_coder = xr.coders.CFDatetimeCoder(use_cftime=True)\n"
+                "    ds = xr.open_dataset(decode_times=time_coder)\n",
             )
         var = decode_times.decode(var, name=name)
 

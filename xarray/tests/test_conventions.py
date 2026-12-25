@@ -628,7 +628,22 @@ class TestDecodeCF:
         with pytest.raises(TypeError, match="use_cftime"):
             conventions.decode_cf(ds, use_cftime=True)  # type: ignore[call-arg]
 
-    def test_decode_cf_variables_use_cftime_backend_compat(self) -> None:
+    @pytest.mark.parametrize(
+        ("use_cftime", "expect_warning", "expected_dtype"),
+        [
+            (None, False, np.dtype("datetime64[ns]")),
+            (False, True, np.dtype("datetime64[ns]")),
+            ({"time": False}, True, np.dtype("datetime64[ns]")),
+            pytest.param(True, True, np.dtype("O"), marks=requires_cftime),
+            pytest.param({"time": True}, True, np.dtype("O"), marks=requires_cftime),
+        ],
+    )
+    def test_decode_cf_variables_use_cftime_backend_compat(
+        self,
+        use_cftime: bool | dict[str, bool] | None,
+        expect_warning: bool,
+        expected_dtype: np.dtype,
+    ) -> None:
         # Third-party backends (e.g. cfgrib) may still declare use_cftime
         # and forward it, including its None default, to
         # decode_cf_variables even though open_dataset/decode_cf no
@@ -640,14 +655,44 @@ class TestDecodeCF:
                 {"units": "days since 2000-01-01"},
             )
         }
-        decoded, _, _ = conventions.decode_cf_variables(
-            dict(variables), {}, use_cftime=None
-        )
+        if expect_warning:
+            with pytest.warns(FutureWarning, match="use_cftime"):
+                decoded, _, _ = conventions.decode_cf_variables(
+                    dict(variables), {}, use_cftime=use_cftime
+                )
+        else:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                decoded, _, _ = conventions.decode_cf_variables(
+                    dict(variables), {}, use_cftime=use_cftime
+                )
+        assert decoded["time"].dtype == expected_dtype
+
+    def test_decode_cf_variables_use_cftime_coder_conflict(self) -> None:
+        variables = {
+            "time": Variable(
+                "time",
+                np.array([1, 2, 3], dtype="int64"),
+                {"units": "days since 2000-01-01"},
+            )
+        }
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            decoded, _, _ = conventions.decode_cf_variables(
+                dict(variables),
+                {},
+                decode_times=CFDatetimeCoder(),
+                use_cftime=None,
+            )
         assert decoded["time"].dtype == np.dtype("datetime64[ns]")
-        decoded, _, _ = conventions.decode_cf_variables(
-            dict(variables), {}, use_cftime=True
-        )
-        assert decoded["time"].dtype == object
+        for use_cftime in (False, True, {"time": False}):
+            with pytest.raises(TypeError, match="CFDatetimeCoder"):
+                conventions.decode_cf_variables(
+                    dict(variables),
+                    {},
+                    decode_times=CFDatetimeCoder(),
+                    use_cftime=use_cftime,
+                )
 
     @requires_scipy
     def test_open_dataset_use_cftime_removed(self, tmp_path: Path) -> None:
