@@ -124,6 +124,10 @@ Bug Fixes
   when called on a node's dataset, e.g. inside
   :py:meth:`DataTree.map_over_datasets` (:issue:`11813`, :pull:`11819`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- Fix :py:meth:`Dataset.reorder_levels` and :py:meth:`DataArray.reorder_levels`
+  raising ``KeyError`` for integer level positions, including negative positions
+  and mixed names and positions, while preserving level-coordinate metadata.
+  By `liliesaredeadly <https://github.com/liliesaredeadly>`_.
 - :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
   dimension coordinate is backed by a pandas extension array, such as
   ``IntervalIndex``, ``CategoricalIndex``, ``PeriodIndex`` or nullable
