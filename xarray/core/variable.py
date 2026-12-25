@@ -117,9 +117,7 @@ class MissingDimensionsError(ValueError):
 
 
 @overload
-def as_variable[V: Variable[Any, Any, Any]](
-    obj: V, name: Hashable = None, auto_convert: bool = True
-) -> V: ...
+def as_variable[V: Variable[Any, Any, Any]](obj: V, name: Hashable = None) -> V: ...
 
 
 @overload
@@ -128,17 +126,14 @@ def as_variable[DimType: Hashable](
     | tuple[Iterable[DimType], Any, AttrsLike]
     | tuple[Iterable[DimType], Any, AttrsLike, Mapping[Any, Any] | None],
     name: Hashable = None,
-    auto_convert: bool = True,
 ) -> Variable[Shape, Any, DimType]: ...
 
 
 @overload
-def as_variable(
-    obj: Any, name: Hashable = None, auto_convert: bool = True
-) -> Variable: ...
+def as_variable(obj: Any, name: Hashable = None) -> Variable: ...
 
 
-def as_variable(obj: Any, name: Hashable = None, auto_convert: bool = True) -> Variable:
+def as_variable(obj: Any, name: Hashable = None) -> Variable:
     """Convert an object into a Variable.
 
     Parameters
@@ -152,15 +147,8 @@ def as_variable(obj: Any, name: Hashable = None, auto_convert: bool = True) -> V
         - If all else fails, attempt to convert the object into a Variable by
           unpacking it into the arguments for creating a new Variable.
     name : str, optional
-        If provided:
-
-        - `obj` can be a 1D array, which is assumed to label coordinate values
-          along a dimension of this given name.
-        - Variables with name matching one of their dimensions are converted
-          into `IndexVariable` objects.
-    auto_convert : bool, optional
-        For internal use only! If True, convert a "dimension" variable into
-        an IndexVariable object (deprecated).
+        If provided, `obj` can be a 1D array, which is assumed to label
+        coordinate values along a dimension of this given name.
 
     Returns
     -------
@@ -226,15 +214,6 @@ def as_variable(obj: Any, name: Hashable = None, auto_convert: bool = True) -> V
             f"Variable {name!r}: unable to convert object into a variable without an "
             f"explicit list of dimensions: {obj!r}"
         )
-
-    if auto_convert and name is not None and name in obj.dims and obj.ndim == 1:
-        # automatically convert the Variable into an Index
-        emit_user_level_warning(
-            f"variable {name!r} with name matching its dimension will not be "
-            "automatically converted into an `IndexVariable` object in the future.",
-            FutureWarning,
-        )
-        obj = obj.to_index_variable()
 
     return obj
 
@@ -1028,7 +1007,7 @@ class Variable(
                 variable = (
                     value
                     if isinstance(value, Variable)
-                    else as_variable(value, name=dim, auto_convert=False)
+                    else as_variable(value, name=dim)
                 )
                 if variable.dims == (dim,):
                     variable = variable.to_index_variable()

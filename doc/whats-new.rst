@@ -105,6 +105,11 @@ Breaking Changes
   since v2022.11.0, now raises a ``TypeError``. Use keyword arguments instead
   (:issue:`11721`, :pull:`12110`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:func:`as_variable` no longer converts a variable whose ``name`` matches its
+  dimension into an :py:class:`IndexVariable`, deprecated since v2024.03.0. Call
+  :py:meth:`Variable.to_index_variable` on the result instead. The internal
+  ``auto_convert`` argument has been removed (:issue:`11721`).
+  By `Jakub Omylak <https://github.com/jomylak>`_.
 
 
 Deprecations
