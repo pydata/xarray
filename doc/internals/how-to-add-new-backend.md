@@ -127,7 +127,6 @@ should implement in its interface the following boolean keyword arguments, calle
 - `mask_and_scale`
 - `decode_times`
 - `decode_timedelta`
-- `use_cftime`
 - `concat_characters`
 - `decode_coords`
 
@@ -292,8 +291,8 @@ one is mandatory.
 
 Decoders can be activated or deactivated using the boolean keywords of
 Xarray {py:meth}`~xarray.open_dataset` signature: `mask_and_scale`,
-`decode_times`, `decode_timedelta`, `use_cftime`,
-`concat_characters`, `decode_coords`.
+`decode_times`, `decode_timedelta`, `concat_characters`,
+`decode_coords`.
 Such keywords are passed to the backend only if the User sets a value
 different from `None`. Note that the backend does not necessarily have to
 implement all the decoders, but it shall declare in its `open_dataset`

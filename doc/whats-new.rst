@@ -42,6 +42,12 @@ New Features
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
+- The ``use_cftime`` keyword argument of :py:func:`open_dataset`,
+  :py:func:`open_dataarray`, :py:func:`open_datatree`, :py:func:`open_groups`,
+  :py:func:`open_zarr` and :py:func:`decode_cf`, deprecated since v2025.01.1,
+  has been removed. Pass ``decode_times=CFDatetimeCoder(use_cftime=...)``
+  instead (:issue:`11721`).
+  By `Waseem Mushtaq <https://github.com/waseem1302-x>`_.
 - Supplying chunks as a dimension-ordered tuple or list to
   :py:meth:`Dataset.chunk` or :py:meth:`DataArray.chunk`, deprecated since
   v2023.11.0, now raises a ``TypeError``. Use a dict with dimension names as

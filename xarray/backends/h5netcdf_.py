@@ -568,7 +568,6 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         concat_characters=True,
         decode_coords=True,
         drop_variables: str | Iterable[str] | None = None,
-        use_cftime=None,
         decode_timedelta=None,
         format="NETCDF4",
         group=None,
@@ -607,7 +606,6 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
                 concat_characters=concat_characters,
                 decode_coords=decode_coords,
                 drop_variables=drop_variables,
-                use_cftime=use_cftime,
                 decode_timedelta=decode_timedelta,
             )
 
@@ -623,7 +621,6 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         concat_characters=True,
         decode_coords=True,
         drop_variables: str | Iterable[str] | None = None,
-        use_cftime=None,
         decode_timedelta=None,
         format="NETCDF4",
         group: str | None = None,
@@ -642,7 +639,6 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
             concat_characters=concat_characters,
             decode_coords=decode_coords,
             drop_variables=drop_variables,
-            use_cftime=use_cftime,
             decode_timedelta=decode_timedelta,
             format=format,
             group=group,
@@ -667,7 +663,6 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         concat_characters=True,
         decode_coords=True,
         drop_variables: str | Iterable[str] | None = None,
-        use_cftime=None,
         decode_timedelta=None,
         format="NETCDF4",
         group: str | None = None,
@@ -720,7 +715,6 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
                         concat_characters=concat_characters,
                         decode_coords=decode_coords,
                         drop_variables=drop_variables,
-                        use_cftime=use_cftime,
                         decode_timedelta=decode_timedelta,
                     )
 
