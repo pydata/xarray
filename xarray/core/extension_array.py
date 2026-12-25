@@ -283,9 +283,7 @@ class PandasExtensionArray[T_ExtensionArray: pd.api.extensions.ExtensionArray](
             # and unpack single-element tuples (pyarrow arrays reject 1-tuples).
             ellipsis_count = sum(k is Ellipsis for k in key)
             if ellipsis_count > 1:
-                raise IndexError(
-                    "an index can only have a single ellipsis ('...')"
-                )
+                raise IndexError("an index can only have a single ellipsis ('...')")
             if ellipsis_count == 1:
                 key = tuple(slice(None) if k is Ellipsis else k for k in key)
                 # For 1D, (index, Ellipsis)/(Ellipsis, index) expands to a form
@@ -300,9 +298,17 @@ class PandasExtensionArray[T_ExtensionArray: pd.api.extensions.ExtensionArray](
                             or (isinstance(k, bool) and not isinstance(k, np.ndarray))
                         )
 
-                    if isinstance(k1, slice) and k1 == slice(None) and not _is_newaxis(k0):
+                    if (
+                        isinstance(k1, slice)
+                        and k1 == slice(None)
+                        and not _is_newaxis(k0)
+                    ):
                         key = (k0,)
-                    elif isinstance(k0, slice) and k0 == slice(None) and not _is_newaxis(k1):
+                    elif (
+                        isinstance(k0, slice)
+                        and k0 == slice(None)
+                        and not _is_newaxis(k1)
+                    ):
                         key = (k1,)
             if len(key) == 1:
                 (key,) = key
