@@ -234,6 +234,14 @@ class TestOps:
         assert isinstance(extension_duck_array[0:2], PandasExtensionArray)
         assert extension_duck_array[0] == categorical1[0]
         assert isinstance(extension_duck_array[0], PandasExtensionArray)
+        assert extension_duck_array[(0, Ellipsis)] == categorical1[0]
+        assert isinstance(extension_duck_array[(0, Ellipsis)], PandasExtensionArray)
+        assert (
+            extension_duck_array[(slice(0, 2), Ellipsis)] == categorical1[0:2]
+        ).all()
+        assert isinstance(
+            extension_duck_array[(slice(0, 2), Ellipsis)], PandasExtensionArray
+        )
         mask = [True, False, True, False, True]
         assert (extension_duck_array[mask] == categorical1[mask]).all()
 
@@ -1320,3 +1328,82 @@ def test_extension_array_attr():
     wrapped = PandasExtensionArray(interval_array)  # type: ignore[arg-type]
     assert_array_equal(wrapped.left, interval_array.left, strict=True)
     assert wrapped.closed == interval_array.closed
+
+
+def test_extension_array_scalar_indexing() -> None:
+    da = DataArray(pd.Categorical(["a", "b", "c"]), dims="x")
+    for item in (da.isel(x=0), da.isel(x=DataArray(0))):
+        assert item.dims == ()
+        assert item.ndim == 0
+        assert item.item() == "a"
+        assert "a" in repr(item)
+        assert "a" in str(item)
+
+    df = pd.DataFrame(
+        {
+            "cat": pd.Categorical(["a", "b"]),
+            "interval": pd.IntervalIndex.from_breaks([0, 1, 2]),
+            "period": pd.period_range("2020-01", periods=2, freq="M"),
+            "int64": pd.array([1, pd.NA], dtype="Int64"),
+        }
+    )
+    ds = Dataset.from_dataframe(df)
+    for col in df.columns:
+        for i in range(len(df)):
+            scalar = ds[col].isel(index=i)
+            assert scalar.dims == ()
+            assert scalar.ndim == 0
+            repr(scalar)
+            str(scalar)
+            if col == "int64" and i == 1:
+                assert scalar.item() is pd.NA
+            else:
+                assert scalar.item() == df[col].iloc[i]
+
+
+def test_extension_array_ellipsis_expansion() -> None:
+    arr = pd.Categorical(["a", "b", "c"])
+    pe = PandasExtensionArray(arr)
+    assert pe[(Ellipsis, None)].shape == (3, 1)
+    assert pe[(None, Ellipsis, None)].shape == (1, 3, 1)
+    assert pe[(Ellipsis, True)].shape == (3, 1)
+    with pytest.raises(IndexError, match="single ellipsis"):
+        pe[(Ellipsis, Ellipsis)]
+
+
+def test_extension_array_arrow_timestamp_scalar_indexing() -> None:
+    pa = pytest.importorskip("pyarrow")
+    data = pd.array(
+        pd.to_datetime(["2020-01-01", None]),
+        dtype=pd.ArrowDtype(pa.timestamp("ns")),
+    )
+    da = DataArray(data, dims="x")
+    assert da.isel(x=0).dtype == np.dtype("datetime64[ns]")
+    assert da.isel(x=0).values == np.datetime64("2020-01-01", "ns")
+    assert np.isnat(da.isel(x=1).values)
+    assert pd.isna(da.isel(x=1).item())
+
+
+def test_extension_array_arrow_duration_scalar_indexing() -> None:
+    pa = pytest.importorskip("pyarrow")
+    data = pd.array(
+        pd.to_timedelta(["1D", None]),
+        dtype=pd.ArrowDtype(pa.duration("ns")),
+    )
+    da = DataArray(data, dims="x")
+    assert da.isel(x=0).dtype == np.dtype("timedelta64[ns]")
+    assert da.isel(x=0).values == np.timedelta64(1, "D")
+    assert np.isnat(da.isel(x=1).values)
+    assert pd.isna(da.isel(x=1).item())
+
+
+def test_extension_array_2d_vectorized_indexing_preserves_precision() -> None:
+    values = pd.array([2**62 + 1, pd.NA, 2**62 + 3], dtype="Int64")
+    da = DataArray(values, dims="x")
+    idx = DataArray([[0, 1], [2, 0]], dims=("y", "z"))
+    actual = da.isel(x=idx)
+    assert actual.shape == (2, 2)
+    assert actual.values[0, 0] == 2**62 + 1
+    assert pd.isna(actual.values[0, 1])
+    assert actual.values[1, 0] == 2**62 + 3
+    assert actual.values[1, 1] == 2**62 + 1
