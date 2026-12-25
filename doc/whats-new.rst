@@ -373,6 +373,9 @@ Documentation
   existing dimensions, and fix a docstring example that omitted
   ``combine="nested"`` (:issue:`3158`, :pull:`12059`).
   By `Bhavagna Sai Mallipeddi <https://github.com/MBS-V>`_.
+- Add an example to the docstrings of :py:meth:`DataArray.astype` and
+  :py:meth:`Dataset.astype` (:issue:`5816`, :pull:`12147`).
+  By `Om Satpute <https://github.com/omsatpute61-afk>`_.
 
 
 Performance
