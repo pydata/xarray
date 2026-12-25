@@ -9401,7 +9401,7 @@ def test_reorder_levels_positions(
     as_dataset: bool, use_mapping: bool, order: list[int | str]
 ) -> None:
     index = pd.MultiIndex.from_product(
-        [["a", "b"], np.array([1, 2], dtype="int16")], names=["letter", "number"]
+        [["a", "b"], pd.Index([1, 2], dtype="int16")], names=["letter", "number"]
     )
     array = DataArray(
         [10, 20, 30, 40],
