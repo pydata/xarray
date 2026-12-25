@@ -438,6 +438,18 @@ class DataWithCoords(AttrAccessMixin):
         See Also
         --------
         numpy.squeeze
+
+        Examples
+        --------
+        >>> temperatures = xr.DataArray([[32, 29, 35]], dims=("day", "city"))
+        >>> temperatures
+        <xarray.DataArray (day: 1, city: 3)> Size: 24B
+        array([[32, 29, 35]])
+        Dimensions without coordinates: day, city
+        >>> temperatures.squeeze()
+        <xarray.DataArray (city: 3)> Size: 24B
+        array([32, 29, 35])
+        Dimensions without coordinates: city
         """
         dims = get_squeeze_dims(self, dim, axis)
         return self.isel(dict.fromkeys(dims, 0), drop=drop)
