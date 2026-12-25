@@ -635,13 +635,15 @@ class DataWithCoords(AttrAccessMixin):
         """
         from xarray.core.coordinates import Coordinates
 
-        coords_combined = either_dict_or_kwargs(coords, coords_kwargs, "assign_coords")
         data = self.copy(deep=False)
 
         results: Coordinates | dict[Hashable, Any]
-        if isinstance(coords, Coordinates):
+        if isinstance(coords, Coordinates) and not coords_kwargs:
             results = coords
         else:
+            coords_combined = either_dict_or_kwargs(
+                coords, coords_kwargs, "assign_coords"
+            )
             results = self._calc_assign_results(coords_combined)
 
         data.coords.update(results)
