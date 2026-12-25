@@ -383,7 +383,7 @@ Bug Fixes
   raise a ``ValueError`` if a variable would become a scalar with the same name as
   a remaining dimension, as they already did with a ``DataArray`` indexer. The
   invalid result could be written to a file that xarray could not open again
-  (:issue:`10806`).
+  (:issue:`10806`, :pull:`12174`).
   By `Krish Joshi <https://github.com/Supposeduck30>`_.
 
 
