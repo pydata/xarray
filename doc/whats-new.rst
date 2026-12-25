@@ -46,7 +46,8 @@ Breaking Changes
   now promote a variable to a coordinate when its name matches a dimension
   without an existing same-named coordinate, consistent with Dataset
   construction. This prevents changes in variable classification after a
-  NetCDF round-trip. Use a different name to retain a data variable
+  NetCDF round-trip. The promoted coordinate receives a default index only
+  when it is one-dimensional. Use a different name to retain a data variable
   (:issue:`4512`).
   By `Nikolaos Karkanis <https://github.com/nick-kar>`_.
 - Supplying chunks as a dimension-ordered tuple or list to
