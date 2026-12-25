@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import warnings
+from datetime import datetime
 from itertools import product, starmap
 from typing import Literal
 
@@ -334,6 +335,22 @@ def test_to_cftime_datetime(calendar, argument, expected_date_args):
         argument = date_type(*argument)
     result = to_cftime_datetime(argument, calendar=calendar)
     assert result == expected
+
+
+@pytest.mark.parametrize("datetime_type", [datetime, pd.Timestamp])
+def test_to_cftime_datetime_from_datetime(calendar, datetime_type) -> None:
+    # 2000-02-27 is a Sunday, i.e. has a non-zero weekday
+    args = (2000, 2, 27, 1, 2, 3, 250000)
+    result = to_cftime_datetime(datetime_type(*args), calendar=calendar)
+    expected = get_date_type(calendar)(*args)
+    assert result == expected
+    assert type(result) is type(expected)
+
+
+def test_to_cftime_datetime_from_datetime_no_calendar() -> None:
+    result = to_cftime_datetime(datetime(2000, 2, 27))
+    assert result.calendar == "proleptic_gregorian"
+    assert result.microsecond == 0
 
 
 def test_to_cftime_datetime_error_no_calendar():
@@ -1670,3 +1687,17 @@ def test_offset_day_option_end_accounts_for_has_year_zero(has_year_zero):
         assert result.day == 28
     else:
         assert result.day == 29
+
+
+@pytest.mark.parametrize("datetime_type", [datetime, pd.Timestamp])
+def test_date_range_datetime_bounds(calendar, datetime_type) -> None:
+    # from a Sunday to a Saturday, spanning the end of February
+    start, end = datetime_type(2000, 2, 27), datetime_type(2000, 3, 11)
+    expected = date_range(
+        "2000-02-27", "2000-03-11", calendar=calendar, use_cftime=True
+    )
+    for bounds in [(start, end), (start, "2000-03-11"), ("2000-02-27", end)]:
+        actual = date_range(*bounds, calendar=calendar, use_cftime=True)
+        assert isinstance(actual, CFTimeIndex)
+        assert actual.calendar == expected.calendar
+        np.testing.assert_array_equal(actual, expected)
