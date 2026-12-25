@@ -117,6 +117,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Plotting a 2D variable (for example with :py:meth:`DataArray.plot.pcolormesh`
+  or :py:meth:`~xarray.plot.FacetGrid.map_dataarray`) with a scalar coordinate
+  for ``x`` or ``y`` now raises an informative ``ValueError`` listing the valid
+  coordinates, instead of ``IndexError: tuple index out of range``
+  (:issue:`7333`). By `Arui <https://github.com/Aruill>`_.
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
