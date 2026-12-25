@@ -370,6 +370,12 @@ Bug Fixes
   absolute times is not meaningful, instead of an ``AttributeError``
   (:issue:`12062`, :pull:`12064`).
   By `Waseem Mushtaq <https://github.com/waseem1302-x>`_.
+- Decoding floating point timedeltas with fractional values in units of
+  ``seconds``, ``milliseconds`` or ``microseconds`` no longer modifies the
+  encoded values in place. Previously, repeated access to the lazily decoded
+  values of an in-memory variable gave different results, and read-only data
+  raised ``ValueError: output array is read-only`` (:pull:`11906`).
+  By `Prawal Pokharel <https://github.com/prawalpokharel>`_.
 - Closing a memory-mapped file opened with ``engine="scipy"`` in another thread, e.g.
   when it is evicted from the file cache while dask reads other files, no longer
   raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
