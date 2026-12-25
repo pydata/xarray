@@ -2679,7 +2679,7 @@ class Dataset(
 
         Parameters
         ----------
-        chunks : int, tuple of int, "auto", "preserve" or mapping of hashable to int or a Resampler, optional
+        chunks : int, "auto", "preserve" or mapping of hashable to int or a Resampler, optional
             Chunk sizes along each dimension, e.g., ``5``, ``"auto"``, or
             ``{"x": 5, "y": 5}`` or ``{"x": 5, "time": TimeResampler(freq="YE")}`` or
             ``{"time": SeasonResampler(["DJF", "MAM", "JJA", "SON"])}``.
@@ -2743,19 +2743,25 @@ class Dataset(
         """
         from xarray.groupers import Resampler
 
-        if chunks is None and not chunks_kwargs:
-            raise TypeError("chunks=None is not supported. Use chunks={} instead.")
         chunks_mapping: Mapping[Any, Any]
-        if not isinstance(chunks, Mapping) and chunks is not None:
-            if isinstance(chunks, tuple | list):
-                utils.emit_user_level_warning(
-                    "Supplying chunks as dimension-order tuples is deprecated. "
-                    "It will raise an error in the future. Instead use a dict with dimensions as keys.",
-                    category=FutureWarning,
-                )
-            chunks_mapping = dict.fromkeys(self.dims, chunks)
-        else:
+        if isinstance(chunks, Mapping):
             chunks_mapping = either_dict_or_kwargs(chunks, chunks_kwargs, "chunk")
+        elif isinstance(chunks, str | Number | Resampler):
+            chunks_mapping = dict.fromkeys(self.dims, chunks)
+        elif chunks is None:
+            raise TypeError("chunks=None is not supported. Use chunks={} instead.")
+        elif isinstance(chunks, tuple | list):
+            raise TypeError(
+                "Supplying chunks as a dimension-ordered tuple or list is not "
+                "supported. Use a dict with dimension names as keys instead, "
+                "e.g. chunks={'x': 5, 'y': 5}."
+            )
+        else:
+            raise TypeError(
+                f"invalid type for chunks: {type(chunks)}. Only mappings and "
+                'single chunk specifications (e.g. 5 or "auto") to be applied '
+                "to every dimension are supported."
+            )
 
         bad_dims = chunks_mapping.keys() - self.sizes.keys()
         if bad_dims:
@@ -9192,7 +9198,12 @@ class Dataset(
             result = result._integrate_one(c, datetime_unit=datetime_unit)
         return result
 
-    def _integrate_one(self, coord, datetime_unit=None, cumulative=False):
+    def _integrate_one(
+        self,
+        coord: Hashable,
+        datetime_unit: DatetimeUnitOptions | None = None,
+        cumulative: bool = False,
+    ) -> Self:
         if coord not in self.variables and coord not in self.dims:
             variables_and_dims = tuple(set(self.variables.keys()).union(self.dims))
             raise ValueError(
@@ -9209,7 +9220,9 @@ class Dataset(
         dim = coord_var.dims[0]
         if _contains_datetime_like_objects(coord_var):
             if coord_var.dtype.kind in "mM" and datetime_unit is None:
-                datetime_unit, _ = np.datetime_data(coord_var.dtype)
+                datetime_unit = cast(
+                    "DatetimeUnitOptions", np.datetime_data(coord_var.dtype)[0]
+                )
             elif datetime_unit is None:
                 datetime_unit = "s"  # Default to seconds for cftime objects
             coord_var = coord_var._replace(
@@ -9226,7 +9239,21 @@ class Dataset(
             elif k in self.data_vars and dim in v.dims:
                 coord_data = to_like_array(coord_var.data, like=v.data)
                 if _contains_datetime_like_objects(v):
-                    v = datetime_to_numeric(v, datetime_unit=datetime_unit)
+                    if v.dtype.kind == "m":
+                        # Convert timedelta data to numeric values without
+                        # subtracting an offset, which would change the
+                        # integral (unlike a derivative).
+                        v = v._to_numeric(
+                            offset=np.zeros((), dtype=v.dtype),
+                            datetime_unit=datetime_unit,
+                        )
+                    else:
+                        raise TypeError(
+                            f"Cannot integrate variable {k!r} with dtype "
+                            f"{v.dtype}: the integral of absolute times is "
+                            "not meaningful. Convert the data to timedelta64 "
+                            "first, e.g. by subtracting a reference time."
+                        )
                 elif v.dtype.kind in "biu":
                     # adding neighbouring samples would overflow, or act as
                     # logical or for bool (GH12031)
@@ -9235,7 +9262,7 @@ class Dataset(
                     integ = duck_array_ops.cumulative_trapezoid(
                         v.data, coord_data, axis=v.get_axis_num(dim)
                     )
-                    v_dims = v.dims
+                    v_dims: list[Hashable] = list(v.dims)
                 else:
                     integ = duck_array_ops.trapz(
                         v.data, coord_data, axis=v.get_axis_num(dim)
