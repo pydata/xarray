@@ -379,6 +379,12 @@ Bug Fixes
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- :py:func:`date_range` now respects ``calendar`` when ``start`` or ``end`` is a
+  ``datetime.datetime`` or :py:class:`pandas.Timestamp`. Previously the result
+  always used the ``"proleptic_gregorian"`` calendar if it consisted of cftime
+  objects, and its microseconds were replaced by the day of the week
+  (:pull:`12186`).
+  By `Tushar Sharma <https://github.com/tushar-mahalya>`_.
 
 
 Documentation
