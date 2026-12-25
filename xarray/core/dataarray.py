@@ -4400,6 +4400,7 @@ class DataArray(
         compute: bool = True,
         invalid_netcdf: bool = False,
         auto_complex: bool | None = None,
+        region: Mapping[Any, slice | Literal["auto"]] | Literal["auto"] | None = None,
     ) -> memoryview: ...
 
     # compute=False returns dask.Delayed
@@ -4417,6 +4418,7 @@ class DataArray(
         compute: Literal[False],
         invalid_netcdf: bool = False,
         auto_complex: bool | None = None,
+        region: Mapping[Any, slice | Literal["auto"]] | Literal["auto"] | None = None,
     ) -> Delayed: ...
 
     # default return None
@@ -4433,6 +4435,7 @@ class DataArray(
         compute: Literal[True] = True,
         invalid_netcdf: bool = False,
         auto_complex: bool | None = None,
+        region: Mapping[Any, slice | Literal["auto"]] | Literal["auto"] | None = None,
     ) -> None: ...
 
     # if compute cannot be evaluated at type check time
@@ -4450,6 +4453,7 @@ class DataArray(
         compute: bool = True,
         invalid_netcdf: bool = False,
         auto_complex: bool | None = None,
+        region: Mapping[Any, slice | Literal["auto"]] | Literal["auto"] | None = None,
     ) -> Delayed | None: ...
 
     def to_netcdf(
@@ -4464,6 +4468,7 @@ class DataArray(
         compute: bool = True,
         invalid_netcdf: bool = False,
         auto_complex: bool | None = None,
+        region: Mapping[Any, slice | Literal["auto"]] | Literal["auto"] | None = None,
     ) -> memoryview | Delayed | None:
         """Write DataArray contents to a netCDF file.
 
@@ -4534,6 +4539,26 @@ class DataArray(
             Only valid along with ``engine="h5netcdf"``. If True, allow writing
             hdf5 files which are invalid netcdf as described in
             https://github.com/h5netcdf/h5netcdf.
+        region : dict or "auto", optional
+            Mapping from dimension names to integer slices or ``"auto"``, giving the
+            region of the variables of an existing file in which to write the values
+            of this array. For example, ``{"x": slice(0, 1000)}`` writes to
+            ``0:1000`` along ``x``. ``"auto"`` finds the slice by matching the index
+            of this array with the coordinate in the file. A single
+            ``region="auto"`` does this for all dimensions.
+
+            To create a file to fill in with ``region``, use a separate call to
+            ``to_netcdf()`` with dask arrays and ``compute=False``. This needs
+            ``engine="netcdf4"`` or ``engine="h5netcdf"``.
+
+            - ``mode="a"`` is required, and ``encoding`` and ``unlimited_dims``
+              cannot be set.
+            - All variables must already exist in the file, and must have at least
+              one dimension in common with the region.
+            - Values are encoded like the existing variables. Dimensions, indexes
+              and attributes in the file are not modified.
+            - Writing to one file from several processes at the same time is not
+              safe, even if the regions do not overlap.
 
         Returns
         -------
@@ -4584,6 +4609,7 @@ class DataArray(
             multifile=False,
             invalid_netcdf=invalid_netcdf,
             auto_complex=auto_complex,
+            region=region,
         )
 
     # compute=True (default) returns ZarrStore

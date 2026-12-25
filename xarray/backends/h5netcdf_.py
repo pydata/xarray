@@ -3,7 +3,7 @@ from __future__ import annotations
 import functools
 import io
 import os
-from collections.abc import Iterable
+from collections.abc import Hashable, Iterable, Mapping
 from typing import TYPE_CHECKING, Any, Self, cast, override
 
 import numpy as np
@@ -158,6 +158,27 @@ class H5NetCDFStore(WritableCFDataStore):
         self.is_remote = is_remote_uri(self._filename)
         self.lock = ensure_lock(lock)
         self.autoclose = autoclose
+
+    @override
+    def _prepare_region_write(
+        self,
+        name: Hashable,
+        var: Variable,
+        existing: Variable,
+        region: Mapping[Any, slice],
+    ) -> tuple[Any, Any, tuple[slice, ...]]:
+        # h5netcdf ignores the key when it writes characters to these files (see
+        # https://github.com/h5netcdf/h5netcdf/issues/354), which overwrites the
+        # values outside of the region
+        if (
+            existing.dtype.kind == "S"
+            and find_root_and_group(self.ds)[0].data_model == "NETCDF4_CLASSIC"
+        ):
+            raise NotImplementedError(
+                f"cannot write a region of the string variable {name!r} in a "
+                "NETCDF4_CLASSIC file with engine='h5netcdf', use engine='netcdf4'"
+            )
+        return super()._prepare_region_write(name, var, existing, region)
 
     @override
     def get_child_store(self, group: str) -> Self:

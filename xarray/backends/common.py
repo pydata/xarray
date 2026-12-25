@@ -14,6 +14,7 @@ from typing import (
     TYPE_CHECKING,
     Any,
     ClassVar,
+    Literal,
     Self,
     Union,
     overload,
@@ -23,10 +24,15 @@ from typing import (
 import numpy as np
 import pandas as pd
 
-from xarray.coding import strings, variables
+from xarray.coding import strings, times, variables
 from xarray.coding.variables import SerializationWarning
-from xarray.conventions import cf_encoder
+from xarray.conventions import (
+    _update_bounds_attributes,
+    cf_encoder,
+    decode_cf_variable,
+)
 from xarray.core import indexing
+from xarray.core.common import _contains_datetime_like_objects, full_like
 from xarray.core.datatree import DataTree, Variable
 from xarray.core.types import ReadBuffer
 from xarray.core.utils import (
@@ -494,6 +500,89 @@ def _attribute_note(name: Hashable, value: Any) -> str:
     return f"Raised while setting attribute {name!r} with value {reprlib.repr(value)}"
 
 
+def validate_and_autodetect_region(
+    ds: Dataset,
+    region: Mapping[Any, slice | Literal["auto"]] | Literal["auto"],
+    open_store_variable: Callable[[Hashable], Variable],
+    func_name: str,
+) -> dict[Hashable, slice]:
+    """Check ``region`` against ``ds`` and resolve ``"auto"`` to integer slices."""
+    if region == "auto":
+        region = dict.fromkeys(ds.dims, "auto")
+
+    if not isinstance(region, dict):
+        raise TypeError(f"``region`` must be a dict, got {type(region)}")
+
+    region = {
+        dim: _autodetect_region_slice(ds, dim, open_store_variable)
+        if val == "auto"
+        else val
+        for dim, val in region.items()
+    }
+
+    for k, v in region.items():
+        if k not in ds.dims:
+            raise ValueError(
+                f"all keys in ``region`` are not in Dataset dimensions, got "
+                f"{list(region)} and {list(ds.dims)}"
+            )
+        if not isinstance(v, slice):
+            raise TypeError(
+                f"all values in ``region`` must be slice objects, got region={region}"
+            )
+        if v.step not in {1, None}:
+            raise ValueError(
+                "step on all slices in ``region`` must be 1 or None, got "
+                f"region={region}"
+            )
+
+    non_matching_vars = [
+        k for k, v in ds.variables.items() if not set(region).intersection(v.dims)
+    ]
+    if region and non_matching_vars:
+        raise ValueError(
+            f"when setting `region` explicitly in {func_name}(), all "
+            f"variables in the dataset to write must have at least "
+            f"one dimension in common with the region's dimensions "
+            f"{list(region.keys())}, but that is not "
+            f"the case for some variables here. To drop these variables "
+            f"from this dataset before exporting, write: "
+            f".drop_vars({non_matching_vars!r})"
+        )
+
+    return region
+
+
+def _autodetect_region_slice(
+    ds: Dataset,
+    dim: Hashable,
+    open_store_variable: Callable[[Hashable], Variable],
+) -> slice:
+    if dim not in ds._variables:
+        # unindexed dimension
+        return slice(0, ds.sizes[dim])
+
+    variable = decode_cf_variable(dim, open_store_variable(dim).compute())
+    assert variable.dims == (dim,)
+    index = pd.Index(variable.data)
+    idxs = index.get_indexer(ds[dim].data)
+    if (idxs == -1).any():
+        raise KeyError(
+            f"Not all values of coordinate '{dim}' in the new array were"
+            " found in the original store. Writing to a region"
+            " requires that no dimensions or metadata are changed by the write."
+        )
+
+    if (np.diff(idxs) != 1).any():
+        raise ValueError(
+            f"The auto-detected region of coordinate '{dim}' for writing new data"
+            " to the original store had non-contiguous indices. Writing to a"
+            " region requires that the new data constitute a contiguous subset"
+            " of the original store."
+        )
+    return slice(idxs[0], idxs[-1] + 1)
+
+
 class AbstractWritableDataStore(AbstractDataStore):
     __slots__ = ()
 
@@ -798,6 +887,129 @@ class WritableCFDataStore(AbstractWritableDataStore):
             k: ensure_dtype_not_object(v, name=k) for k, v in variables.items()
         }
         return super().encode(variables, attributes)
+
+    def store_region(
+        self,
+        dataset: Dataset,
+        region: Mapping[Any, slice | Literal["auto"]] | Literal["auto"],
+        writer: ArrayWriter,
+    ) -> None:
+        """Write a dataset into a region of variables that already exist.
+
+        Only array values are written, encoded like the existing variables. The
+        dimensions and attributes of the store are never modified.
+        """
+        existing = dict(self.load()[0])
+        region = validate_and_autodetect_region(
+            dataset, region, existing.__getitem__, "to_netcdf"
+        )
+        # can't modify indexes with region writes
+        dataset = dataset.drop_vars(dataset.indexes)
+
+        if new_names := [k for k in dataset.variables if k not in existing]:
+            raise ValueError(
+                f"dataset contains non-pre-existing variables {new_names!r}, "
+                "which is not allowed when setting ``region`` in to_netcdf()"
+            )
+
+        # bounds variables take their time units from the variable they belong to
+        _update_bounds_attributes(existing)
+
+        # prepare all variables first, so that an error leaves the store unchanged
+        writes = [
+            self._prepare_region_write(name, var, existing[name], region)
+            for name, var in dataset.variables.items()
+        ]
+        for source, target, key in writes:
+            writer.add(source, target, key)
+
+    def _prepare_region_write(
+        self,
+        name: Hashable,
+        var: Variable,
+        existing: Variable,
+        region: Mapping[Any, slice],
+    ) -> tuple[Any, Any, tuple[slice, ...]]:
+        # Times are not decoded, because that reads values which may not have been
+        # written yet. Only their units and calendar are needed.
+        decoded = decode_cf_variable(name, existing, decode_times=False)
+
+        if set(var.dims) != set(decoded.dims):
+            raise ValueError(
+                f"variable {name!r} already exists with different dimension names "
+                f"{decoded.dims} != {var.dims}"
+            )
+        var = var.transpose(*decoded.dims)
+
+        # normalize the slices, because dask does not support negative ones here
+        key = tuple(
+            slice(*region.get(dim, slice(None)).indices(size))
+            for dim, size in decoded.sizes.items()
+        )
+        region_shape = tuple(len(range(s.start, s.stop)) for s in key)
+        if var.shape != region_shape:
+            raise ValueError(
+                f"variable {name!r} has shape {var.shape} along dimensions "
+                f"{var.dims}, but the region to write has shape {region_shape}"
+            )
+
+        encoding = decoded.encoding
+        encoding.pop("char_dim_name", None)
+        units = None
+        if _contains_datetime_like_objects(var):
+            units = decoded.attrs.get("units")
+            if units is None:
+                raise ValueError(
+                    f"cannot write {var.dtype} values to variable {name!r}, which "
+                    "already exists without time units"
+                )
+            if "since" in units:
+                units = times._cleanup_netcdf_time_units(units)
+                encoding["calendar"] = decoded.attrs.get("calendar", "standard")
+            encoding["units"] = units
+
+        var = var.copy(deep=False)
+        var.encoding = encoding
+        encoded = self.encode({name: var}, {})[0][name]
+
+        # eagerly encoded times get other units if the existing ones do not fit
+        if units is not None and encoded.attrs["units"] not in {units, units.encode()}:
+            raise ValueError(
+                f"values of variable {name!r} cannot be represented as "
+                f"{existing.dtype} with the units {units!r} of the existing variable"
+            )
+
+        if encoded.ndim != existing.ndim:
+            raise ValueError(
+                f"cannot write {var.dtype} values to variable {name!r}, which "
+                f"already exists with dtype {existing.dtype}"
+            )
+        if (
+            var.dtype.kind in "iu"
+            and encoded.dtype.kind in "iu"
+            and not is_chunked_array(var._data)
+            and not {"scale_factor", "add_offset", "_Unsigned"} & existing.attrs.keys()
+            and not np.array_equal(encoded.values, var.values)
+        ):
+            raise ValueError(
+                f"values of variable {name!r} do not fit in the {existing.dtype} "
+                "dtype of the existing variable"
+            )
+        if encoded.ndim > len(key):
+            # strings are stored as fixed-width character arrays
+            char_dim = encoded.dims[-1]
+            padding = existing.shape[-1] - encoded.shape[-1]
+            if padding < 0:
+                raise ValueError(
+                    f"strings of variable {name!r} are too long for the existing "
+                    f"variable: {encoded.shape[-1]} > {existing.shape[-1]}"
+                )
+            if padding:
+                empty = full_like(encoded.isel({char_dim: [0] * padding}), b"")
+                encoded = Variable.concat([encoded, empty], dim=char_dim)
+            key += (slice(0, existing.shape[-1]),)
+
+        return encoded.data, existing._data.array, key  # type: ignore[union-attr]
 
 
 class BackendEntrypoint:

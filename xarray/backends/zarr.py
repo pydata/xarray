@@ -8,7 +8,6 @@ from collections.abc import Hashable, Iterable, Mapping
 from typing import TYPE_CHECKING, Any, Literal, Self, cast, override
 
 import numpy as np
-import pandas as pd
 
 from xarray import coding, conventions
 from xarray.backends.chunks import grid_rechunk, validate_grid_chunks_alignment
@@ -22,6 +21,7 @@ from xarray.backends.common import (
     _normalize_path,
     datatree_from_dict_with_io_cleanup,
     ensure_dtype_not_object,
+    validate_and_autodetect_region,
 )
 from xarray.backends.store import StoreBackendEntrypoint
 from xarray.conventions import ZARR_CODERS
@@ -1429,89 +1429,22 @@ class ZarrStore(AbstractWritableDataStore):
         if self._close_store_on_close:
             self.zarr_group.store.close()
 
-    def _auto_detect_regions(self, ds, region):
-        for dim, val in region.items():
-            if val != "auto":
-                continue
-
-            if dim not in ds._variables:
-                # unindexed dimension
-                region[dim] = slice(0, ds.sizes[dim])
-                continue
-
-            variable = conventions.decode_cf_variable(
-                dim, self.open_store_variable(dim).compute()
-            )
-            assert variable.dims == (dim,)
-            index = pd.Index(variable.data)
-            idxs = index.get_indexer(ds[dim].data)
-            if (idxs == -1).any():
-                raise KeyError(
-                    f"Not all values of coordinate '{dim}' in the new array were"
-                    " found in the original store. Writing to a zarr region slice"
-                    " requires that no dimensions or metadata are changed by the write."
-                )
-
-            if (np.diff(idxs) != 1).any():
-                raise ValueError(
-                    f"The auto-detected region of coordinate '{dim}' for writing new data"
-                    " to the original store had non-contiguous indices. Writing to a zarr"
-                    " region slice requires that the new data constitute a contiguous subset"
-                    " of the original store."
-                )
-            region[dim] = slice(idxs[0], idxs[-1] + 1)
-        return region
-
     def _validate_and_autodetect_region(self, ds: Dataset) -> Dataset:
         if self._write_region is None:
             return ds
 
         region = self._write_region
 
-        if region == "auto":
-            region = dict.fromkeys(ds.dims, "auto")
-
-        if not isinstance(region, dict):
-            raise TypeError(f"``region`` must be a dict, got {type(region)}")
-        if any(v == "auto" for v in region.values()):
-            if self._mode not in ["r+", "a"]:
-                raise ValueError(
-                    f"``mode`` must be 'r+' or 'a' when using ``region='auto'``, got {self._mode!r}"
-                )
-            region = self._auto_detect_regions(ds, region)
-
-        # validate before attempting to auto-detect since the auto-detection
-        # should always return a valid slice.
-        for k, v in region.items():
-            if k not in ds.dims:
-                raise ValueError(
-                    f"all keys in ``region`` are not in Dataset dimensions, got "
-                    f"{list(region)} and {list(ds.dims)}"
-                )
-            if not isinstance(v, slice):
-                raise TypeError(
-                    "all values in ``region`` must be slice objects, got "
-                    f"region={region}"
-                )
-            if v.step not in {1, None}:
-                raise ValueError(
-                    "step on all slices in ``region`` must be 1 or None, got "
-                    f"region={region}"
-                )
-
-        non_matching_vars = [
-            k for k, v in ds.variables.items() if not set(region).intersection(v.dims)
-        ]
-        if region and non_matching_vars:
+        has_auto = region == "auto" or (
+            isinstance(region, dict) and "auto" in region.values()
+        )
+        if has_auto and self._mode not in ["r+", "a"]:
             raise ValueError(
-                f"when setting `region` explicitly in to_zarr(), all "
-                f"variables in the dataset to write must have at least "
-                f"one dimension in common with the region's dimensions "
-                f"{list(region.keys())}, but that is not "
-                f"the case for some variables here. To drop these variables "
-                f"from this dataset before exporting to zarr, write: "
-                f".drop_vars({non_matching_vars!r})"
+                f"``mode`` must be 'r+' or 'a' when using ``region='auto'``, got {self._mode!r}"
             )
+        region = validate_and_autodetect_region(
+            ds, region, self.open_store_variable, "to_zarr"
+        )
 
         if self._append_dim is not None and self._append_dim in region:
             raise ValueError(

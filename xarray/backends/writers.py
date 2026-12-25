@@ -17,14 +17,15 @@ from xarray.backends.api import (
     _normalize_path,
     delayed_close_after_writes,
 )
-from xarray.backends.common import AbstractWritableDataStore, ArrayWriter, BytesIOProxy
+from xarray.backends.common import ArrayWriter, BytesIOProxy, WritableCFDataStore
 from xarray.backends.locks import get_dask_scheduler
+from xarray.backends.netCDF4_ import _nc4_require_group
 from xarray.backends.store import AbstractDataStore
 from xarray.core.dataset import Dataset
 from xarray.core.datatree import DataTree
 from xarray.core.options import OPTIONS
 from xarray.core.types import NetcdfWriteModes, ZarrWriteModes
-from xarray.core.utils import emit_user_level_warning
+from xarray.core.utils import emit_user_level_warning, is_remote_uri
 
 if TYPE_CHECKING:
     from dask.delayed import Delayed
@@ -54,7 +55,7 @@ def get_writable_netcdf_store(
     autoclose: bool,
     invalid_netcdf: bool,
     auto_complex: bool | None,
-) -> AbstractWritableDataStore:
+) -> WritableCFDataStore:
     """Create a store for writing to a netCDF file."""
     try:
         store_open = WRITEABLE_STORES[engine]
@@ -240,6 +241,33 @@ def _sanitize_unlimited_dims(dataset, unlimited_dims):
         return unlimited_dims
 
 
+def _validate_region_write(
+    path_or_file: Any,
+    mode: str,
+    encoding: Mapping[Hashable, Mapping[str, Any]] | None,
+    unlimited_dims: Iterable[Hashable] | None,
+) -> None:
+    """Check the to_netcdf() arguments that conflict with ``region``."""
+    if mode != "a":
+        raise ValueError(f"``mode`` must be 'a' when setting ``region``, got {mode!r}")
+    if encoding or unlimited_dims is not None:
+        raise ValueError(
+            "cannot set ``encoding`` or ``unlimited_dims`` with ``region``, because "
+            "region writes only modify the values of existing variables"
+        )
+    if path_or_file is None:
+        raise ValueError("``region`` requires the path of an existing file")
+    if (
+        isinstance(path_or_file, str)
+        and not is_remote_uri(path_or_file)
+        and not os.path.exists(path_or_file)
+    ):
+        # mode="a" would create the file
+        raise FileNotFoundError(
+            f"``region`` requires an existing file, but {path_or_file!r} does not exist"
+        )
+
+
 # multifile=True returns writer and datastore
 @overload
 def to_netcdf(
@@ -256,6 +284,7 @@ def to_netcdf(
     multifile: Literal[True],
     invalid_netcdf: bool = False,
     auto_complex: bool | None = None,
+    region: Mapping[Any, slice | Literal["auto"]] | Literal["auto"] | None = None,
 ) -> tuple[ArrayWriter, AbstractDataStore]: ...
 
 
@@ -274,6 +303,7 @@ def to_netcdf(
     multifile: Literal[False] = False,
     invalid_netcdf: bool = False,
     auto_complex: bool | None = None,
+    region: Mapping[Any, slice | Literal["auto"]] | Literal["auto"] | None = None,
 ) -> memoryview: ...
 
 
@@ -293,6 +323,7 @@ def to_netcdf(
     multifile: Literal[False] = False,
     invalid_netcdf: bool = False,
     auto_complex: bool | None = None,
+    region: Mapping[Any, slice | Literal["auto"]] | Literal["auto"] | None = None,
 ) -> Delayed: ...
 
 
@@ -311,6 +342,7 @@ def to_netcdf(
     multifile: Literal[False] = False,
     invalid_netcdf: bool = False,
     auto_complex: bool | None = None,
+    region: Mapping[Any, slice | Literal["auto"]] | Literal["auto"] | None = None,
 ) -> None: ...
 
 
@@ -330,6 +362,7 @@ def to_netcdf(
     multifile: Literal[False] = False,
     invalid_netcdf: bool = False,
     auto_complex: bool | None = None,
+    region: Mapping[Any, slice | Literal["auto"]] | Literal["auto"] | None = None,
 ) -> Delayed | None: ...
 
 
@@ -349,6 +382,7 @@ def to_netcdf(
     multifile: bool = False,
     invalid_netcdf: bool = False,
     auto_complex: bool | None = None,
+    region: Mapping[Any, slice | Literal["auto"]] | Literal["auto"] | None = None,
 ) -> tuple[ArrayWriter, AbstractDataStore] | Delayed | None: ...
 
 
@@ -367,6 +401,7 @@ def to_netcdf(
     multifile: bool = False,
     invalid_netcdf: bool = False,
     auto_complex: bool | None = None,
+    region: Mapping[Any, slice | Literal["auto"]] | Literal["auto"] | None = None,
 ) -> tuple[ArrayWriter, AbstractDataStore] | memoryview | Delayed | None: ...
 
 
@@ -383,6 +418,7 @@ def to_netcdf(
     multifile: bool = False,
     invalid_netcdf: bool = False,
     auto_complex: bool | None = None,
+    region: Mapping[Any, slice | Literal["auto"]] | Literal["auto"] | None = None,
 ) -> tuple[ArrayWriter, AbstractDataStore] | memoryview | Delayed | None:
     """Create an appropriate datastore for writing a dataset to disk as netCDF.
 
@@ -390,10 +426,13 @@ def to_netcdf(
 
     The ``multifile`` argument is only for the private use of save_mfdataset.
     """
+    normalized_path = _normalize_path(path_or_file)
+
+    if region is not None:
+        _validate_region_write(normalized_path, mode, encoding, unlimited_dims)
+
     if encoding is None:
         encoding = {}
-
-    normalized_path = _normalize_path(path_or_file)
 
     if engine is None:
         engine = get_default_netcdf_write_engine(normalized_path, format)
@@ -427,6 +466,9 @@ def to_netcdf(
     )
     if group is not None:
         try:
+            if region is not None and engine != "scipy":
+                # get_child_store would create a missing group
+                _nc4_require_group(store.ds, group, mode="r")  # type: ignore[attr-defined]
             store = store.get_child_store(group)
         except Exception:
             store.close()
@@ -439,9 +481,12 @@ def to_netcdf(
     try:
         # TODO: allow this work (setting up the file for writing array data)
         # to be parallelized with dask
-        dump_to_store(
-            dataset, store, writer, encoding=encoding, unlimited_dims=unlimited_dims
-        )
+        if region is not None:
+            store.store_region(dataset, region, writer)
+        else:
+            dump_to_store(
+                dataset, store, writer, encoding=encoding, unlimited_dims=unlimited_dims
+            )
         if autoclose:
             store.close()
 

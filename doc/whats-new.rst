@@ -38,6 +38,10 @@ New Features
   :py:class:`DataArray`, :py:class:`Dataset` and :py:class:`DataTree`, instead
   of raising a ``TypeError`` (:pull:`11985`).
   By `Sam Evans <https://github.com/Sevans711>`_.
+- Added a ``region`` option to :py:meth:`Dataset.to_netcdf` and
+  :py:meth:`DataArray.to_netcdf`, which writes to a part of the variables in an
+  existing netCDF file, similar to :py:meth:`Dataset.to_zarr` (:issue:`11012`, :pull:`12172`).
+  By `Yash Raj Pandey <https://github.com/devYRPauli>`_.
 
 
 Breaking Changes

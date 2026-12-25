@@ -6,7 +6,7 @@ isort:skip_file
 from __future__ import annotations
 
 import pickle
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 import pytest
@@ -121,6 +121,30 @@ def test_dask_distributed_netcdf_roundtrip(
                 assert isinstance(restored.var1.data, dask_array_type)
                 computed = restored.compute()
                 assert_allclose(original, computed)
+
+
+@pytest.mark.parametrize(
+    "engine",
+    [
+        pytest.param("netcdf4", marks=requires_netCDF4),
+        pytest.param("h5netcdf", marks=requires_h5netcdf),
+    ],
+)
+def test_dask_distributed_netcdf_region(
+    loop: Any,  # noqa: F811
+    tmp_netcdf_filename: str,
+    engine: Literal["netcdf4", "h5netcdf"],
+) -> None:
+    with cluster() as (s, [_a, _b]):
+        with Client(s["address"], loop=loop):
+            full = xr.Dataset({"u": ("x", np.arange(12.0))})
+            (full * 0).to_netcdf(tmp_netcdf_filename, engine=engine)
+            for region in [{"x": slice(6)}, {"x": slice(6, 12)}]:
+                full.isel(region).chunk(x=2).to_netcdf(
+                    tmp_netcdf_filename, engine=engine, mode="a", region=region
+                )
+            with xr.open_dataset(tmp_netcdf_filename, engine=engine) as actual:
+                assert_identical(actual, full)
 
 
 @requires_netCDF4
