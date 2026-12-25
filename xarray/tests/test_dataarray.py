@@ -4358,6 +4358,45 @@ class TestDataArray:
         with pytest.raises(TypeError):
             actual = named.to_dataset("bar")
 
+    @pytest.mark.parametrize("dims", [("x",), ("x", "y"), ("y", "x")])
+    @pytest.mark.parametrize("array_name, name", [("x", None), ("other", "x")])
+    def test_to_dataset_dimension_name_collision(
+        self, dims: tuple[str, ...], array_name: str, name: str | None
+    ) -> None:
+        # GH4512
+        shape = (2,) * len(dims)
+        data = np.arange(np.prod(shape)).reshape(shape)
+        array = DataArray(data, dims=dims, name=array_name)
+
+        expected = Dataset(coords={"x": (dims, data)})
+        actual = array.to_dataset(name=name)
+        assert_identical(actual, expected)
+        assert actual.xindexes.keys() == expected.xindexes.keys()
+
+        expected = Dataset({"values": (dims, data)})
+        assert_identical(array.to_dataset(name="values"), expected)
+
+    def test_to_dataset_coordinate_name_collision(self) -> None:
+        array = DataArray([1, 2], dims="x", coords={"x": [10, 20]}, name="x")
+
+        with pytest.raises(ValueError, match="same name as one of its coordinates"):
+            array.to_dataset()
+
+        expected = Dataset({"values": ("x", [1, 2])}, coords={"x": [10, 20]})
+        assert_identical(array.to_dataset(name="values"), expected)
+
+    @requires_scipy
+    @pytest.mark.parametrize("dims", [("x",), ("x", "y"), ("y", "x")])
+    def test_to_dataset_dimension_name_collision_roundtrip(self, dims, tmp_path):
+        # GH4512
+        shape = (2,) * len(dims)
+        data = np.arange(np.prod(shape), dtype=np.int32).reshape(shape)
+        dataset = DataArray(data, dims=dims, name="x").to_dataset()
+        path = tmp_path / "test.nc"
+        dataset.to_netcdf(path, engine="scipy")
+        with xr.open_dataset(path, engine="scipy") as restored:
+            assert_identical(dataset, restored)
+
     def test_to_dataset_split(self) -> None:
         array = DataArray(
             [[1, 2], [3, 4], [5, 6]],

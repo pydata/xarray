@@ -812,7 +812,16 @@ class DataArray(
                 raise TypeError("cannot supply both dim and name arguments")
             result = self._to_dataset_split(dim)
         else:
-            result = self._to_dataset_whole(name)
+            effective_name = self.name if name is None else name
+            if (
+                effective_name is not None
+                and effective_name in self.dims
+                and effective_name not in self.coords
+            ):
+                # Match Dataset construction, including default indexes.
+                result = Dataset({effective_name: self})
+            else:
+                result = self._to_dataset_whole(name)
 
         if promote_attrs:
             result.attrs = dict(self.attrs)

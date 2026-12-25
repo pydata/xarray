@@ -54,6 +54,27 @@ class TestMergeFunction:
             actual = xr.merge([data, data])
             assert_identical(actual, data)
 
+    @pytest.mark.parametrize("dims", [("x",), ("x", "y"), ("y", "x")])
+    def test_merge_dataarray_dimension_name_collision(self, dims):
+        # GH4512
+        shape = (2,) * len(dims)
+        data = np.arange(np.prod(shape)).reshape(shape)
+        attrs = {"units": "m"}
+        array = xr.DataArray(data, dims=dims, name="x", attrs=attrs)
+        expected = xr.Dataset(coords={"x": (dims, data, attrs)}, attrs=attrs)
+        actual = xr.merge([array])
+        assert_identical(actual, expected)
+        assert actual.xindexes.keys() == expected.xindexes.keys()
+
+    def test_merge_dataarray_dimension_name_collision_with_other(self):
+        # GH4512
+        coordinate = xr.DataArray([10, 20], dims="x", name="x")
+        values = xr.DataArray([1, 2], dims="x", name="values")
+        expected = xr.Dataset({"values": ("x", [1, 2])}, coords={"x": [10, 20]})
+        actual = xr.merge([coordinate, values], join="exact")
+        assert_identical(actual, expected)
+        assert actual.xindexes.keys() == expected.xindexes.keys()
+
     def test_merge_dataarray_unnamed(self):
         data = xr.DataArray([1, 2], dims="x")
         with pytest.raises(ValueError, match=r"without providing an explicit name"):
