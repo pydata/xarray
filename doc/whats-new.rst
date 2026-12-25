@@ -105,6 +105,11 @@ Breaking Changes
   since v2022.11.0, now raises a ``TypeError``. Use keyword arguments instead
   (:issue:`11721`, :pull:`12110`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`CFTimeIndex.to_datetimeindex` now returns a microsecond-resolution
+  :py:class:`pandas.DatetimeIndex` by default instead of a nanosecond-resolution
+  one, as announced in v2025.01.2. Pass ``time_unit="ns"`` to retain the previous
+  behavior (:issue:`11721`).
+  By `Jakub Omylak <https://github.com/jomylak>`_.
 
 
 Deprecations

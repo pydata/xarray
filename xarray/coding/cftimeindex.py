@@ -594,7 +594,7 @@ class CFTimeIndex(pd.Index):
             ) from err
 
     def to_datetimeindex(
-        self, unsafe: bool = False, time_unit: PDDatetimeUnitOptions | None = None
+        self, unsafe: bool = False, time_unit: PDDatetimeUnitOptions = "us"
     ) -> pd.DatetimeIndex:
         """If possible, convert this index to a pandas.DatetimeIndex.
 
@@ -604,7 +604,7 @@ class CFTimeIndex(pd.Index):
             Flag to turn off calendar mismatch warnings (default ``False``).
         time_unit : str
             Time resolution of resulting DatetimeIndex. Can be one of `"s"`,
-            ``"ms"``, ``"us"``, or ``"ns"`` (default ``"ns"``).
+            ``"ms"``, ``"us"``, or ``"ns"`` (default ``"us"``).
 
         Returns
         -------
@@ -642,16 +642,6 @@ class CFTimeIndex(pd.Index):
         """
         if not self._data.size:
             return pd.DatetimeIndex([])
-
-        if time_unit is None:
-            emit_user_level_warning(
-                "In a future version of xarray to_datetimeindex will default "
-                "to returning a 'us'-resolution DatetimeIndex instead of a "
-                "'ns'-resolution DatetimeIndex. This warning can be silenced "
-                "by explicitly passing the `time_unit` keyword argument.",
-                FutureWarning,
-            )
-            time_unit = "ns"
 
         nptimes = cftime_to_nptime(self, time_unit=time_unit)
         calendar = infer_calendar_name(self)

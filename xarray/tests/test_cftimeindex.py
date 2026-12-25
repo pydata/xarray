@@ -26,6 +26,7 @@ from xarray.tests import (
     _all_cftime_date_types,
     assert_array_equal,
     assert_identical,
+    assert_no_warnings,
     has_cftime,
     has_pandas_3,
     requires_cftime,
@@ -1249,10 +1250,10 @@ def test_to_datetimeindex(calendar, unsafe) -> None:
 
 
 @requires_cftime
-def test_to_datetimeindex_future_warning() -> None:
+def test_to_datetimeindex_default_time_unit() -> None:
     index = xr.date_range("2000", periods=5, use_cftime=True)
-    expected = pd.date_range("2000", periods=5, unit="ns")
-    with pytest.warns(FutureWarning, match="In a future version"):
+    expected = pd.date_range("2000", periods=5, unit="us")
+    with assert_no_warnings():
         result = index.to_datetimeindex()
     assert result.equals(expected)
     assert result.dtype == expected.dtype
