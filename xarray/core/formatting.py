@@ -214,7 +214,12 @@ def format_items(x):
         x.dtype, np.timedelta64
     ):
         try:
-            x = astype(x, dtype="timedelta64[ns]")
+            converted = astype(x, dtype="timedelta64[ns]")
+            # Older numpy silently wraps on overflow instead of raising;
+            # detect that here so we fall back to the original array.
+            if not np.array_equal(converted.astype(x.dtype), x, equal_nan=True):
+                raise OverflowError
+            x = converted
             day_part = (
                 x[~pd.isnull(x)].astype("timedelta64[D]").astype("timedelta64[ns]")
             )
