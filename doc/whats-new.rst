@@ -215,7 +215,7 @@ Bug Fixes
   By `MSedgeMC <https://github.com/MSedgeMC>`_.
 - ``.values`` and ``.item()`` of a timezone-aware datetime variable no longer
   drop the timezone; they return timezone-aware ``Timestamp`` objects, like
-  ``.to_numpy()`` (:issue:`12030`, :pull:`12037`).
+  ``.to_numpy()`` (:issue:`9307`, :issue:`12030`, :pull:`12037`).
   By `Lucas Mateo Tabares Franco <https://github.com/iglm>`_.
 - String accessor methods on dask arrays no longer truncate their results to a
   single character or to the width of the first chunk. With dask, their string
