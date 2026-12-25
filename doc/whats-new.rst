@@ -382,7 +382,7 @@ Bug Fixes
 - :py:func:`polyval`, ``polyfit`` and ``curvefit`` now convert ``timedelta64``
   coordinates to nanoseconds, as they do for ``datetime64``. Before, the coefficients
   depended on the resolution of the coordinate, so evaluating a fit on the same times
-  with another resolution gave wrong results.
+  with another resolution gave wrong results (:pull:`12173`).
   By `Jakub Omylak <https://github.com/jomylak>`_.
 
 
