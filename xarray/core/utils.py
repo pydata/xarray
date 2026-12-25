@@ -241,6 +241,12 @@ def equivalent[T](first: T, second: T) -> bool:
     if isinstance(first, list) or isinstance(second, list):
         return list_equiv(first, second)  # type: ignore[arg-type]
 
+    # Handle dict containing arrays (issue #11777)
+    if isinstance(first, dict) and isinstance(second, dict):
+        if first.keys() != second.keys():
+            return False
+        return all(equivalent(first[k], second[k]) for k in first)
+
     # Check for NaN equivalence early (before equality comparison)
     # This handles both Python float NaN and NumPy scalar NaN (issue #10833)
     if pd.isnull(first) and pd.isnull(second):  # type: ignore[call-overload]
