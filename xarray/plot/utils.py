@@ -442,9 +442,17 @@ def _infer_xy_labels(
 
 # TODO: Can by used to more than x or y, rename?
 def _assert_valid_xy(
-    darray: DataArray | Dataset, xy: Hashable | None, name: str
+    darray: DataArray | Dataset,
+    xy: Hashable | None,
+    name: str,
+    *,
+    allow_scalar: bool = False,
 ) -> None:
-    """Make sure x and y passed to plotting functions are valid."""
+    """Make sure x and y passed to plotting functions are valid.
+
+    Scalar coordinates are only considered valid when ``allow_scalar`` is set,
+    e.g. for scatter plot ``hue`` and ``size`` encodings.
+    """
     # MultiIndex cannot be plotted; no point in allowing them here
     multiindex_dims = {
         idx.dim
@@ -452,9 +460,11 @@ def _assert_valid_xy(
         if isinstance(idx, PandasMultiIndex)
     }
 
-    valid_xy = (
-        set(darray.dims) | {name for name in darray.coords if darray[name].ndim > 0}
-    ) - multiindex_dims
+    if allow_scalar:
+        valid_coords = set(darray.coords)
+    else:
+        valid_coords = {coord for coord in darray.coords if darray[coord].ndim > 0}
+    valid_xy = (set(darray.dims) | valid_coords) - multiindex_dims
 
     if (xy is not None) and (xy not in valid_xy):
         valid_xy_str = "', '".join(sorted(str(v) for v in valid_xy))
@@ -1899,7 +1909,9 @@ def _guess_coords_to_plot(
             coords_to_plot[k] = dim
 
     for k, dim in coords_to_plot.items():
-        _assert_valid_xy(darray, dim, k)
+        # Scatter keeps accepting scalar coordinates for its encodings, e.g.
+        # a scalar coordinate left behind by .sel().
+        _assert_valid_xy(darray, dim, k, allow_scalar=True)
 
     return coords_to_plot
 

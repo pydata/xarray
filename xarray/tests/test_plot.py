@@ -3128,6 +3128,13 @@ class TestDatasetScatterPlots(PlotTestCase):
         with pytest.raises(ValueError, match=r"u, v"):
             self.ds.plot.scatter(x=x, y=y, u="col", v="row")
 
+    def test_scatter_scalar_coords(self) -> None:
+        # GH7333: scalar coordinates stay valid for hue and markersize.
+        ds2 = self.ds.copy()
+        ds2["scalar"] = 5
+        ds2.plot.scatter(x="A", y="B", hue="scalar")
+        ds2.plot.scatter(x="A", y="B", markersize="scalar")
+
     def test_non_numeric_legend(self) -> None:
         ds2 = self.ds.copy()
         ds2["hue"] = ["a", "b", "c", "d"]
@@ -3706,15 +3713,29 @@ def test_assert_valid_xy() -> None:
         _assert_valid_xy(darray=darray, xy="error_now", name="x")
 
     # Scalar coordinates cannot be used as axes:
+    scalar_darray = DataArray(np.zeros((2, 2)), dims=("y", "x"), coords={"z": 1})
     with pytest.raises(
         ValueError,
         match=r"x must be one of None, 'x', 'y'\. Received 'z' instead\.",
     ):
-        _assert_valid_xy(
-            darray=DataArray(np.zeros((2, 2)), dims=("y", "x"), coords={"z": 1}),
-            xy="z",
-            name="x",
-        )
+        _assert_valid_xy(darray=scalar_darray, xy="z", name="x")
+
+    # Scalar coordinates stay valid for scatter's other encodings:
+    _assert_valid_xy(darray=scalar_darray, xy="z", name="hue", allow_scalar=True)
+
+
+@requires_matplotlib
+def test_scatter_scalar_coords() -> None:
+    # GH7333: a scalar coordinate left behind by .sel() is still accepted for
+    # scatter's hue and size encodings.
+    da = DataArray(
+        np.arange(12.0).reshape(3, 4),
+        dims=("t", "x"),
+        coords={"t": [0, 1, 2], "x": [0, 1, 2, 3], "s": 5},
+    )
+    with figure_context():
+        da.plot.scatter(x="x", hue="s")
+        da.plot.scatter(markersize="s")
 
 
 @requires_matplotlib
