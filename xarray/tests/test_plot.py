@@ -307,6 +307,19 @@ class TestPlot(PlotTestCase):
         line = da.plot(y="time", hue="x")[0]  # type: ignore[call-arg]
         assert_array_equal(line.get_ydata(), da.coords["time"].values)
 
+    @pytest.mark.parametrize(["coord", "n_lines"], [("newx", 3), ("newt", 2)])
+    def test_line_plot_infer_hue_from_1d_coord(self, coord: str, n_lines: int) -> None:
+        # regression test for GH4702
+        da = xr.DataArray(
+            np.arange(6).reshape(2, 3),
+            dims=["x", "t"],
+            coords={"newx": ("x", [0.1, 0.2]), "newt": ("t", [10, 20, 30])},
+        )
+
+        lines = da.plot.line(x=coord)
+        assert len(lines) == n_lines
+        assert_array_equal(lines[0].get_xdata(), da[coord].values)
+
     def test_line_plot_wrong_hue(self) -> None:
         da = xr.DataArray(
             data=np.array([[0, 1], [5, 9]]),
@@ -1594,6 +1607,31 @@ class Common2dMixin:
         # ax limits might change between plotfuncs
         # simply ensure that these high coords were passed over
         assert np.min(ax.get_xlim()) > 100.0
+
+    @pytest.mark.parametrize(
+        ["given", "expected"], [("newx", "y"), ("newy", "x"), ("x", "y"), ("y", "x")]
+    )
+    def test_infer_other_axis_from_1d_coord(self, given: str, expected: str) -> None:
+        # regression test for GH4702
+        assert self.darray.dims == ("y", "x")
+        da = DataArray(
+            self.darray.values,
+            dims=("y", "x"),
+            coords={
+                "newx": ("x", np.arange(self.darray.sizes["x"])),
+                "newy": ("y", np.arange(self.darray.sizes["y"])),
+            },
+        )
+
+        self.plotfunc(da, x=given)
+        ax = plt.gca()
+        assert given == ax.get_xlabel()
+        assert expected == ax.get_ylabel()
+
+        self.plotfunc(da, y=given)
+        ax = plt.gca()
+        assert expected == ax.get_xlabel()
+        assert given == ax.get_ylabel()
 
     def test_multiindex_level_as_coord(self) -> None:
         da = DataArray(

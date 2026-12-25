@@ -379,6 +379,11 @@ Bug Fixes
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- 2D plots and line plots of 2D arrays now work when only one of ``x`` and ``y`` is
+  given and it is a 1D non-dimension coordinate along the second dimension, e.g.
+  ``da.plot(x="lon")``, instead of raising a ``ValueError`` about a permuted list
+  of dimensions (:issue:`4702`, :pull:`12178`).
+  By `TejasDubey009 <https://github.com/TejasDubey009>`_.
 
 
 Documentation
