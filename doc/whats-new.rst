@@ -117,6 +117,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Weighted quantiles now ignore values with zero interpolation coefficients,
+  preventing infinite extreme values from contaminating finite results
+  (:issue:`12184`).
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
