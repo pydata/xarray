@@ -1454,26 +1454,19 @@ class DataWithCoords(AttrAccessMixin):
 
         Examples
         --------
-        Convert the data to a different dtype:
+        Only the dtype of the data changes, the coordinates keep their dtype:
 
-        >>> da = xr.DataArray(
-        ...     [1, 2, 3],
-        ...     dims="x",
-        ...     coords={"x": [10, 20, 30]},
-        ... )
-        >>> converted = da.astype("float32")
-        >>> converted.dtype
-        dtype('float32')
-
-        The coordinate dtype remains unchanged:
-
-        >>> converted.coords["x"].dtype == da.coords["x"].dtype
-        True
-
-        The original DataArray remains unchanged:
-
-        >>> da.dtype == converted.dtype
-        False
+        >>> da = xr.DataArray([1, 2, 3], dims="x", coords={"x": [10, 20, 30]})
+        >>> da
+        <xarray.DataArray (x: 3)> Size: 24B
+        array([1, 2, 3])
+        Coordinates:
+          * x        (x) int64 24B 10 20 30
+        >>> da.astype("float32")
+        <xarray.DataArray (x: 3)> Size: 12B
+        array([1., 2., 3.], dtype=float32)
+        Coordinates:
+          * x        (x) int64 24B 10 20 30
         """
         from xarray.computation.apply_ufunc import apply_ufunc
 
