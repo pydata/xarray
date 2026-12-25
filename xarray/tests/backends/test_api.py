@@ -622,6 +622,20 @@ def test_open_mfdataset_can_open_path_objects() -> None:
 
 @requires_netCDF4
 @requires_dask
+def test_open_mfdataset_allows_writing_back_to_source_file(tmp_path) -> None:
+    f1 = tmp_path / "file1.nc"
+    f2 = tmp_path / "file2.nc"
+    ds = xr.Dataset(
+        attrs={"blah": -1},
+        coords={"x": range(10)},
+        data_vars={"y": ("x", [10 * i for i in range(10)])},
+    )
+    ds.isel(x=slice(0, 5)).to_netcdf(f1)
+    ds.isel(x=slice(5, 10)).to_netcdf(f2)
+    with xr.open_mfdataset([f1, f2]):
+        ds.to_netcdf(f1)
+
+
 def test_open_mfdataset_list_attr() -> None:
     """Case when an attribute of type list differs across the multiple files."""
     with create_tmp_files(2) as nfiles:

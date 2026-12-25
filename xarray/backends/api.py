@@ -1897,6 +1897,11 @@ def open_mfdataset(
             ds.close()
         raise
 
+    # Close the source datasets so that subsequent writes to the same files
+    # do not fail with a permission error on platforms that lock open files.
+    for ds in datasets:
+        ds.close()
+
     combined.set_close(partial(_multi_file_closer, closers))
 
     # read global attributes from the attrs_file or from the first dataset
