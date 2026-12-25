@@ -2836,6 +2836,17 @@ def test_polyfit_polyval_integration(
     xr.testing.assert_allclose(evaluated.variable, expected.variable)
 
 
+@pytest.mark.parametrize("unit", ["s", "ms", "us", "ns"])
+def test_polyfit_polyval_timedelta_resolution(unit: str) -> None:
+    # The coefficients must not depend on the resolution of the coordinate
+    x = np.array([0, 1, 2], dtype="timedelta64[s]")
+    y = xr.DataArray([1.0, 6.0, 17.0], dims="x", coords={"x": x})
+    coeffs = y.polyfit(dim="x", deg=2).polyfit_coefficients
+    coord = xr.DataArray(x.astype(f"timedelta64[{unit}]"), dims="x")
+    evaluated = xr.polyval(coord, coeffs)
+    xr.testing.assert_allclose(evaluated.variable, y.variable)
+
+
 @pytest.mark.parametrize(
     "a, b, ae, be, dim, axis",
     [
