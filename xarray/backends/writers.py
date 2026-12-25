@@ -34,11 +34,11 @@ if TYPE_CHECKING:
     from xarray.core.types import ZarrStoreLike
 
 
-T_DataTreeNetcdfEngine = Literal["netcdf4", "h5netcdf", "pydap"]
+T_DataTreeNetcdfEngine = str
 T_DataTreeNetcdfTypes = Literal["NETCDF4"]
 
 
-WRITEABLE_STORES: dict[T_NetcdfEngine, Callable] = {
+WRITEABLE_STORES: dict[str, Callable] = {
     "netcdf4": backends.NetCDF4DataStore.open,
     "scipy": backends.ScipyDataStore,
     "h5netcdf": backends.H5NetCDFStore.open,
@@ -47,7 +47,7 @@ WRITEABLE_STORES: dict[T_NetcdfEngine, Callable] = {
 
 def get_writable_netcdf_store(
     target,
-    engine: T_NetcdfEngine,
+    engine: str,
     *,
     format: T_NetcdfTypes | None,
     mode: NetcdfWriteModes,
@@ -808,9 +808,10 @@ def _datatree_to_netcdf(
     if format not in [None, *get_args(T_DataTreeNetcdfTypes)]:
         raise ValueError("DataTree.to_netcdf only supports the NETCDF4 format")
 
-    if engine not in [None, *get_args(T_DataTreeNetcdfEngine)]:
+    if engine == "scipy":
         raise ValueError(
-            "DataTree.to_netcdf only supports the netcdf4 and h5netcdf engines"
+            "DataTree.to_netcdf does not support the scipy engine because "
+            "netCDF3 does not support groups"
         )
 
     normalized_path = _normalize_path(filepath)
@@ -819,7 +820,7 @@ def _datatree_to_netcdf(
         engine = get_default_netcdf_write_engine(
             path_or_file=normalized_path,
             format="NETCDF4",  # required for supporting groups
-        )  # type: ignore[assignment]
+        )
 
     if group is not None:
         raise NotImplementedError(
@@ -858,7 +859,7 @@ def _datatree_to_netcdf(
 
     root_store = get_writable_netcdf_store(
         target,
-        engine,  # type: ignore[arg-type]
+        engine,
         mode=mode,
         format=format,
         autoclose=autoclose,

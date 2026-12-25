@@ -221,6 +221,40 @@ def unaligned_datatree_zarr_factory(
     yield _unaligned_datatree_zarr
 
 
+@requires_h5netcdf
+def test_to_netcdf_with_custom_write_engine(tmp_path, simple_datatree, monkeypatch):
+    from xarray.backends.h5netcdf_ import H5NetCDFStore
+    from xarray.backends.writers import WRITEABLE_STORES
+
+    calls = []
+
+    def open_store(*args, **kwargs):
+        calls.append(True)
+        return H5NetCDFStore.open(*args, **kwargs)
+
+    monkeypatch.setitem(WRITEABLE_STORES, "custom_h5netcdf_writer", open_store)
+    path = tmp_path / "custom.nc"
+    simple_datatree.to_netcdf(path, engine="custom_h5netcdf_writer")
+
+    assert len(calls) == 1
+    with open_datatree(path, engine="h5netcdf") as actual:
+        assert_equal(actual, simple_datatree)
+
+
+@pytest.mark.parametrize(
+    ("engine", "message"),
+    [
+        ("scipy", "does not support the scipy engine"),
+        ("unknown_writer", "unrecognized engine for to_netcdf"),
+    ],
+)
+def test_to_netcdf_with_unsupported_write_engine(
+    tmp_path, simple_datatree, engine, message
+):
+    with pytest.raises(ValueError, match=message):
+        simple_datatree.to_netcdf(tmp_path / "unsupported.nc", engine=engine)
+
+
 class NetCDFIOBase:
     engine: T_DataTreeNetcdfEngine | None
 
