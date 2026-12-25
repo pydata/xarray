@@ -1761,6 +1761,41 @@ class TestConcatDataTree:
         )
         assert actual.identical(expected)
 
+    @pytest.mark.parametrize("path", ["left/nested/value", "/left/nested/value"])
+    def test_concat_datatree_data_vars_by_path(self, path: str) -> None:
+        dt1 = DataTree.from_dict(
+            data={"/value": 0, "/left/nested/value": 1, "/right/value": 3}
+        )
+        dt2 = DataTree.from_dict(
+            data={"/value": 0, "/left/nested/value": 2, "/right/value": 3}
+        )
+        actual = concat([dt1, dt2], dim="x", data_vars=[path], coords="minimal")
+        expected = DataTree.from_dict(
+            data={"/value": 0, "/left/nested/value": ("x", [1, 2]), "/right/value": 3}
+        )
+        assert actual.identical(expected)
+
+    def test_concat_datatree_data_vars_names_and_paths(self) -> None:
+        dt1 = DataTree.from_dict(data={"/a": 1, "/child/a": 2, "/b": 3, "/child/b": 4})
+        dt2 = DataTree.from_dict(data={"/a": 5, "/child/a": 6, "/b": 7, "/child/b": 4})
+        actual = concat([dt1, dt2], dim="x", data_vars=["a", "/b"], coords="minimal")
+        expected = DataTree.from_dict(
+            data={
+                "/a": ("x", [1, 5]),
+                "/child/a": ("x", [2, 6]),
+                "/b": ("x", [3, 7]),
+                "/child/b": 4,
+            }
+        )
+        assert actual.identical(expected)
+
+    @pytest.mark.parametrize("path", ["child/missing", "missing/value"])
+    def test_concat_datatree_data_vars_invalid_path(self, path: str) -> None:
+        dt1 = DataTree.from_dict(data={"/value": 1, "/child/value": 3})
+        dt2 = DataTree.from_dict(data={"/value": 2, "/child/value": 3})
+        with pytest.raises(ValueError, match=path):
+            concat([dt1, dt2], dim="x", data_vars=[path], coords="minimal")
+
     def test_concat_datatree_coords_all(self):
         dt1 = DataTree.from_dict(data={"/child/d": ("y", [10])}, coords={"/c": 1})
         dt2 = DataTree.from_dict(data={"/child/d": ("y", [10])}, coords={"/c": 2})

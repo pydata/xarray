@@ -14,6 +14,9 @@ v2026.12.1 (unreleased)
 
 New Features
 ~~~~~~~~~~~~
+- When concatenating :py:class:`DataTree` objects with :py:func:`concat`,
+  ``data_vars`` can select individual variables by path, for example
+  ``data_vars=["group/temperature"]`` (:issue:`11427`).
 - Facet grids now use matplotlib's constrained layout instead of ``tight_layout``,
   which avoids overlapping labels, colorbars and legends. Like 2D grids, 3D facet
   grids now only label the axes of the outer subplots, depending on the viewing
