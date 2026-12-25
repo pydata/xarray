@@ -5603,7 +5603,8 @@ class Dataset(
             if not isinstance(index, PandasMultiIndex):
                 raise ValueError(f"coordinate {dim} has no MultiIndex")
 
-            level_vars = {k: self._variables[k] for k in order}
+            level_names = index.index.reorder_levels(order).names
+            level_vars = {k: self._variables[k] for k in level_names}
             idx = index.reorder_levels(level_vars)
             idx_vars = idx.create_variables(level_vars)
             new_indexes.update(dict.fromkeys(idx_vars, idx))

@@ -9390,3 +9390,103 @@ def test_transpose_error() -> None:
         ),
     ):
         ds.transpose(["y", "x"])  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("as_dataset", [False, True], ids=["dataarray", "dataset"])
+@pytest.mark.parametrize("use_mapping", [False, True], ids=["kwargs", "mapping"])
+@pytest.mark.parametrize(
+    "order", [["number", "letter"], [1, 0], [-1, -2], ["number", 0]]
+)
+def test_reorder_levels_positions(
+    as_dataset: bool, use_mapping: bool, order: list[int | str]
+) -> None:
+    index = pd.MultiIndex.from_product(
+        [["a", "b"], np.array([1, 2], dtype="int16")], names=["letter", "number"]
+    )
+    array = DataArray(
+        [10, 20, 30, 40],
+        dims="x",
+        coords=Coordinates.from_pandas_multiindex(index, "x"),
+        name="value",
+    )
+    expected_index = pd.MultiIndex.from_arrays(
+        [np.array([1, 2, 1, 2], dtype="int16"), ["a", "a", "b", "b"]],
+        names=["number", "letter"],
+    )
+    expected_array = DataArray(
+        [10, 20, 30, 40],
+        dims="x",
+        coords=Coordinates.from_pandas_multiindex(expected_index, "x"),
+        name="value",
+    )
+    original = array.to_dataset() if as_dataset else array
+    expected = expected_array.to_dataset() if as_dataset else expected_array
+    for obj in [original, expected]:
+        obj["letter"].attrs["description"] = "letter labels"
+        obj["number"].encoding["dtype"] = "int16"
+    before = original.copy(deep=True)
+
+    if use_mapping:
+        actual = original.reorder_levels({"x": order})
+    else:
+        actual = original.reorder_levels(x=order)
+
+    assert_identical(actual, expected)
+    assert actual["number"].dtype == np.dtype("int16")
+    assert actual["number"].encoding == {"dtype": "int16"}
+    assert_identical(original, before)
+    assert original["number"].encoding == before["number"].encoding
+
+
+@pytest.mark.parametrize("as_dataset", [False, True], ids=["dataarray", "dataset"])
+def test_reorder_levels_integer_level_name(as_dataset: bool) -> None:
+    index = pd.MultiIndex.from_tuples([("a", 10), ("b", 20)], names=[1, "number"])
+    array = DataArray(
+        [10, 20],
+        dims="x",
+        coords=Coordinates.from_pandas_multiindex(index, "x"),
+        name="value",
+    )
+    expected_index = pd.MultiIndex.from_tuples(
+        [(10, "a"), (20, "b")], names=["number", 1]
+    )
+    expected_array = DataArray(
+        [10, 20],
+        dims="x",
+        coords=Coordinates.from_pandas_multiindex(expected_index, "x"),
+        name="value",
+    )
+    original = array.to_dataset() if as_dataset else array
+    expected = expected_array.to_dataset() if as_dataset else expected_array
+
+    actual = original.reorder_levels(x=["number", 1])
+
+    assert_identical(actual, expected)
+
+
+def test_reorder_levels_with_integer_data_variables() -> None:
+    original = create_test_multiindex()
+    original[0] = 100
+    original[1] = 200
+    original["level_1"].attrs["description"] = "letter labels"
+    original["level_2"].encoding["dtype"] = "int64"
+    expected = original.reorder_levels(x=["level_2", "level_1"])
+
+    actual = original.reorder_levels(x=[1, 0])
+
+    assert_identical(actual, expected)
+    assert actual["level_2"].encoding == {"dtype": "int64"}
+
+
+@pytest.mark.parametrize("as_dataset", [False, True], ids=["dataarray", "dataset"])
+@pytest.mark.parametrize(
+    "order, error", [([2, 0], IndexError), (["missing", "level_1"], KeyError)]
+)
+def test_reorder_levels_invalid_order(
+    as_dataset: bool, order: list[int | str], error: type[Exception]
+) -> None:
+    dataset = create_test_multiindex()
+    original = dataset if as_dataset else dataset["level_1"]
+
+    with pytest.raises(error):
+        original.reorder_levels(x=order)
