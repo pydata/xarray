@@ -3070,6 +3070,7 @@ class Dataset(
         variables = {}
         dims: dict[Hashable, int] = {}
         coord_names = self._coord_names.copy()
+        new_scalars: list[Hashable] = []
 
         indexes, index_variables = isel_indexes(self.xindexes, indexers)
         if drop:
@@ -3088,8 +3089,17 @@ class Dataset(
                     if drop and var.ndim == 0 and name in coord_names:
                         coord_names.remove(name)
                         continue
+                    if var.ndim == 0:
+                        new_scalars.append(name)
             variables[name] = var
             dims.update(zip(var.dims, var.shape, strict=True))
+
+        # _construct_direct skips the checks in calculate_dimensions
+        for name in new_scalars:
+            if name in dims:
+                raise ValueError(
+                    f"dimension {name!r} already exists as a scalar variable"
+                )
 
         return self._construct_direct(
             variables=variables,

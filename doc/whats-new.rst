@@ -379,6 +379,12 @@ Bug Fixes
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- :py:meth:`Dataset.isel` and :py:meth:`Dataset.sel` with an integer or label now
+  raise a ``ValueError`` if a variable would become a scalar with the same name as
+  a remaining dimension, as they already did with a ``DataArray`` indexer. The
+  invalid result could be written to a file that xarray could not open again
+  (:issue:`10806`).
+  By `Krish Joshi <https://github.com/Supposeduck30>`_.
 
 
 Documentation
