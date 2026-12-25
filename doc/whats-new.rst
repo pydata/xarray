@@ -379,6 +379,9 @@ Bug Fixes
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- Scalar integer indexing across all dimensions after transposing a lazy,
+  unchunked array no longer raises ``IndexError`` (:pull:`12183`).
+  By `Ferdon <https://github.com/notferdon>`_.
 
 
 Documentation
