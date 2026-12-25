@@ -24,6 +24,7 @@ from xarray.core.treenode import TreeIsomorphismError
 from xarray.core.utils import result_name
 from xarray.structure.alignment import broadcast
 from xarray.tests import (
+    assert_no_warnings,
     dask_array_api,
     dask_array_type,
     raise_if_dask_computes,
@@ -2911,7 +2912,6 @@ def test_polyfit_polyval_integration(
             np.array([4, 5, 6]),
             "cartesian",
             -1,
-            marks=(pytest.mark.xfail(),),
         ),
         # Test filling in between with coords:
         pytest.param(
@@ -2929,7 +2929,6 @@ def test_polyfit_polyval_integration(
             np.array([4, 5, 6]),
             "cartesian",
             -1,
-            marks=(pytest.mark.xfail(),),
         ),
     ],
 )
@@ -2942,6 +2941,74 @@ def test_cross(a, b, ae, be, dim: str, axis: int, use_dask: bool) -> None:
 
     actual = xr.cross(a, b, dim=dim)
     xr.testing.assert_duckarray_allclose(expected, actual)
+
+
+def test_cross_preserves_unsorted_coord_order() -> None:
+    b = xr.DataArray([4, 5, 6], dims="c", coords={"c": ["lon", "lat", "z"]})
+    short = xr.DataArray([1, 2], dims="c", coords={"c": ["lon", "lat"]})
+    filled = xr.DataArray([1, 2, 0], dims="c", coords={"c": ["lon", "lat", "z"]})
+
+    assert_identical(
+        xr.cross(short, b, dim="c"),
+        xr.cross(filled, b, dim="c"),
+    )
+    assert_identical(
+        xr.cross(b, short, dim="c"),
+        xr.cross(b, filled, dim="c"),
+    )
+
+    one = xr.DataArray([2], dims="c", coords={"c": ["z"]})
+    one_filled = xr.DataArray([0, 0, 2], dims="c", coords={"c": ["lon", "lat", "z"]})
+    assert_identical(
+        xr.cross(one, b, dim="c"),
+        xr.cross(one_filled, b, dim="c"),
+    )
+
+
+def _vector(components: dict[str, int], use_dask: bool) -> xr.DataArray:
+    da = xr.DataArray(
+        list(components.values()), dims="c", coords={"c": list(components)}
+    )
+    return da.chunk() if use_dask else da
+
+
+@pytest.mark.parametrize("swap", [False, True])
+@pytest.mark.parametrize(
+    "components", [{"lon": 1, "lat": 2}, {"lon": 1, "z": 2}, {"lat": 1, "z": 2}]
+)
+def test_cross_missing_component_keeps_order(
+    components: dict[str, int], swap: bool, use_dask: bool
+) -> None:
+    # GH12170: an outer join sorts the labels, which flips the sign
+    labels = ["lon", "lat", "z"]
+    a = _vector(components, use_dask)
+    b = _vector({"lon": 4, "lat": 5, "z": 6}, use_dask)
+    filled = [components.get(label, 0) for label in labels]
+    expected = xr.DataArray(np.cross(filled, [4, 5, 6]), dims="c", coords={"c": labels})
+
+    with assert_no_warnings():
+        actual = -xr.cross(b, a, dim="c") if swap else xr.cross(a, b, dim="c")
+    xr.testing.assert_identical(actual, expected)
+
+
+@pytest.mark.parametrize(
+    "a, b",
+    [
+        pytest.param({"y": 2, "x": 1}, {"x": 4, "y": 5, "z": 6}, id="contradicting"),
+        pytest.param({"x": 1, "y": 2}, {"z": 6}, id="incomplete"),
+    ],
+)
+def test_cross_ambiguous_order_warns(
+    a: dict[str, int], b: dict[str, int], use_dask: bool
+) -> None:
+    with pytest.warns(FutureWarning, match="order of the components"):
+        actual = xr.cross(_vector(a, use_dask), _vector(b, use_dask), dim="c")
+
+    labels = ["x", "y", "z"]
+    expected = np.cross([a.get(k, 0) for k in labels], [b.get(k, 0) for k in labels])
+    xr.testing.assert_identical(
+        actual, xr.DataArray(expected, dims="c", coords={"c": labels})
+    )
 
 
 @pytest.mark.parametrize("compute_backend", ["numbagg"], indirect=True)

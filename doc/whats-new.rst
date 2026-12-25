@@ -113,6 +113,12 @@ Deprecations
   netCDF file extension is deprecated. Specify ``engine="netcdf4"``
   explicitly to keep this behavior (:issue:`10951`, :pull:`12008`).
   By `Ayanokouji435 <https://github.com/Ayanokouji435>`_.
+- :py:func:`cross` now emits a ``FutureWarning`` if a component is missing and the
+  labels don't define the order of the components, e.g. ``["y", "x"]`` and
+  ``["x", "y", "z"]``. In the future this will raise an error
+  (:issue:`12170`, :pull:`12171`).
+  By `udayraj1238 <https://github.com/udayraj1238>`_ and
+  `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Bug Fixes
@@ -379,6 +385,11 @@ Bug Fixes
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- :py:func:`cross` no longer returns the wrong sign if one of the vectors is missing
+  a component and the labels are not in alphabetical order, and now supports
+  missing labels with dask arrays (:issue:`12170`, :pull:`12171`).
+  By `udayraj1238 <https://github.com/udayraj1238>`_ and
+  `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Documentation
