@@ -380,7 +380,7 @@ Bug Fixes
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
 - Scalar integer indexing across all dimensions after transposing a lazy,
-  unchunked array no longer raises ``IndexError`` (:pull:`XXXXX`).
+  unchunked array no longer raises ``IndexError`` (:pull:`12183`).
   By `Ferdon <https://github.com/notferdon>`_.
 
 
