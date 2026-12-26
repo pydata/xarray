@@ -1239,4 +1239,7 @@ def test_rolling_bool_window() -> None:
 
 def test_rolling_integer_like_window() -> None:
     da = DataArray([1.0, 2.0, 3.0], dims="time")
-    assert_identical(da.rolling(time=np.int64(2)).mean(), da.rolling(time=2).mean())
+    assert_identical(
+        da.rolling(time=np.int64(2)).mean(),  # type: ignore[arg-type]
+        da.rolling(time=2).mean(),
+    )
