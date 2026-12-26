@@ -124,6 +124,12 @@ Bug Fixes
   when called on a node's dataset, e.g. inside
   :py:meth:`DataTree.map_over_datasets` (:issue:`11813`, :pull:`11819`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- :py:func:`date_range` with ``use_cftime=True`` or a non-standard calendar now
+  returns ``periods`` dates when ``end`` and ``periods`` are given and ``end``
+  is not on the frequency, e.g. ``freq="MS"`` with an ``end`` in the middle of a
+  month. Previously one date was missing, and ``periods=1`` gave an empty
+  index. This matches :py:func:`pandas.date_range` (:pull:`12016`).
+  By `Ajay Mekala <https://github.com/mekala27-45>`_.
 - :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
   dimension coordinate is backed by a pandas extension array, such as
   ``IntervalIndex``, ``CategoricalIndex``, ``PeriodIndex`` or nullable
