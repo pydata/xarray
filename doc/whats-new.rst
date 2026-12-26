@@ -117,6 +117,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:func:`open_mfdataset` now applies ``storage_options`` when expanding
+  remote Zarr globs without passing them again to the opened stores (:issue:`10108`).
+  By `Atharv Joshi <https://github.com/atharvj>`_.
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise

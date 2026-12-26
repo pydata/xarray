@@ -32,7 +32,7 @@ from xarray.core.datatree import DataTree
 from xarray.core.indexes import Index
 from xarray.core.treenode import group_subtrees
 from xarray.core.types import ReadBuffer
-from xarray.core.utils import emit_user_level_warning
+from xarray.core.utils import emit_user_level_warning, is_remote_uri
 from xarray.namedarray.daskmanager import DaskManager
 from xarray.namedarray.parallelcompat import guess_chunkmanager, list_chunkmanagers
 from xarray.namedarray.utils import _get_chunk
@@ -1785,7 +1785,16 @@ def open_mfdataset(
     ...     "file.nc", drop_variables=["varname_1", "varname_2"]  # any list of vars
     ... )  # doctest: +SKIP
     """
-    paths = _find_absolute_paths(paths, engine=engine, **kwargs)
+    storage_options = None
+    if engine == "zarr" and isinstance(paths, str) and is_remote_uri(paths):
+        # Glob expansion creates FSMap objects. Zarr only accepts storage
+        # options for URL strings, so apply them once when creating the filesystem.
+        backend_kwargs = dict(kwargs.get("backend_kwargs") or {})
+        storage_options = backend_kwargs.pop(
+            "storage_options", kwargs.pop("storage_options", None)
+        )
+        kwargs["backend_kwargs"] = backend_kwargs
+    paths = _find_absolute_paths(paths, engine=engine, storage_options=storage_options)
 
     if not paths:
         raise OSError("no files to open")

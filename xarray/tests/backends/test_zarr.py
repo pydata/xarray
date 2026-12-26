@@ -2594,6 +2594,26 @@ def test_open_mfdataset_fsspec(fsspec_memory_zarr_stores) -> None:
 
 
 @requires_zarr
+@requires_fsspec
+@requires_dask
+@pytest.mark.parametrize("use_backend_kwargs", [True, False])
+def test_open_mfdataset_zarr_storage_options(
+    fsspec_memory_zarr_stores: tuple[xr.Dataset, xr.Dataset],
+    use_backend_kwargs: bool,
+    tmp_path: Path,
+) -> None:
+    ds, ds0 = fsspec_memory_zarr_stores
+    storage_options = {"simplecache": {"cache_storage": str(tmp_path)}}
+    options: dict[str, Any] = {"storage_options": storage_options}
+    kwargs = {"backend_kwargs": options} if use_backend_kwargs else options
+    url = "simplecache::memory://out*.zarr"
+    with ds, open_mfdataset(url, engine="zarr", **kwargs) as actual:
+        xr.testing.assert_equal(xr.concat([ds, ds0], dim="time"), actual)
+    assert any(tmp_path.iterdir())
+    assert options == {"storage_options": storage_options}
+
+
+@requires_zarr
 @requires_dask
 @pytest.mark.parametrize(
     "chunks", ["auto", -1, {}, {"x": "auto"}, {"x": -1}, {"x": "auto", "y": -1}]
