@@ -117,6 +117,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:func:`concat` with ``coords="different"`` or ``data_vars="different"`` now
+  checks the union of variable names across all inputs instead of stopping early
+  on single-object variables or inspecting only the first dataset, avoiding
+  input-order-dependent behavior (:issue:`7763`).
+  By `Ayush Dwivedi <https://github.com/ayushdwivedi-stack>`_.
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise

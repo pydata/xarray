@@ -448,7 +448,12 @@ def _calc_concat_over(
                         )
                     )
                 # all nonindexes that are not the same in each dataset
-                for k in getattr(datasets[0], subset):
+                # Iterate over the union across datasets so missing-variable checks
+                # and value comparisons do not depend on input ordering.
+                subset_vars = dict.fromkeys(
+                    k for ds in datasets for k in getattr(ds, subset)
+                )
+                for k in subset_vars:
                     if k not in concat_over:
                         equal = None
 
@@ -459,7 +464,7 @@ def _calc_concat_over(
                         if len(variables) == 1:
                             # coords="different" doesn't make sense when only one object
                             # contains a particular variable.
-                            break
+                            continue
                         elif len(variables) != len(datasets) and opt == "different":
                             raise ValueError(
                                 f"{k!r} not present in all datasets and coords='different'. "
