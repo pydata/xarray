@@ -117,6 +117,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Weighted quantiles no longer return ``NaN`` when the data contains an
+  infinite value that gets a zero interpolation weight, for example an infinite
+  value next to the weighted median. With equal weights they now match the
+  unweighted quantile (:issue:`12184`, :pull:`12187`).
+  By `pyojeonglim <https://github.com/pyojeonglim>`_.
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise

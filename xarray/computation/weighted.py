@@ -417,7 +417,9 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
             v = u * nw - h + 1
             w = np.diff(v)
 
-            # Apply the weights
+            # Apply the weights. Skip the samples with a zero weight: an
+            # infinite value multiplied by zero would otherwise become nan.
+            data = np.where(w != 0, data, np.zeros((), dtype=data.dtype))
             return (data * w).sum(axis=1)
 
         if skipna is None and da.dtype.kind in "cfO":
