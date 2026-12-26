@@ -360,6 +360,57 @@ def test_range_index_sel_nearest_out_of_bounds() -> None:
     assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
 
 
+@pytest.mark.parametrize("as_dataset", [False, True])
+@pytest.mark.parametrize(
+    "descending,label_slice,expected_labels",
+    [
+        # ascending coordinate (labels 0, 1, ..., 9)
+        # entirely below: a negative stop position must not count from the end
+        (False, slice(-5, -2), []),
+        (False, slice(-3, -1), []),
+        # entirely above
+        (False, slice(12, 15), []),
+        # partially overlapping (the stop label is excluded, like in other
+        # RangeIndex slices)
+        (False, slice(-5, 3), [0, 1, 2]),
+        (False, slice(7, 15), [7, 8, 9]),
+        (False, slice(-5, 15), list(range(10))),
+        # descending coordinate (labels 9, 8, ..., 0)
+        # entirely above: a negative stop position must not count from the end
+        (True, slice(15, 11), []),
+        # entirely below
+        (True, slice(-2, -5), []),
+        # partially overlapping
+        (True, slice(12, 7), [9, 8]),
+        (True, slice(3, -5), [3, 2, 1, 0]),
+        (True, slice(15, -5), list(range(9, -1, -1))),
+    ],
+)
+def test_range_index_sel_slice_out_of_bounds(
+    as_dataset: bool,
+    descending: bool,
+    label_slice: slice,
+    expected_labels: list[int],
+) -> None:
+    index = RangeIndex.arange(0, 10, 1, dim="x")
+    obj: xr.DataArray | xr.Dataset = xr.DataArray(
+        np.arange(10), coords=xr.Coordinates.from_xindex(index), dims="x", name="v"
+    )
+    if descending:
+        obj = obj.isel(x=slice(None, None, -1))
+    if as_dataset:
+        obj = obj.to_dataset()
+
+    actual = obj.sel(x=label_slice, method="nearest")
+
+    assert actual.sizes["x"] == len(expected_labels)
+    assert isinstance(actual.xindexes["x"], RangeIndex)
+    np.testing.assert_array_equal(actual["x"].values, expected_labels)
+    # data values are equal to the labels
+    data = actual["v"] if isinstance(actual, xr.Dataset) else actual
+    np.testing.assert_array_equal(data.values, expected_labels)
+
+
 def test_range_index_to_pandas_index() -> None:
     ds = create_dataset_arange(0.0, 1.0, 0.1)
 

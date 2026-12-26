@@ -350,6 +350,11 @@ Bug Fixes
   when it is evicted from the file cache while dask reads other files, no longer
   raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Selecting a label slice with :py:class:`~xarray.indexes.RangeIndex` and
+  ``method="nearest"`` now returns an empty selection when the slice lies
+  outside of the coordinate, instead of silently selecting labels from the
+  other end of the coordinate.
+  By `Mohanshi Jain <https://github.com/mohanshichhabra-ops>`_.
 
 Documentation
 ~~~~~~~~~~~~~
