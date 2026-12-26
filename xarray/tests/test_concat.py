@@ -1462,6 +1462,42 @@ def test_concat_merge_single_non_dim_coord() -> None:
     with pytest.raises(ValueError, match=r"'y' not present in all datasets"):
         concat([da1, da2, da3], dim="x", coords="different", compat="equals")
 
+    # GH7763: result and error behavior should not depend on input order when
+    # the object missing a coordinate comes first or after a unique coordinate.
+    with pytest.raises(ValueError, match=r"'y' not present in all datasets"):
+        concat([da2, da1, da3], dim="x", coords="different", compat="equals")
+
+
+def test_concat_different_order_independent() -> None:
+    # GH7763: unique coordinates must not abort checking subsequent shared coordinates,
+    # and missing coordinates must still be caught when the incomplete object is first.
+    y = Dataset({"v": ("t", [2])}, coords={"shared": 2})
+    z = Dataset({"v": ("t", [3])}, coords={"shared": 3})
+    x_first = Dataset({"v": ("t", [1])}, coords={"shared": 1, "only_x": 0})
+    x_second = Dataset({"v": ("t", [1])}, coords={"only_x": 0, "shared": 1})
+
+    expected_xyz = Dataset(
+        {"v": ("t", [1, 2, 3])},
+        coords={"shared": ("t", [1, 2, 3]), "only_x": 0},
+    )
+    assert_identical(
+        concat([x_first, y, z], dim="t", coords="different", compat="equals"),
+        expected_xyz,
+    )
+    assert_identical(
+        concat([x_second, y, z], dim="t", coords="different", compat="equals"),
+        expected_xyz,
+    )
+
+    expected_yxz = Dataset(
+        {"v": ("t", [2, 1, 3])},
+        coords={"shared": ("t", [2, 1, 3]), "only_x": 0},
+    )
+    assert_identical(
+        concat([y, x_second, z], dim="t", coords="different", compat="equals"),
+        expected_yxz,
+    )
+
 
 def test_concat_preserve_coordinate_order() -> None:
     x = np.arange(0, 5)
