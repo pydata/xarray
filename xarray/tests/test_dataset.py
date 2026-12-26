@@ -8396,6 +8396,15 @@ class TestDataset:
         da_fitval = xr.polyval(da.x, out.polyfit_coefficients)
         xr.testing.assert_allclose(da_fitval, da, rtol=1e-3)
 
+    @pytest.mark.parametrize("unit", ["s", "ms", "us", "ns"])
+    def test_polyfit_polyval_datetime_units(self, unit: str) -> None:
+        # GH 9937
+        time = np.arange(1, 4).astype("datetime64[s]").astype(f"datetime64[{unit}]")
+        da = xr.DataArray([3.0, 5.0, 7.0], coords={"time": time})
+        coeffs = da.polyfit("time", 1).polyfit_coefficients
+        np.testing.assert_allclose(coeffs, [2e-9, 1.0])
+        xr.testing.assert_allclose(xr.polyval(da.time, coeffs), da)
+
     @requires_cftime
     def test_polyfit_polyval_cftime(self) -> None:
         da = xr.DataArray(
@@ -8873,6 +8882,21 @@ def test_differentiate(use_dask, edge_order) -> None:
 
     with pytest.raises(ValueError):
         da.differentiate("x2d")
+
+
+def test_datetime_coordinate_spacing() -> None:
+    # GH 9937: one second between samples, stored in milliseconds.
+    time = np.array([0, 1000, 2000], dtype="datetime64[ms]")
+    da = xr.DataArray([0.0, 2.0, 4.0], coords={"time": time})
+
+    np.testing.assert_allclose(da.differentiate("time"), 0.002)
+    np.testing.assert_allclose(da.differentiate("time", datetime_unit="s"), 2.0)
+    np.testing.assert_allclose(da.integrate("time"), 4000.0)
+    np.testing.assert_allclose(da.integrate("time", datetime_unit="s"), 4.0)
+    np.testing.assert_allclose(da.cumulative_integrate("time"), [0, 1000, 4000])
+    np.testing.assert_allclose(
+        da.cumulative_integrate("time", datetime_unit="s"), [0, 1, 4]
+    )
 
 
 def test_differentiate_datetime(use_dask) -> None:

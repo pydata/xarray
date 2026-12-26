@@ -5812,8 +5812,11 @@ class DataArray(
             N-th order accurate differences at the boundaries.
         datetime_unit : {"W", "D", "h", "m", "s", "ms", \
                          "us", "ns", "ps", "fs", "as", None}, optional
-            Unit to compute gradient. Only valid for datetime coordinate. "Y" and "M" are not available as
-            datetime_unit.
+            Time unit for coordinate spacing. By default, xarray uses the
+            unit of the coordinate dtype (e.g., milliseconds for
+            ``datetime64[ms]``) or seconds for cftime coordinates.
+            Specify a unit such as ``"s"`` to get the same scaling across
+            datetime resolutions. Years and months are unsupported.
 
         Returns
         -------
@@ -5870,7 +5873,11 @@ class DataArray(
             Coordinate(s) used for the integration.
         datetime_unit : {'W', 'D', 'h', 'm', 's', 'ms', 'us', 'ns', \
                         'ps', 'fs', 'as', None}, optional
-            Specify the unit if a datetime coordinate is used.
+            Time unit for coordinate spacing. By default, xarray uses the
+            unit of the coordinate dtype (e.g., milliseconds for
+            ``datetime64[ms]``) or seconds for cftime coordinates.
+            Specify a unit such as ``"s"`` to get the same scaling across
+            datetime resolutions.
 
         Returns
         -------
@@ -5926,7 +5933,11 @@ class DataArray(
             Coordinate(s) used for the integration.
         datetime_unit : {'W', 'D', 'h', 'm', 's', 'ms', 'us', 'ns', \
                         'ps', 'fs', 'as', None}, optional
-            Specify the unit if a datetime coordinate is used.
+            Time unit for coordinate spacing. By default, xarray uses the
+            unit of the coordinate dtype (e.g., milliseconds for
+            ``datetime64[ms]``) or seconds for cftime coordinates.
+            Specify a unit such as ``"s"`` to get the same scaling across
+            datetime resolutions.
 
         Returns
         -------
@@ -6105,7 +6116,10 @@ class DataArray(
         Parameters
         ----------
         dim : Hashable
-            Coordinate along which to fit the polynomials.
+            Coordinate along which to fit the polynomials. For ``datetime64``
+            coordinates, the fit uses nanoseconds since 1970-01-01 regardless
+            of the coordinate resolution. For example, a linear coefficient
+            represents the change per nanosecond.
         deg : int
             Degree of the fitting polynomial.
         skipna : bool or None, optional
