@@ -202,6 +202,7 @@ ipython = "*"
 jupyter_client = "*"
 ncdata = ">=0.4"                   # support for iris>=3.16. See https://github.com/SciTools/ncdata/issues/255
 packaging = ">=26.0"
+pip = "*"                          # jupyterlite-xeus builds a wheel from the local checkout
 pydata-sphinx-theme = "*"
 pyproj = "*"
 rich = "*"                         # for Zarr tree()
@@ -220,19 +221,13 @@ sphinxext-rediraffe = "*"
 cfgrib = "*"
 # use the official version once https://github.com/jupyterlite/jupyterlite-sphinx/pull/346 has been resolved
 jupyterlite-sphinx = ">=0.23.0"
-# 8.0 solves with mambajs, which cannot install the locally built xarray conda package
-jupyterlite-xeus = ">=4.4.1,<8"
+jupyterlite-xeus = ">=8"
 make = "*"
 myst-nb = ">=1.4.0,<2"
 
 [feature.doc.tasks]
-_prepare-environment = { cmd = "python create_environment.py", cwd = "doc" }
-doc = { cmd = "make html", cwd = "doc", description = "Build the HTML documentation.", depends-on = [
-  "_prepare-environment",
-] }
-doc-clean = { cmd = "make clean && make html", cwd = "doc", description = "Clean build artifacts and rebuild the HTML documentation from scratch.", depends-on = [
-  "_prepare-environment",
-] }
+doc = { cmd = "make html", cwd = "doc", description = "Build the HTML documentation." }
+doc-clean = { cmd = "make clean && make html", cwd = "doc", description = "Clean build artifacts and rebuild the HTML documentation from scratch." }
 host-static-doc = { cmd = "python -m http.server -b 127.0.0.1 -d _build/html 5455", cwd = "doc", description = "serve the static documentation" }
 linkcheck = { cmd = "make linkcheck", cwd = "doc", description = "Check URLs in documentation." }
 
@@ -365,7 +360,6 @@ build-package = { cmd = "pixi publish --path ci/recipe/pixi.toml --target-dir di
 
 [tasks]
 build-and-host-doc = [
-  { task = "build-package" },
   { task = "doc" },
   { task = "host-static-doc" },
 ]
