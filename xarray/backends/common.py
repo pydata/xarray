@@ -215,9 +215,7 @@ def _find_absolute_paths(
             fs, _, _ = fsspec.core.get_fs_token_paths(
                 paths,
                 mode="rb",
-                storage_options=kwargs.get("backend_kwargs", {}).get(
-                    "storage_options", {}
-                ),
+                storage_options=kwargs.get("storage_options"),
                 expand=False,
             )
             tmp_paths = fs.glob(fs._strip_protocol(paths))  # finds directories
