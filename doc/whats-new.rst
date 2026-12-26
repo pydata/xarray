@@ -117,6 +117,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:func:`align` and :py:meth:`DataArray.reindex` on an empty array now
+  return a writeable array instead of a read-only view (:issue:`8274`).
+  By `Isaac Yong <https://github.com/NaNIsaac>`_.
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
