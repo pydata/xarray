@@ -15,6 +15,7 @@ from xarray.tests import (
     assert_allclose,
     assert_equal,
     assert_identical,
+    assert_no_warnings,
     raise_if_dask_computes,
     requires_cftime,
     requires_dask,
@@ -397,6 +398,32 @@ def test_weighted_quantile_bool():
     result = da.weighted(weights).quantile(q)
 
     assert_equal(expected, result)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    (
+        (4.0, (1.75, 2.5, 3.25)),
+        (np.inf, (1.75, 2.5, np.inf)),
+        (-np.inf, (-np.inf, 1.5, 2.25)),
+    ),
+)
+def test_weighted_quantile_infinite_values(value, expected):
+    # an infinite value with a zero interpolation weight must not become nan
+    data = DataArray([1.0, 2.0, 3.0, value], dims="x")
+    weights = xr.ones_like(data)
+
+    with assert_no_warnings():
+        result = data.weighted(weights).quantile([0.25, 0.5, 0.75])
+
+    assert_allclose(
+        result,
+        DataArray(
+            np.asarray(expected),
+            dims="quantile",
+            coords={"quantile": [0.25, 0.5, 0.75]},
+        ),
+    )
 
 
 @pytest.mark.parametrize("q", (-1, 1.1, (0.5, 1.1), ((0.2, 0.4), (0.6, 0.8))))
