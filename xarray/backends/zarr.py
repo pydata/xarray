@@ -593,6 +593,27 @@ def extract_zarr_variable_encoding(
     return encoding
 
 
+def _normalize_shard_shape(shards: Any, ndim: int) -> Any:
+    """Return a shard spec as a tuple of ints when it names a concrete shape.
+
+    Zarr v3 accepts a shard shape as an int, a sequence of ints, or a mapping
+    with a "shape" entry (plus an optional "index_location"). The
+    safe_chunks and align_chunks checks only handle tuples, so list and
+    mapping specs would otherwise skip them. Specs without a concrete shape,
+    such as "auto", are returned unchanged.
+    """
+    shape = shards.get("shape") if isinstance(shards, Mapping) else shards
+    if isinstance(shape, integer_types):
+        return ndim * (int(shape),)
+    if (
+        isinstance(shape, list | tuple)
+        and shape
+        and all(isinstance(x, integer_types) for x in shape)
+    ):
+        return tuple(int(x) for x in shape)
+    return shards
+
+
 # Function below is copied from conventions.encode_cf_variable.
 # The only change is to raise an error for object dtypes.
 def encode_zarr_variable(
@@ -1368,7 +1389,10 @@ class ZarrStore(AbstractWritableDataStore):
             # When shards are specified, dask chunks must align with shard boundaries
             # (not just zarr chunk boundaries) to avoid data corruption during
             # parallel writes. See https://github.com/pydata/xarray/issues/10831
-            effective_write_chunks = encoding.get("shards") or encoding["chunks"]
+            shards = encoding.get("shards")
+            effective_write_chunks = (
+                _normalize_shard_shape(shards, v.ndim) if shards else encoding["chunks"]
+            )
 
             if self._align_chunks and isinstance(effective_write_chunks, tuple):
                 v = grid_rechunk(

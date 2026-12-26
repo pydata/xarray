@@ -455,6 +455,51 @@ class ZarrBase(CFEncodedBase):
             pass
 
     @requires_dask
+    @skip_if_zarr_format_2("sharding requires zarr v3 format")
+    @pytest.mark.parametrize(
+        "shards",
+        [
+            (32,),
+            [32],
+            32,
+            {"shape": (32,)},
+            {"shape": [32]},
+            {"shape": 32},
+            {"shape": (32,), "index_location": "end"},
+        ],
+        ids=repr,
+    )
+    def test_shard_overlap_check_equivalent_shard_specs(
+        self, shards: Any, tmp_path: Path
+    ) -> None:
+        # Every spelling of the same shard shape must get the same
+        # safe_chunks overlap check. See GH12188.
+        da = xr.DataArray(np.arange(256, dtype="int32"), dims="x", name="obs").chunk(
+            x=8
+        )
+        with pytest.raises(ValueError, match=r"would overlap"):
+            da.to_zarr(
+                tmp_path / "overlap.zarr",
+                mode="w",
+                zarr_format=3,
+                consolidated=False,
+                encoding={"obs": {"chunks": (8,), "shards": shards}},
+                compute=False,
+            )
+
+        # Dask chunks that match the shards are safe and must still be written.
+        aligned = da.chunk(x=32)
+        aligned.to_zarr(
+            tmp_path / "aligned.zarr",
+            mode="w",
+            zarr_format=3,
+            consolidated=False,
+            encoding={"obs": {"chunks": (8,), "shards": shards}},
+        )
+        with xr.open_zarr(tmp_path / "aligned.zarr", consolidated=False) as actual:
+            assert_identical(da, actual["obs"])
+
+    @requires_dask
     @pytest.mark.skipif(
         ON_WINDOWS,
         reason="Very flaky on Windows CI. Can re-enable assuming it starts consistently passing.",

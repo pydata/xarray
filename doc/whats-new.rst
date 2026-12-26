@@ -117,6 +117,12 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`Dataset.to_zarr` and :py:meth:`DataArray.to_zarr` now apply the
+  ``safe_chunks=True`` overlap check to every equivalent Zarr v3 ``shards``
+  specification. Previously a shard shape given as a list (e.g. ``[32]``) or a
+  mapping (e.g. ``{"shape": (32,)}``) skipped the check, while the same shape
+  given as a tuple (``(32,)``) was rejected (:issue:`12188`).
+  By `William Ho <https://github.com/willowquant>`_.
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
