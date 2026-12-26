@@ -865,7 +865,9 @@ def polyval(
     Parameters
     ----------
     coord : DataArray or Dataset
-        Values at which to evaluate the polynomial.
+        Values at which to evaluate the polynomial. As in ``polyfit``,
+        ``datetime64`` values are converted to nanoseconds since 1970-01-01
+        regardless of their resolution.
     coeffs : DataArray or Dataset
         Coefficients of the polynomial.
     degree_dim : Hashable, default: "degree"
