@@ -1214,3 +1214,29 @@ class TestDatasetRollingExp:
             match="Passing ``keep_attrs`` to ``rolling_exp`` has no effect.",
         ):
             ds_numpy.rolling_exp(time=10, keep_attrs=True)
+
+
+@pytest.mark.parametrize(
+    "window",
+    ["3", None, 2.5],
+    ids=["str", "none", "float"],
+)
+def test_rolling_non_integer_window(window: Any) -> None:
+    da = DataArray([1.0, 2.0, 3.0], dims="time")
+    with pytest.raises(TypeError, match="must be an integer, got"):
+        da.rolling(time=window)
+
+    ds = Dataset({"a": ("time", [1.0, 2.0, 3.0])})
+    with pytest.raises(TypeError, match="must be an integer, got"):
+        ds.rolling(time=window)
+
+
+def test_rolling_bool_window() -> None:
+    da = DataArray([1.0, 2.0, 3.0], dims="time")
+    with pytest.raises(TypeError, match="must be an integer, got bool"):
+        da.rolling(time=True)
+
+
+def test_rolling_integer_like_window() -> None:
+    da = DataArray([1.0, 2.0, 3.0], dims="time")
+    assert_identical(da.rolling(time=np.int64(2)).mean(), da.rolling(time=2).mean())

@@ -3,6 +3,7 @@ from __future__ import annotations
 import functools
 import itertools
 import math
+import operator
 from collections.abc import Callable, Hashable, Iterator, Mapping
 from typing import TYPE_CHECKING, Any, override
 
@@ -87,6 +88,30 @@ min_count : int, default: None
     and skipna=True, the result will be a float array."""
 
 
+def _validate_window(dim: Hashable, window: Any) -> int:
+    """Return ``window`` as an ``int``, rejecting any other type.
+
+    A rolling window is a number of steps along the dimension; time-based
+    windows such as ``rolling(time="1D")`` are not supported. Without this
+    check a non-integer window fails with an unrelated error, either from the
+    ``window <= 0`` comparison in ``Rolling.__init__`` or from deep inside the
+    array backend.
+    """
+    if isinstance(window, bool):
+        raise TypeError(
+            f"window for dimension {dim!r} must be an integer, got bool. "
+            "Pass the number of steps along the dimension."
+        )
+    try:
+        return operator.index(window)
+    except TypeError:
+        raise TypeError(
+            f"window for dimension {dim!r} must be an integer, got "
+            f"{type(window).__name__}. Time-based windows are not supported; "
+            "pass the number of steps along the dimension."
+        ) from None
+
+
 class Rolling[T_Xarray: (DataArray, Dataset)]:
     """A object that implements the moving window pattern.
 
@@ -134,9 +159,10 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
         self.window = []
         for d, w in windows.items():
             self.dim.append(d)
-            if w <= 0:
+            window = _validate_window(d, w)
+            if window <= 0:
                 raise ValueError("window must be > 0")
-            self.window.append(w)
+            self.window.append(window)
 
         self.center = self._mapping_to_list(center, default=False)
         self.obj = obj
