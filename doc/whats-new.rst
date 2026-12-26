@@ -379,6 +379,13 @@ Bug Fixes
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- :py:meth:`Dataset.reduce` now passes ``axis=None`` to the function if the given
+  dimensions include all dimensions of a multi-dimensional variable, instead of
+  omitting ``axis``. Functions that reduce over the first axis by default, such as
+  ``scipy.stats.skew``, or that require an ``axis`` argument no longer raise in this
+  case. Functions that do not accept ``axis`` now raise a ``TypeError``, as in
+  :py:meth:`DataArray.reduce` (:issue:`7954`).
+  By `RainGiving <https://github.com/RainGiving>`_.
 
 
 Documentation

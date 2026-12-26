@@ -7364,7 +7364,10 @@ class Dataset(
             np.ndarray over an integer valued axis.
         dim : str, Iterable of Hashable or None, optional
             Dimension(s) over which to apply `func`. By default `func` is
-            applied over all dimensions.
+            applied over all dimensions, by calling `f(x)` without an axis
+            argument for variables with more than one dimension. If the given
+            dimensions include all dimensions of such a variable, `f` is called
+            with ``axis=None``.
         keep_attrs : bool or None, optional
             If True (default), the dataset's attributes (`attrs`) will be copied from
             the original object to the new one.  If False, the new
@@ -7423,6 +7426,11 @@ class Dataset(
 
         dims = parse_dims_as_set(dim, set(self._dims.keys()))
 
+        # Variable.reduce(func, dim=None) calls func without an axis argument. If
+        # the dimensions were given explicitly, pass axis=None instead of relying on
+        # the default axis of func, which is e.g. 0 for scipy.stats.skew (GH7954).
+        func_all_dims = func if dim is None or dim is ... else partial(func, axis=None)
+
         if keep_attrs is None:
             keep_attrs = _get_keep_attrs(default=True)
 
@@ -7446,14 +7454,10 @@ class Dataset(
                 # axis=(0, 1) if they will be equivalent, because
                 # the former is often more efficient
                 # keep single-element dims as list, to support Hashables
-                reduce_maybe_single = (
-                    None
-                    if len(reduce_dims) == var.ndim and var.ndim != 1
-                    else reduce_dims
-                )
+                reduce_all_dims = len(reduce_dims) == var.ndim and var.ndim != 1
                 variables[name] = var.reduce(
-                    func,
-                    dim=reduce_maybe_single,
+                    func_all_dims if reduce_all_dims else func,
+                    dim=None if reduce_all_dims else reduce_dims,
                     keep_attrs=keep_attrs,
                     keepdims=keepdims,
                     **kwargs,
