@@ -7153,6 +7153,32 @@ class TestDataset:
         with pytest.raises(TypeError, match=r"unexpected keyword argument 'axis'"):
             ds.reduce(total_sum, dim="x")
 
+    @pytest.mark.parametrize("keepdims", [False, True])
+    @pytest.mark.parametrize("dim", [["x", "y"], ("y", "x")])
+    def test_reduce_all_dims_passes_axis(
+        self, dim: list[str] | tuple[str, ...], keepdims: bool
+    ) -> None:
+        # GH7954: like scipy.stats.skew, which reduces over the first axis by default
+        def max_first_axis(x: np.ndarray, axis: Any = 0) -> Any:
+            return np.max(x, axis=axis)
+
+        def max_required_axis(x: np.ndarray, axis: Any) -> Any:
+            return np.max(x, axis=axis)
+
+        ds = Dataset(
+            {"a": (("x", "y"), [[0, 5, 2], [3, 4, 1]]), "b": ("x", [1, 2]), "c": 3}
+        )
+        expected = ds.max(dim, keepdims=keepdims)
+        for func in (max_first_axis, max_required_axis):
+            actual = ds.reduce(func, dim=dim, keepdims=keepdims)
+            assert_identical(actual, expected)
+
+    def test_reduce_all_dims_axis_none(self) -> None:
+        # np.argmax only supports an integer axis or None, but not a tuple
+        ds = Dataset({"a": (("x", "y"), [[0, 1, 2], [3, 5, 4]])})
+        actual = ds.reduce(np.argmax, dim=["x", "y"])
+        assert_identical(actual, Dataset({"a": 4}))
+
     def test_reduce_keepdims(self) -> None:
         ds = Dataset(
             {"a": (["x", "y"], [[0, 1, 2, 3, 4]])},
