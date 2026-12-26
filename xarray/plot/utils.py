@@ -12,7 +12,7 @@ from collections.abc import (
 )
 from datetime import date, datetime
 from inspect import getfullargspec
-from typing import TYPE_CHECKING, Any, Literal, overload
+from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 import numpy as np
 import pandas as pd
@@ -25,15 +25,18 @@ from xarray.core.utils import (
     is_scalar,
     module_available,
 )
-from xarray.namedarray.pycompat import DuckArrayModule
+from xarray.namedarray.parallelcompat import get_chunked_array_type
+from xarray.namedarray.pycompat import DuckArrayModule, is_chunked_array
 
 nc_time_axis_available = module_available("nc_time_axis")
 
 
 try:
     import cftime
+
+    cftime_available = True
 except ImportError:
-    cftime = None
+    cftime_available = False
 
 
 if TYPE_CHECKING:
@@ -695,6 +698,9 @@ def _valid_numpy_subdtype(x, numpy_types):
     for t in numpy_types:
         assert not np.issubdtype(np.generic, t)
 
+    if not isinstance(x.dtype, np.dtype):
+        return False
+
     return any(np.issubdtype(x.dtype, t) for t in numpy_types)
 
 
@@ -713,7 +719,7 @@ def _ensure_plottable(*args) -> None:
     )
     other_types: tuple[type[object], ...] = (datetime, date)
     cftime_datetime_types: tuple[type[object], ...] = (
-        () if cftime is None else (cftime.datetime,)
+        (cftime.datetime,) if cftime_available else ()
     )
     other_types += cftime_datetime_types
 
@@ -1242,6 +1248,38 @@ def _adjust_legend_subtitles(legend):
                     # The sutbtitles should have the same font size
                     # as normal legend titles:
                     text.set_size(font_size)
+
+
+def _compute_plot_inputs[T: DataArray | Dataset](
+    obj: T, names: Iterable[Hashable | None]
+) -> T:
+    """Compute the data needed for a plot at once.
+
+    The data of a DataArray and the variables named in ``names`` are computed
+    together, so that tasks shared by them (e.g. reading the same file) are
+    computed only once (:issue:`5589`). Other variables are not computed.
+    """
+    from xarray.core.dataarray import DataArray
+
+    obj = cast(T, obj.copy(deep=False))
+    if isinstance(obj, DataArray):
+        all_variables = obj.coords.variables
+        variables = [obj.variable]
+    else:
+        all_variables = obj.variables
+        variables = []
+    variables += [
+        all_variables[name]
+        for name in dict.fromkeys(names)
+        if name is not None and name in all_variables
+    ]
+    lazy = [var for var in variables if is_chunked_array(var.data)]
+    if lazy:
+        chunkmanager = get_chunked_array_type(*(var.data for var in lazy))
+        computed: tuple[Any, ...] = chunkmanager.compute(*(var.data for var in lazy))
+        for var, data in zip(lazy, computed, strict=True):
+            var.data = data
+    return obj
 
 
 def _infer_meta_data(ds, x, y, hue, hue_style, add_guide, funcname):

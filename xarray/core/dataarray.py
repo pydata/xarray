@@ -839,7 +839,7 @@ class DataArray(
 
         See Also
         --------
-        ndarray.dtype
+        numpy.ndarray.dtype
         numpy.dtype
         """
         return self.variable.dtype
@@ -1021,11 +1021,10 @@ class DataArray(
             if isinstance(value, DataArray):
                 assert_coordinate_consistent(value, obj.coords.variables)
                 value = value.variable
-            # DataArray key -> Variable key
-            key = {
-                k: v.variable if isinstance(v, DataArray) else v
-                for k, v in self._item_key_to_dict(key).items()
-            }
+            # convert DataArray and (dims, data) keys to Variables, as in isel
+            key = dict(
+                self._to_temp_dataset()._validate_indexers(self._item_key_to_dict(key))
+            )
             self.variable[key] = value
 
     def __delitem__(self, key: Any) -> None:
@@ -1628,9 +1627,12 @@ class DataArray(
 
         Parameters
         ----------
-        chunks : int, "auto", tuple of int or mapping of hashable to int or a pandas frequency string, optional
-            Chunk sizes along each dimension, e.g., ``5``, ``"auto"``, ``(5, 5)`` or
+        chunks : int, "auto", "preserve" or mapping of hashable to int or a pandas frequency string, optional
+            Chunk sizes along each dimension, e.g., ``5``, ``"auto"``,
             ``{"x": 5, "y": 5}`` or ``{"x": 5, "time": "YE"}``.
+            ``"preserve"`` never splits existing chunks, but combines them into larger
+            chunks close to the target size (dask's ``array.chunk-size``). Data that is
+            not chunked yet becomes a single chunk.
         name_prefix : str, optional
             Prefix for the name of the new dask array.
         token : str, optional
@@ -1685,36 +1687,15 @@ class DataArray(
         >>> da.chunk(x=1).chunk(x=-1).chunks
         ((3,), (4,))
         """
-        chunk_mapping: T_ChunksFreq
-        if chunks is None:
-            raise TypeError("chunks=None is not supported. Use chunks={} instead.")
-
-        if isinstance(chunks, float | str | int):
-            # ignoring type; unclear why it won't accept a Literal into the value.
-            chunk_mapping = dict.fromkeys(self.dims, chunks)
-        elif isinstance(chunks, tuple | list):
-            utils.emit_user_level_warning(
-                "Supplying chunks as dimension-order tuples is deprecated. "
-                "It will raise an error in the future. Instead use a dict with dimension names as keys.",
-                category=FutureWarning,
-            )
-            if len(chunks) != len(self.dims):
-                raise ValueError(
-                    f"chunks must have the same number of elements as dimensions. "
-                    f"Expected {len(self.dims)} elements, got {len(chunks)}."
-                )
-            chunk_mapping = dict(zip(self.dims, chunks, strict=True))
-        else:
-            chunk_mapping = either_dict_or_kwargs(chunks, chunks_kwargs, "chunk")
-
         ds = self._to_temp_dataset().chunk(
-            chunk_mapping,
+            chunks,
             name_prefix=name_prefix,
             token=token,
             lock=lock,
             inline_array=inline_array,
             chunked_array_type=chunked_array_type,
             from_array_kwargs=from_array_kwargs,
+            **chunks_kwargs,
         )
         return self._from_temp_dataset(ds)
 
@@ -1775,6 +1756,20 @@ class DataArray(
                [10, 11, 12, 13, 14],
                [15, 16, 17, 18, 19],
                [20, 21, 22, 23, 24]])
+        Dimensions without coordinates: x, y
+
+        Selecting a single position drops the dimension:
+
+        >>> da.isel(x=2)
+        <xarray.DataArray (y: 5)> Size: 40B
+        array([10, 11, 12, 13, 14])
+        Dimensions without coordinates: y
+
+        To keep the dimension, pass a list with one position:
+
+        >>> da.isel(x=[2])
+        <xarray.DataArray (x: 1, y: 5)> Size: 40B
+        array([[10, 11, 12, 13, 14]])
         Dimensions without coordinates: x, y
 
         >>> tgt_x = xr.DataArray(np.arange(0, 5), dims="points")
@@ -1921,6 +1916,25 @@ class DataArray(
                [20, 21, 22, 23, 24]])
         Coordinates:
           * x        (x) int64 40B 0 1 2 3 4
+          * y        (y) int64 40B 0 1 2 3 4
+
+        Selecting a single label drops the dimension and keeps the label as a
+        scalar coordinate:
+
+        >>> da.sel(x=2)
+        <xarray.DataArray (y: 5)> Size: 40B
+        array([10, 11, 12, 13, 14])
+        Coordinates:
+          * y        (y) int64 40B 0 1 2 3 4
+            x        int64 8B 2
+
+        To keep the dimension, pass a list with one label:
+
+        >>> da.sel(x=[2])
+        <xarray.DataArray (x: 1, y: 5)> Size: 40B
+        array([[10, 11, 12, 13, 14]])
+        Coordinates:
+          * x        (x) int64 8B 2
           * y        (y) int64 40B 0 1 2 3 4
 
         >>> tgt_x = xr.DataArray(np.linspace(0, 4, num=5), dims="points")
@@ -3534,6 +3548,21 @@ class DataArray(
         -------
         dropped : DataArray
             A new dataarray with dropped indexes.
+
+        Examples
+        --------
+        Create a DataArray with an index on its ``x`` coordinate:
+
+        >>> array = xr.DataArray([1, 2], coords={"x": [10, 20]}, dims="x")
+        >>> array.xindexes
+        Indexes:
+            x        PandasIndex
+
+        Drop the index while retaining the coordinate values:
+
+        >>> array.drop_indexes("x").xindexes
+        Indexes:
+            *empty*
         """
         ds = self._to_temp_dataset().drop_indexes(coord_names, errors=errors)
         return self._from_temp_dataset(ds)
@@ -5195,6 +5224,13 @@ class DataArray(
         if isinstance(other, DataTree | Dataset | GroupBy):
             return NotImplemented
         if isinstance(other, DataArray):
+            if (
+                type(other)._binary_op is not DataArray._binary_op
+                and type(self)._binary_op is DataArray._binary_op
+            ):
+                # Defer to any DataArray subclass which overrides _binary_op (see #11829),
+                # unless self is also a subclass that overrides _binary_op.
+                return NotImplemented
             align_type = OPTIONS["arithmetic_join"]
             self, other = align(self, other, join=align_type, copy=False)
         other_variable_or_arraylike: DaCompatible = getattr(other, "variable", other)
@@ -5843,7 +5879,7 @@ class DataArray(
         See Also
         --------
         Dataset.integrate
-        numpy.trapz : corresponding numpy function
+        numpy.trapezoid : corresponding numpy function
 
         Examples
         --------
@@ -6902,6 +6938,9 @@ class DataArray(
 
         Wraps :py:func:`scipy.optimize.curve_fit` with :py:func:`~xarray.apply_ufunc`.
 
+        For datetime64 dependent values, convert them to numeric values in the
+        desired units before fitting. Datetime64 coordinates are supported.
+
         Parameters
         ----------
         coords : Hashable, DataArray, or sequence of DataArray or Hashable
@@ -6963,6 +7002,15 @@ class DataArray(
         xarray.DataArray.xlm.modelfit
             External method from `xarray-lmfit <https://xarray-lmfit.readthedocs.io/>`_
             with more curve fitting functionality.
+
+        Notes
+        -----
+        Datetime and cftime coordinates are passed to `func` as float nanoseconds
+        since 1970-01-01, as in :py:meth:`DataArray.polyfit`, and the coefficients
+        refer to that scale. To fit in other units or relative to another origin,
+        convert the coordinate first, e.g. to fit along days since the first time:
+        ``da.curvefit((t - t[0]) / np.timedelta64(1, "D"), func, reduce_dims="time")``
+        with ``t = da.time``.
 
         Examples
         --------
@@ -7368,10 +7416,10 @@ class DataArray(
         Notes
         -----
         :doc:`xarray-tutorial:intermediate/computation/01-high-level-computation-patterns`
-            Tutorial on :py:func:`~xarray.DataArray.Groupby` for windowed computation
+            Tutorial on :py:meth:`~xarray.DataArray.groupby` for windowed computation
 
         :doc:`xarray-tutorial:fundamentals/03.2_groupby_with_xarray`
-            Tutorial on :py:func:`~xarray.DataArray.Groupby` demonstrating reductions, transformation and comparison with :py:func:`~xarray.DataArray.resample`
+            Tutorial on :py:meth:`~xarray.DataArray.groupby` demonstrating reductions, transformation and comparison with :py:func:`~xarray.DataArray.resample`
 
         Examples
         --------
@@ -7423,7 +7471,7 @@ class DataArray(
         array([[ 9, 11, 13],
                [ 9, 11, 13]])
         Coordinates:
-          * letters  (letters) object 16B 'a' 'b'
+          * letters  (letters) StringDType(na_object=nan) 32B 'a' 'b'
         Dimensions without coordinates: y
 
         Grouping by multiple variables
@@ -7446,7 +7494,7 @@ class DataArray(
                 [ 3.,  4.,  5.]]])
         Coordinates:
           * x_bins   (x_bins) interval[int64, right] 32B (5, 15] (15, 25]
-          * letters  (letters) object 16B 'a' 'b'
+          * letters  (letters) StringDType(na_object=nan) 32B 'a' 'b'
         Dimensions without coordinates: y
         """
         from xarray.core.groupby import (

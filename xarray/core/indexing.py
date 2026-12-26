@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import DTypeLike
 
-from xarray.core import duck_array_ops
+from xarray.core import dtypes, duck_array_ops
 from xarray.core.coordinate_transform import CoordinateTransform
 from xarray.core.nputils import NumpyVIndexAdapter
 from xarray.core.types import T_Xarray
@@ -30,6 +30,7 @@ from xarray.core.utils import (
     is_full_slice,
     is_scalar,
     is_valid_numpy_dtype,
+    pandas_string_dtype_to_numpy,
     to_0d_array,
 )
 from xarray.namedarray.parallelcompat import get_chunked_array_type
@@ -190,7 +191,7 @@ def group_indexers_by_index(
 def map_index_queries(
     obj: T_Xarray,
     indexers: Mapping[Any, Any],
-    method=None,
+    method: str | None = None,
     tolerance: int | float | Iterable[int | float] | None = None,
     **indexers_kwargs: Any,
 ) -> IndexSelResult:
@@ -222,11 +223,17 @@ def map_index_queries(
     # drop dimension coordinates found in dimension indexers
     # (also drop multi-index if any)
     # (.sel() already ensures alignment)
+    # coordinates of the indexer that are not dimension coordinates, e.g. levels
+    # of a multi-index, are handled like in ``isel``
     for k, v in merged.dim_indexers.items():
         if isinstance(v, DataArray):
-            if k in v._indexes:
+            if k in v.dims and k in v._indexes:
                 v = v.reset_index(k)
-            drop_coords = [name for name in v._coords if name in merged.dim_indexers]
+            drop_coords = [
+                name
+                for name in v.dims
+                if name in v._coords and name in merged.dim_indexers
+            ]
             merged.dim_indexers[k] = v.drop_vars(drop_coords)
 
     return merged
@@ -1849,31 +1856,52 @@ class ArrayApiIndexingAdapter(IndexingAdapter):
             )
         self.array = array
 
+    def _to_array_namespace(self, key: Any) -> Any:
+        """Convert an integer array indexer to the namespace of the array."""
+        if isinstance(self.array, array_type("sparse")):
+            # sparse only supports numpy arrays as indexers
+            return np.asarray(key)
+        xp = self.array.__array_namespace__()
+        return xp.asarray(key, device=getattr(self.array, "device", None))
+
+    def _vectorized_key(self, indexer: VectorizedIndexer) -> tuple[Any, ...]:
+        # the array API doesn't allow mixing slices and integer arrays
+        key = _arrayize_vectorized_indexer(indexer, self.shape).tuple
+        return tuple(self._to_array_namespace(k) for k in key)
+
     @override
-    def _oindex_get(self, indexer: OuterIndexer):
-        # manual orthogonal indexing (implemented like DaskIndexingAdapter)
-        key = indexer.tuple
+    def _oindex_get(self, indexer: OuterIndexer) -> Any:
+        # manual orthogonal indexing, one axis at a time
+        xp = self.array.__array_namespace__()
         value = self.array
-        for axis, subkey in reversed(list(enumerate(key))):
-            value = value[(slice(None),) * axis + (subkey, Ellipsis)]
+        for axis, subkey in reversed(list(enumerate(indexer.tuple))):
+            if is_duck_array(subkey) and hasattr(xp, "take"):
+                # the array API doesn't allow mixing slices and integer arrays
+                value = xp.take(value, self._to_array_namespace(subkey), axis=axis)
+            else:
+                value = value[(slice(None),) * axis + (subkey, Ellipsis)]
         return value
 
     @override
-    def _vindex_get(self, indexer: VectorizedIndexer):
-        raise TypeError("Vectorized indexing is not supported")
+    def _vindex_get(self, indexer: VectorizedIndexer) -> Any:
+        return self.array[self._vectorized_key(indexer)]
 
     @override
-    def __getitem__(self, indexer: ExplicitIndexer):
+    def __getitem__(self, indexer: ExplicitIndexer) -> Any:
         self._check_and_raise_if_non_basic_indexer(indexer)
         return self.array[indexer.tuple]
 
     @override
     def _oindex_set(self, indexer: OuterIndexer, value: Any) -> None:
-        self.array[indexer.tuple] = value
+        if any(is_duck_array(k) for k in indexer.tuple):
+            # several integer arrays would be indexed together (vectorized)
+            self._vindex_set(_outer_to_vectorized_indexer(indexer, self.shape), value)
+        else:
+            self.array[indexer.tuple] = value
 
     @override
     def _vindex_set(self, indexer: VectorizedIndexer, value: Any) -> None:
-        raise TypeError("Vectorized indexing is not supported")
+        self.array[self._vectorized_key(indexer)] = value
 
     def __setitem__(self, indexer: ExplicitIndexer, value: Any) -> None:
         self._check_and_raise_if_non_basic_indexer(indexer)
@@ -2011,7 +2039,7 @@ class PandasIndexingAdapter(IndexingAdapter):
         elif is_allowed_extension_array_dtype(dtype):
             self._dtype = cast(pd.api.extensions.ExtensionDtype, dtype)
         elif isinstance(dtype, pd.StringDtype):
-            self._dtype = np.dtypes.StringDType(na_object=dtype.na_value)
+            self._dtype = pandas_string_dtype_to_numpy(dtype)
         else:
             self._dtype = np.dtype(cast(DTypeLike, dtype))
 
@@ -2051,7 +2079,10 @@ class PandasIndexingAdapter(IndexingAdapter):
                 # this might not be public API
                 array = array.astype("object")
 
-        return np.asarray(array.values, dtype=dtype, copy=copy)
+        # Convert the index itself rather than ``array.values``: for a
+        # timezone-aware DatetimeIndex, ``.values`` is a naive datetime64
+        # array in UTC, which drops the timezone (GH12030).
+        return np.asarray(array, dtype=dtype, copy=copy)
 
     @override
     def get_duck_array(self) -> np.ndarray | PandasExtensionArray:
@@ -2069,20 +2100,27 @@ class PandasIndexingAdapter(IndexingAdapter):
     def shape(self) -> Shape:
         return (len(self.array),)
 
-    def _convert_scalar(self, item) -> np.ndarray:
+    def _convert_scalar(self, item: Any) -> np.ndarray:
         if item is pd.NaT:
-            # work around the impossibility of casting NaT with asarray
-            # note: it probably would be better in general to return
-            # pd.Timestamp rather np.than datetime64 but this is easier
-            # (for now)
-            item = np.datetime64("NaT", "ns")
+            # np.asarray cannot cast pd.NaT, and that sentinel stands for both
+            # timestamps and timedeltas. Rebuild it from this adapter's numpy
+            # dtype so timedelta64 and non-ns datetime64 units survive scalar
+            # indexing. Other dtypes keep the historical datetime64[ns] result.
+            dtype = self._get_numpy_dtype()
+            if dtypes.is_datetime_like(dtype):
+                # .item() turns NaT into None; [()] keeps the numpy scalar.
+                item = np.array("NaT", dtype=dtype)[()]
+            else:
+                item = np.datetime64("NaT", "ns")
         elif isinstance(item, pd.Timedelta):
             item = item.to_numpy()
         elif isinstance(item, timedelta):
             item = np.timedelta64(item)
-        elif isinstance(item, pd.Timestamp):
+        elif isinstance(item, pd.Timestamp) and item.tz is None:
             # Work around for GH: pydata/xarray#1932 and numpy/numpy#10668
             # numpy fails to convert pd.Timestamp to np.datetime64[ns]
+            # Timezone-aware Timestamps are kept as-is (wrapped in a 0-D
+            # object array below) so the timezone is not dropped (GH12030).
             item = np.asarray(item.to_datetime64())
         elif self.dtype != object:
             dtype = self._get_numpy_dtype()

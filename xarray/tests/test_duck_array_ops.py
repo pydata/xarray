@@ -697,6 +697,23 @@ def test_min_max_object_propagates_nan(func, values) -> None:
     assert_identical(actual, expected)
 
 
+@pytest.mark.parametrize("func", ["var", "std"])
+@pytest.mark.parametrize("dim", ["x", "y", None])
+@pytest.mark.parametrize("ddof", [0, 1, 2])
+def test_var_std_object_matches_float(
+    func: str, dim: str | None, ddof: int, use_dask: bool
+) -> None:
+    # reducing the last axis of a square object array broadcast the per-row
+    # mean against the wrong axis, and std raised on object arrays with NaN
+    values = np.array([[1.0, 2.0, 4.0], [10.0, np.nan, 3.0], [5.0, 6.0, 0.0]])
+    da = DataArray(values.astype(object), dims=("x", "y"))
+    if use_dask:
+        da = da.chunk({"x": 2})
+    actual = getattr(da, func)(dim, ddof=ddof)
+    expected = getattr(DataArray(values, dims=("x", "y")), func)(dim, ddof=ddof)
+    assert_allclose(actual, expected)
+
+
 def _reduce_params():
     for dtype, use_dask, func, skipna in itertools.product(
         [float, int, np.float32, np.bool_],
@@ -1013,6 +1030,21 @@ def test_min_count_specific(use_dask, func, dim):
     with raise_if_dask_computes():
         actual = getattr(da, func)(dim, skipna=True, min_count=min_count)
     assert_dask_array(actual, use_dask)
+    assert_allclose(actual, expected)
+
+
+@pytest.mark.parametrize("func", ["sum", "prod"])
+@pytest.mark.parametrize("min_count", [2, 3])
+def test_min_count_object_all_dims(use_dask: bool, func: str, min_count: int) -> None:
+    # reducing an object array over all dims must respect min_count
+    values = np.array([[2.0, np.nan], [np.nan, 2.0]])
+    da = DataArray(values.astype(object), dims=("a", "b"))
+    if use_dask:
+        da = da.chunk({"a": 1})
+    actual = getattr(da, func)(skipna=True, min_count=min_count)
+    expected = getattr(DataArray(values, dims=("a", "b")), func)(
+        skipna=True, min_count=min_count
+    )
     assert_allclose(actual, expected)
 
 

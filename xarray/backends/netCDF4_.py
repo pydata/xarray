@@ -4,7 +4,7 @@ import functools
 import operator
 import os
 from collections.abc import Iterable
-from contextlib import AbstractContextManager, nullcontext, suppress
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from io import IOBase
 from typing import TYPE_CHECKING, Any, Self, override
@@ -18,6 +18,7 @@ from xarray.backends.common import (
     BytesIOProxy,
     T_PathFileOrDataStore,
     WritableCFDataStore,
+    _attribute_note,
     _normalize_path,
     _raise_if_zarr_store,
     collect_ancestor_dimensions,
@@ -51,6 +52,7 @@ from xarray.core import indexing
 from xarray.core.utils import (
     FrozenDict,
     close_on_error,
+    emit_user_level_warning,
     is_remote_uri,
     strip_uri_params,
     try_read_magic_number_from_path,
@@ -111,8 +113,8 @@ class NetCDF4ArrayWrapper(BaseNetCDF4Array):
         ds = self.datastore._acquire(needs_lock)
         variable = ds.variables[self.variable_name]
         variable.set_auto_maskandscale(False)
-        # only added in netCDF4-python v1.2.8
-        with suppress(AttributeError):
+        # let netcdf4-python handle chartostring (GH1977)
+        if getattr(variable.dtype, "fields", None) is None:
             variable.set_auto_chartostring(False)
         return variable
 
@@ -737,8 +739,12 @@ class NetCDF4DataStore(WritableCFDataStore):
 
     @override
     def prepare_variable(
-        self, name, variable: Variable, check_encoding=False, unlimited_dims=None
-    ):
+        self,
+        name: str,
+        variable: Variable,
+        check_encoding: bool = False,
+        unlimited_dims: set[str] | None = None,
+    ) -> tuple[NetCDF4ArrayWrapper, Any]:
         _ensure_no_forward_slash_in_name(name)
         attrs = {k: _force_native_endianness_attr(v) for k, v in variable.attrs.items()}
         fill_value = attrs.pop("_FillValue", None)
@@ -777,7 +783,18 @@ class NetCDF4DataStore(WritableCFDataStore):
             default_args.pop("_FillValue", None)
             nc4_var = self.ds.createVariable(**default_args)
 
-        nc4_var.setncatts(attrs)
+        try:
+            nc4_var.setncatts(attrs)
+        except Exception as e:
+            # setting the attributes one by one is much slower for netCDF3 files,
+            # so only do it to find the failing attribute
+            for k, v in attrs.items():
+                try:
+                    nc4_var.setncattr(k, v)
+                except Exception:
+                    e.add_note(_attribute_note(k, v))
+                    break
+            raise
 
         target = NetCDF4ArrayWrapper(name, self)
 
@@ -862,10 +879,13 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
                     return True
                 elif "zarr" in filename_or_obj.lower():
                     return False
-                # return true for non-zarr URLs so we don't have a breaking change for people relying on this
-                # netcdf backend guessing true for all remote sources.
-                # TODO: emit a warning here about deprecation of this behavior
-                # https://github.com/pydata/xarray/pull/10931
+                # deprecated fallback: claim all other remote URLs (#10931, #10951)
+                emit_user_level_warning(
+                    "Automatically selecting the netcdf4 engine for remote URLs "
+                    "without a netCDF file extension is deprecated. Specify "
+                    "engine='netcdf4' explicitly to keep the current behavior.",
+                    FutureWarning,
+                )
                 return True
 
         if isinstance(filename_or_obj, str | os.PathLike):
