@@ -117,10 +117,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- :py:meth:`Dataset.interp` and :py:meth:`DataArray.interp` now preserve indexes
-  on unaffected dimensions and discard obsolete auxiliary indexes. Combining
-  one-dimensional and multidimensional targets no longer restores the original
-  dimensions of non-numeric coordinates (:issue:`8456`).
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
@@ -128,6 +124,10 @@ Bug Fixes
   when called on a node's dataset, e.g. inside
   :py:meth:`DataTree.map_over_datasets` (:issue:`11813`, :pull:`11819`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- :py:meth:`Dataset.interp` and :py:meth:`DataArray.interp` now preserve indexes
+  on unaffected dimensions and discard obsolete auxiliary indexes. Combining
+  one-dimensional and multidimensional targets no longer restores the original
+  dimensions of non-numeric coordinates (:issue:`8456`).
 - :py:meth:`DataArray.idxmin` and :py:meth:`DataArray.idxmax` now work when the
   dimension coordinate is backed by a pandas extension array, such as
   ``IntervalIndex``, ``CategoricalIndex``, ``PeriodIndex`` or nullable
