@@ -14,6 +14,9 @@ v2026.12.1 (unreleased)
 
 New Features
 ~~~~~~~~~~~~
+- :py:func:`apply_ufunc` accepts ``dataset_output_dtypes`` to specify output dtypes
+  per data variable with ``dask="parallelized"`` (:issue:`1699`).
+  By `Mersolceil <https://github.com/Mersolceil>`_.
 - Facet grids now use matplotlib's constrained layout instead of ``tight_layout``,
   which avoids overlapping labels, colorbars and legends. Like 2D grids, 3D facet
   grids now only label the axes of the outer subplots, depending on the viewing

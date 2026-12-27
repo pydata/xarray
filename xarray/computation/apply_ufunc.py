@@ -431,6 +431,7 @@ def apply_dict_of_variables_vfunc(
     join="inner",
     fill_value=None,
     on_missing_core_dim: MissingCoreDimOptions = "raise",
+    dataset_output_dtypes: Sequence[Any] | None = None,
 ):
     """Apply a variable level function over dicts of variables.
 
@@ -445,7 +446,21 @@ def apply_dict_of_variables_vfunc(
         core_dim_present = _check_core_dims(signature, variable_args, name)
         if core_dim_present is True:
             try:
-                result_vars[name] = func(*variable_args)
+                if dataset_output_dtypes is None:
+                    result_vars[name] = func(*variable_args)
+                else:
+                    # Resolve only variables to which the kernel is applied.
+                    dtypes = []
+                    for i, spec in enumerate(dataset_output_dtypes):
+                        if isinstance(spec, Mapping):
+                            if name not in spec:
+                                raise ValueError(
+                                    f"Missing dtype for variable {name!r} in output {i} "
+                                    "of dataset_output_dtypes"
+                                )
+                            spec = spec[name]
+                        dtypes.append(spec)
+                    result_vars[name] = func(*variable_args, output_dtypes=dtypes)
             except Exception as e:
                 e.add_note(f"Raised while applying function to variable {name!r}")
                 raise
@@ -492,6 +507,7 @@ def apply_dataset_vfunc(
     exclude_dims=frozenset(),
     keep_attrs="override",
     on_missing_core_dim: MissingCoreDimOptions = "raise",
+    dataset_output_dtypes: Sequence[Any] | None = None,
 ) -> Dataset | tuple[Dataset, ...]:
     """Apply a variable level function over Dataset and other objects.
 
@@ -532,6 +548,7 @@ def apply_dataset_vfunc(
         join=dataset_join,
         fill_value=fill_value,
         on_missing_core_dim=on_missing_core_dim,
+        dataset_output_dtypes=dataset_output_dtypes,
     )
 
     out: Dataset | tuple[Dataset, ...]
@@ -1094,6 +1111,7 @@ def apply_ufunc(
     output_dtypes: Sequence | None = None,
     dask_gufunc_kwargs: dict[str, Any] | None = None,
     on_missing_core_dim: MissingCoreDimOptions = "raise",
+    dataset_output_dtypes: Sequence[Any] | None = None,
 ) -> Any:
     """Apply a vectorized function for unlabeled arrays on xarray objects.
 
@@ -1204,6 +1222,16 @@ def apply_ufunc(
         ``vectorize=True``.
     on_missing_core_dim : {"raise", "copy", "drop"}, default: "raise"
         How to handle missing core dimensions on input variables.
+    dataset_output_dtypes : sequence of dtype or mapping, optional
+        One specification per output, for Dataset operations with
+        ``dask='parallelized'``. Each specification may be a dtype shared
+        by all variables or a mapping from variable names to dtypes.
+        For example, ``[ds.dtypes, bool]`` specifies per-variable dtypes
+        for the first output and a shared boolean dtype for the second.
+        Each mapping must contain every variable actually passed to
+        the function. Use an explicit NumPy dtype object for a structured
+        dtype shared by all variables. Cannot be combined with
+        ``output_dtypes`` or ``meta``.
 
     Returns
     -------
@@ -1419,6 +1447,21 @@ def apply_ufunc(
 
     signature = _UFuncSignature(input_core_dims, output_core_dims)
 
+    if dataset_output_dtypes is not None:
+        if dask != "parallelized":
+            raise ValueError("dataset_output_dtypes requires dask='parallelized'")
+        if output_dtypes is not None:
+            raise ValueError("Cannot combine output_dtypes with dataset_output_dtypes")
+        if (
+            dask_gufunc_kwargs is not None
+            and dask_gufunc_kwargs.get("meta") is not None
+        ):
+            raise ValueError("Cannot combine meta with dataset_output_dtypes")
+        if len(dataset_output_dtypes) != signature.num_outputs:
+            raise ValueError(
+                "dataset_output_dtypes must have the same length as the number of outputs"
+            )
+
     if isinstance(vectorize, str):
         vectorize = (vectorize,)
     if isinstance(vectorize, Iterable):
@@ -1498,6 +1541,7 @@ def apply_ufunc(
             output_dtypes=output_dtypes,
             dask_gufunc_kwargs=dask_gufunc_kwargs,
             on_missing_core_dim=on_missing_core_dim,
+            dataset_output_dtypes=dataset_output_dtypes,
         )
         return map_over_datasets(this_apply, *args)
     # feed groupby-apply_ufunc through apply_groupby_func
@@ -1516,6 +1560,7 @@ def apply_ufunc(
             vectorize=vectorize,
             output_dtypes=output_dtypes,
             dask_gufunc_kwargs=dask_gufunc_kwargs,
+            dataset_output_dtypes=dataset_output_dtypes,
         )
         return apply_groupby_func(this_apply, *args)
     # feed datasets apply_variable_ufunc through apply_dataset_vfunc
@@ -1530,7 +1575,10 @@ def apply_ufunc(
             fill_value=dataset_fill_value,
             keep_attrs=keep_attrs,
             on_missing_core_dim=on_missing_core_dim,
+            dataset_output_dtypes=dataset_output_dtypes,
         )
+    elif dataset_output_dtypes is not None:
+        raise ValueError("dataset_output_dtypes requires a Dataset input")
     # feed DataArray apply_variable_ufunc through apply_dataarray_vfunc
     elif any(isinstance(a, DataArray) for a in args):
         return apply_dataarray_vfunc(
