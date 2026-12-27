@@ -447,6 +447,39 @@ def _as_array_or_item(data):
     return data
 
 
+class _DecodedStringEncoding(dict[Any, Any]):
+    """Track whether the decoder's fixed-width dtype is still untouched."""
+
+    inherited = True
+
+    def copy(self) -> Self:
+        return copy.copy(self)
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        if key == "dtype":
+            self.inherited = False
+        super().__setitem__(key, value)
+
+    def update(self, *args: Any, **kwargs: Any) -> None:
+        values = dict(*args, **kwargs)
+        if "dtype" in values:
+            self.inherited = False
+        super().update(values)
+
+    def __ior__(self, other: Any) -> Self:  # type: ignore[misc]
+        self.update(other)
+        return self
+
+    def setdefault(self, key: Any, default: Any = None) -> Any:
+        if key == "dtype" and key not in self:
+            self.inherited = False
+        return super().setdefault(key, default)
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        # Copying or unpickling must not replay writes through __setitem__.
+        return type(self), (dict(self),), vars(self)
+
+
 # PEP 695 type parameters are not used here, because their variance is inferred
 # and the setters would make Variable invariant. Hence the explicitly covariant
 # TypeVar with `Generic`.
@@ -614,7 +647,9 @@ class Variable(
         )
 
         self._encoding: dict[Any, Any] | None = None
-        if encoding is not None:
+        if isinstance(encoding, _DecodedStringEncoding):
+            self._encoding = copy.copy(encoding)
+        elif encoding is not None:
             self.encoding = encoding
 
     @overload
@@ -1196,7 +1231,10 @@ class Variable(
         return self._encoding
 
     @encoding.setter
-    def encoding(self, value):
+    def encoding(self, value: Mapping[Any, Any]) -> None:
+        # Augmented assignment writes the updated mapping back to the property.
+        if value is self._encoding and isinstance(value, _DecodedStringEncoding):
+            return
         try:
             self._encoding = dict(value)
         except ValueError as err:
@@ -2150,7 +2188,7 @@ class Variable(
         attrs = merge_attrs(
             [var.attrs for var in variables], combine_attrs=combine_attrs
         )
-        encoding = dict(first_var.encoding)
+        encoding = first_var.encoding
         if not shortcut:
             for var in variables:
                 if var.dims != first_var_dims:

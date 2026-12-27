@@ -16,6 +16,7 @@ from xarray import (
     Dataset,
     Variable,
     concat,
+    decode_cf,
     open_dataset,
     set_options,
 )
@@ -1276,6 +1277,78 @@ class TestConcatDataArray:
         ds.encoding = {"unlimited_dims": "x"}
         assert concat([foo, foo], dim="x").encoding == foo.encoding
         assert concat([ds, ds], dim="x").encoding == ds.encoding
+
+    @pytest.mark.parametrize("kind", ["U", "S"])
+    @pytest.mark.parametrize("name", ["band", "label"])
+    def test_concat_inherited_string_encoding(self, kind: str, name: str) -> None:
+        # GH9037: decoded variables carry the original on-disk dtype.
+        short = np.array(["red"], dtype=kind)
+        long = np.array(["infrared"], dtype=kind)
+        first = Dataset({"label": ("band", short)}, coords={"band": short})
+        second = Dataset({"label": ("band", long)}, coords={"band": long})
+        first = decode_cf(first)
+        first[name].encoding |= {"chunks": (1,)}
+
+        result = concat([first, second], dim="band")
+
+        assert_array_equal(result[name].values, np.concatenate([short, long]))
+        assert result[name].encoding == {"dtype": long.dtype, "chunks": (1,)}
+        assert first[name].encoding == {"dtype": short.dtype, "chunks": (1,)}
+
+        longer = np.array(["ultraviolet"], dtype=kind)
+        third = Dataset({"label": ("band", longer)}, coords={"band": longer})
+        repeated = concat([result, third], dim="band")
+        assert repeated[name].encoding["dtype"] == longer.dtype
+
+    def test_concat_after_repeated_decode(self) -> None:
+        first = Dataset(coords={"band": np.array(["red"])})
+        second = Dataset(coords={"band": np.array(["infrared"])})
+        decoded = decode_cf(first)
+        result = concat([decode_cf(decoded), second], dim="band")
+        assert result.band.encoding["dtype"] == second.band.dtype
+
+        decoded.band.encoding["dtype"] = first.band.dtype
+        result = concat([decode_cf(decoded), second], dim="band")
+        assert result.band.encoding["dtype"] == first.band.dtype
+
+    @pytest.mark.parametrize(
+        "method", ["assign", "update", "replace", "ior", "setdefault"]
+    )
+    @pytest.mark.parametrize("name", ["band", "label"])
+    def test_concat_override_decoded_dtype(self, name: str, method: str) -> None:
+        short = np.array(["red"])
+        long = np.array(["infrared"])
+        first = decode_cf(Dataset({"label": ("band", short)}, coords={"band": short}))
+        second = Dataset({"label": ("band", long)}, coords={"band": long})
+        encoding = first[name].encoding
+        dtype = encoding["dtype"]
+        if method == "assign":
+            encoding["dtype"] = dtype
+        elif method == "update":
+            encoding.update(dtype=dtype)
+        elif method == "ior":
+            encoding |= {"dtype": dtype}
+        elif method == "setdefault":
+            del encoding["dtype"]
+            encoding.setdefault("dtype", dtype)
+        else:
+            first[name].encoding = {"dtype": dtype}
+
+        result = concat([first, second], dim="band")
+
+        assert result[name].encoding["dtype"] == short.dtype
+
+    @pytest.mark.parametrize(
+        "dtype", ["S1", "U3", np.dtype("U3"), np.dtype("U2"), np.dtype("U16")]
+    )
+    def test_concat_explicit_string_encoding(self, dtype: Any) -> None:
+        first = DataArray([1], coords={"band": np.array(["red"])}, dims="band")
+        second = DataArray([2], coords={"band": np.array(["infrared"])}, dims="band")
+        first.band.encoding["dtype"] = dtype
+
+        result = concat([first, second], dim="band")
+
+        assert result.band.encoding["dtype"] == dtype
 
     @requires_dask
     def test_concat_lazy(self) -> None:

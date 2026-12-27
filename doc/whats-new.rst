@@ -117,6 +117,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:func:`concat` now widens inherited fixed-width string encodings when
+  concatenating coordinates or variables with longer strings. Explicitly set
+  encoding dtypes are preserved (:issue:`9037`).
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
