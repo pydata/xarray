@@ -130,6 +130,9 @@ Bug Fixes
   warnings (such as Zarr's object-dtype warning) report the variable name
   instead of ``None`` (:pull:`11669`).
   By `Abhisek Behera <https://github.com/abhisek343>`_.
+- :py:func:`concat` now widens inherited fixed-width string encodings when
+  concatenating coordinates or variables with longer strings. Explicitly set
+  encoding dtypes are preserved (:issue:`9037`).
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
