@@ -458,10 +458,17 @@ class RangeIndex(CoordinateTransformIndex):
         if isinstance(label, slice):
             if label.step is None:
                 # continuous interval slice indexing (preserves the index)
-                positions = self.transform.reverse(
-                    {self.coord_name: np.array([label.start, label.stop])}
-                )
-                pos = np.round(positions[self.dim]).astype("int")
+                # An omitted endpoint selects up to the corresponding edge of the
+                # coordinate: use that edge's position directly, which also works
+                # for a descending coordinate (negative step).
+                pos = np.array([0, self.size])
+                endpoints = [label.start, label.stop]
+                given = [i for i, value in enumerate(endpoints) if value is not None]
+                if given:
+                    positions = self.transform.reverse(
+                        {self.coord_name: np.array([endpoints[i] for i in given])}
+                    )
+                    pos[given] = np.round(positions[self.dim]).astype("int")
                 new_start = max(pos[0], 0)
                 new_stop = min(pos[1], self.size)
                 return IndexSelResult({self.dim: slice(new_start, new_stop)})

@@ -135,6 +135,11 @@ Bug Fixes
   NaN where the window is not filled, like the other backends
   (:pull:`11977`).
   By `sohailshk <https://github.com/sohailshk>`_.
+- Selecting a label slice with an omitted start or stop, such as
+  ``slice(None, 0.5)``, with :py:class:`~xarray.indexes.RangeIndex` and
+  ``method="nearest"`` now selects up to the corresponding edge of the coordinate
+  instead of raising a ``TypeError`` (:issue:`12199`).
+  By `Mohanshi Jain <https://github.com/mohanshichhabra-ops>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
