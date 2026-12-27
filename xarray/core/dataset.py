@@ -10988,7 +10988,7 @@ class Dataset(
         bins: Bins,
         *,
         right: bool = True,
-        labels: ArrayLike | None = None,
+        labels: ArrayLike | Literal[False] | None = None,
         precision: int = 3,
         include_lowest: bool = False,
         squeeze: Literal[False] = False,
@@ -11016,10 +11016,10 @@ class Dataset(
             Indicates whether the bins include the rightmost edge or not. If
             right == True (the default), then the bins [1,2,3,4] indicate
             (1,2], (2,3], (3,4].
-        labels : array-like or bool, default: None
+        labels : array-like, False or None, default: None
             Used as labels for the resulting bins. Must be of the same length as
-            the resulting bins. If False, string bin labels are assigned by
-            `pandas.cut`.
+            the resulting bins. If False, integer bin indicators such as 0 and 1
+            are returned, matching `pandas.cut`.
         precision : int, default: 3
             The precision at which to store and display the bins labels.
         include_lowest : bool, default: False
