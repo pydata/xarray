@@ -121,7 +121,7 @@ Deprecations
 Bug Fixes
 ~~~~~~~~~
 - :py:meth:`DataArray.rank` and :py:meth:`Dataset.rank` now preserve missing
-  values when ranking datetime and timedelta data. Previously, missing values
+  values when ranking datetime, timedelta and complex data. Previously, missing values
   were incorrectly assigned a rank (:pull:`12144`).
   By `Mallipeddi Bhavagna Sai <https://github.com/MBS-V>`_.
 - Defer NetCDF3 integer narrowing checks until data is written for both chunked

@@ -2123,9 +2123,17 @@ class TestVariable(VariableSubclassobjects):
             v.rank("y")
 
     @requires_bottleneck
-    @pytest.mark.parametrize("dtype", ["datetime64[ns]", "timedelta64[ns]"])
-    def test_rank_nat(self, dtype):
-        v = Variable(["x"], np.array([3, "NaT", 1, 1], dtype=dtype))
+    @pytest.mark.parametrize(
+        "dtype, missing",
+        [
+            ("datetime64[ns]", "NaT"),
+            ("timedelta64[ns]", "NaT"),
+            ("float64", np.nan),
+            ("complex128", np.nan),
+        ],
+    )
+    def test_rank_missing_values(self, dtype: str, missing: str | float) -> None:
+        v = Variable(["x"], np.array([3, missing, 1, 1], dtype=dtype))
 
         expected = Variable(["x"], [3.0, np.nan, 1.5, 1.5])
         assert_equal(v.rank("x"), expected)
