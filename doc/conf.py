@@ -722,6 +722,11 @@ def use_docstring_of_generic_class(
 
 
 def setup(app: Sphinx) -> None:
+    # jupyterlite-sphinx clears its content directory on startup. Keep the
+    # Markdown build from deleting the notebooks generated for HTML.
+    if app.tags.has("sphinx_llm_markdown"):
+        app.config.jupyterlite_content_dir = "_build/markdown-contents"
+
     # before napoleon converts the docstring (priority 500)
     app.connect(
         "autodoc-process-docstring", use_docstring_of_generic_class, priority=100
