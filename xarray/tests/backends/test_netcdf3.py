@@ -150,7 +150,7 @@ def test_nc3_write_unsafe(tmp_path, engine, format, chunked) -> None:
     )
     with pytest.raises(ValueError, match="could not safely cast") as excinfo:
         dataset.to_netcdf(tmp_path / "unsafe.nc", engine=engine, format=format)
-    assert excinfo.value.__notes__ == [expected_note]
+    assert expected_note in excinfo.value.__notes__
 
 
 @requires_dask

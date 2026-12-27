@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Mapping
 from functools import partial
+from typing import Any
 
 import numpy as np
 
 from xarray import coding
+from xarray.backends.common import _attribute_note
 from xarray.coding.common import lazy_elemwise_func
 from xarray.core.variable import Variable
 
@@ -109,8 +112,15 @@ def encode_nc3_attr_value(value):
     return value
 
 
-def encode_nc3_attrs(attrs):
-    return {k: encode_nc3_attr_value(v) for k, v in attrs.items()}
+def encode_nc3_attrs[K](attrs: Mapping[K, Any]) -> dict[K, Any]:
+    encoded: dict[K, Any] = {}
+    for k, v in attrs.items():
+        try:
+            encoded[k] = encode_nc3_attr_value(v)
+        except Exception as e:
+            e.add_note(_attribute_note(k, v))
+            raise
+    return encoded
 
 
 def _maybe_prepare_times(var):
