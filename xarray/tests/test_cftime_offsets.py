@@ -25,7 +25,6 @@ from xarray.coding.cftime_offsets import (
     Tick,
     YearBegin,
     YearEnd,
-    cftime_range,
     date_range,
     date_range_like,
     get_date_type,
@@ -34,6 +33,7 @@ from xarray.coding.cftime_offsets import (
 )
 from xarray.coding.frequencies import infer_freq
 from xarray.core.dataarray import DataArray
+from xarray.core.types import InclusiveOptions
 from xarray.tests import (
     _CFTIME_CALENDARS,
     requires_cftime,
@@ -1231,8 +1231,15 @@ _CFTIME_RANGE_TESTS = [
     ids=_id_func,
 )
 def test_cftime_range(
-    start, end, periods, freq, inclusive, normalize, calendar, expected_date_args
-):
+    start: str | tuple[int, ...] | None,
+    end: str | tuple[int, ...] | None,
+    periods: int | None,
+    freq: str | None,
+    inclusive: InclusiveOptions,
+    normalize: bool,
+    calendar: str,
+    expected_date_args: list[tuple[int, ...]],
+) -> None:
     date_type = get_date_type(calendar)
     expected_dates = list(starmap(date_type, expected_date_args))
 
@@ -1241,16 +1248,16 @@ def test_cftime_range(
     if isinstance(end, tuple):
         end = date_type(*end)
 
-    with pytest.warns(FutureWarning):
-        result = cftime_range(
-            start=start,
-            end=end,
-            periods=periods,
-            freq=freq,
-            inclusive=inclusive,
-            normalize=normalize,
-            calendar=calendar,
-        )
+    result = date_range(
+        start=start,
+        end=end,
+        periods=periods,
+        freq=freq,
+        inclusive=inclusive,
+        normalize=normalize,
+        calendar=calendar,
+        use_cftime=True,
+    )
     resulting_dates = result.values
 
     assert isinstance(result, CFTimeIndex)
@@ -1578,7 +1585,7 @@ def test_cftime_range_no_freq(start, end, periods):
 
     That is, when freq is not provided, but start, end and periods are.
     """
-    # Generate date ranges using cftime_range
+    # Generate date ranges using date_range with use_cftime=True
     cftimeindex = date_range(start=start, end=end, periods=periods, use_cftime=True)
     result = cftimeindex.to_datetimeindex(time_unit="ns")
     expected = pd.date_range(start=start, end=end, periods=periods)
