@@ -26,7 +26,9 @@ from xarray.structure.alignment import broadcast
 
 
 def _get_func_args(func, param_names):
-    """Use `inspect.signature` to try accessing `func` args. Otherwise, ensure
+    """Get the arguments of `func`.
+
+    Use `inspect.signature` to try accessing `func` args. Otherwise, ensure
     they are provided by user.
     """
     func_args: Union[dict[str, Parameter], MappingProxyType[str, Parameter]]
@@ -53,6 +55,7 @@ def _get_func_args(func, param_names):
 
 def _initialize_curvefit_params(params, p0, bounds, func_args):
     """Set initial guess and bounds for curvefit.
+
     Priority: 1) passed args 2) func signature 3) scipy defaults
     """
 
@@ -103,8 +106,7 @@ def polyfit(
     full: bool = False,
     cov: bool | Literal["unscaled"] = False,
 ):
-    """
-    Least squares polynomial fit.
+    """Least squares polynomial fit.
 
     This replicates the behaviour of `numpy.polyfit` but differs by skipping
     invalid values when `skipna = True`.
@@ -315,8 +317,7 @@ def curvefit(
     errors: ErrorOptions = "raise",
     kwargs: dict[str, Any] | None = None,
 ):
-    """
-    Curve fitting optimization for arbitrary functions.
+    """Curve fitting optimization for arbitrary functions.
 
     Wraps `scipy.optimize.curve_fit` with `apply_ufunc`.
 
@@ -443,6 +444,8 @@ def curvefit(
     # Broadcast all coords with each other
     coords_ = broadcast(*coords_)
     coords_ = [coord.broadcast_like(obj, exclude=preserved_dims) for coord in coords_]
+    # Convert datetime-like coords to float (ns since 1970), as polyfit does
+    coords_ = [_ensure_numeric(coord) for coord in coords_]
     n_coords = len(coords_)
 
     params, func_args = _get_func_args(func, param_names)
@@ -489,6 +492,11 @@ def curvefit(
 
     result = type(obj)()
     for name, da in obj.data_vars.items():
+        if da.dtype.kind == "M":
+            raise TypeError(
+                "curvefit does not support datetime64 data variables. "
+                "Convert timestamps to numeric values in the desired units before fitting."
+            )
         if name is _THIS_ARRAY:
             # When curvefit is called on a DataArray, ensure the resulting
             # dataset is backwards compatible with previous behavior

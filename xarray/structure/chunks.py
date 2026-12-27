@@ -1,6 +1,4 @@
-"""
-Functions for handling chunked arrays.
-"""
+"""Functions for handling chunked arrays."""
 
 from __future__ import annotations
 
@@ -14,7 +12,6 @@ from xarray.core.variable import Variable
 from xarray.namedarray.parallelcompat import (
     ChunkManagerEntrypoint,
     get_chunked_array_type,
-    guess_chunkmanager,
     list_chunkmanagers,
 )
 
@@ -65,30 +62,36 @@ def _get_breaks_cached(
 def _maybe_chunk(
     name: Hashable,
     var: Variable,
-    chunks: Mapping[Any, T_ChunkDim] | None,
+    chunks: Mapping[Any, T_ChunkDim],
+    chunkmanager: ChunkManagerEntrypoint,
     token=None,
     lock=None,
     name_prefix: str = "xarray-",
     overwrite_encoded_chunks: bool = False,
     inline_array: bool = False,
-    chunked_array_type: str | ChunkManagerEntrypoint | None = None,
     from_array_kwargs=None,
     just_use_token=False,
 ) -> Variable:
     from xarray.namedarray.daskmanager import DaskManager
 
-    if chunks is not None:
-        chunks = {dim: chunks[dim] for dim in var.dims if dim in chunks}
+    chunks = {dim: chunks[dim] for dim in var.dims if dim in chunks}
 
     if var.ndim:
-        chunked_array_type = guess_chunkmanager(
-            chunked_array_type
-        )  # coerce string to ChunkManagerEntrypoint type
-        is_dask_chunkmanager = isinstance(chunked_array_type, DaskManager) or any(
-            name == "dask" and manager is chunked_array_type
-            for name, manager in list_chunkmanagers().items()
-        )
-        if is_dask_chunkmanager:
+        if any(c == "preserve" for c in chunks.values()):
+            chunk_shape = chunkmanager.preserve_chunks(
+                tuple(chunks.get(dim, ()) for dim in var.dims),
+                shape=var.shape,
+                target=chunkmanager.get_auto_chunk_size(),
+                typesize=getattr(var.dtype, "itemsize", 8),
+                previous_chunks=var.chunks,
+            )
+            chunks = {
+                dim: chunk_shape[i] for i, dim in enumerate(var.dims) if dim in chunks
+            }
+
+        if isinstance(chunkmanager, DaskManager) or any(
+            v is chunkmanager and k == "dask" for k, v in list_chunkmanagers().items()
+        ):
             if not just_use_token:
                 from dask.base import tokenize
 
@@ -109,7 +112,7 @@ def _maybe_chunk(
 
         var = var.chunk(
             chunks,
-            chunked_array_type=chunked_array_type,
+            chunked_array_type=chunkmanager,
             from_array_kwargs=from_array_kwargs,
         )
 
@@ -143,7 +146,8 @@ def unify_chunks(*objects: Dataset | DataArray) -> tuple[Dataset | DataArray, ..
 
 
 def unify_chunks(*objects: Dataset | DataArray) -> tuple[Dataset | DataArray, ...]:
-    """
+    """Unify the chunk sizes of any number of Dataset and/or DataArray objects.
+
     Given any number of Dataset and/or DataArray objects, returns
     new objects with unified chunk size along all chunked dimensions.
 
@@ -155,6 +159,23 @@ def unify_chunks(*objects: Dataset | DataArray) -> tuple[Dataset | DataArray, ..
     See Also
     --------
     dask.array.core.unify_chunks
+
+    Examples
+    --------
+    >>> da1 = xr.DataArray(np.arange(6).reshape(2, 3), dims=("x", "y")).chunk(x=1)
+    >>> da2 = xr.DataArray(np.arange(6).reshape(2, 3), dims=("x", "y")).chunk(y=1)
+    >>> da1.chunks
+    ((1, 1), (3,))
+    >>> da2.chunks
+    ((2,), (1, 1, 1))
+
+    Afterwards, both have the same chunks:
+
+    >>> da1, da2 = xr.unify_chunks(da1, da2)
+    >>> da1.chunks
+    ((1, 1), (1, 1, 1))
+    >>> da2.chunks
+    ((1, 1), (1, 1, 1))
     """
     from xarray.core.dataarray import DataArray
 

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import contextlib
 import os
 from collections.abc import (
     Callable,
@@ -21,6 +20,7 @@ from xarray.backends import plugins
 from xarray.backends.common import (
     T_PathFileOrDataStore,
     _find_absolute_paths,
+    _get_file_stamp,
     _normalize_path,
 )
 from xarray.coders import CFDatetimeCoder, CFTimedeltaCoder
@@ -32,7 +32,7 @@ from xarray.core.datatree import DataTree
 from xarray.core.indexes import Index
 from xarray.core.treenode import group_subtrees
 from xarray.core.types import ReadBuffer
-from xarray.core.utils import emit_user_level_warning, is_remote_uri
+from xarray.core.utils import emit_user_level_warning
 from xarray.namedarray.daskmanager import DaskManager
 from xarray.namedarray.parallelcompat import guess_chunkmanager, list_chunkmanagers
 from xarray.namedarray.utils import _get_chunk
@@ -75,7 +75,11 @@ if TYPE_CHECKING:
         None,
     ]
     T_NetcdfTypes = Literal[
-        "NETCDF4", "NETCDF4_CLASSIC", "NETCDF3_64BIT", "NETCDF3_CLASSIC"
+        "NETCDF4",
+        "NETCDF4_CLASSIC",
+        "NETCDF3_64BIT_DATA",
+        "NETCDF3_64BIT",
+        "NETCDF3_CLASSIC",
     ]
 
 DATAARRAY_NAME = "__xarray_dataarray_name__"
@@ -89,23 +93,6 @@ def _resolve_decoders_kwargs(decode_cf, open_backend_dataset_parameters, **decod
         if decoders[d] is None:
             decoders.pop(d)
     return decoders
-
-
-def _get_mtime(filename_or_obj):
-    # if passed an actual file path, augment the token with
-    # the file modification time
-    mtime = None
-
-    try:
-        path = os.fspath(filename_or_obj)
-    except TypeError:
-        path = None
-
-    if path and not is_remote_uri(path):
-        with contextlib.suppress(OSError):
-            mtime = os.path.getmtime(os.path.expanduser(filename_or_obj))
-
-    return mtime
 
 
 def _protect_dataset_variables_inplace(dataset: Dataset, cache: bool) -> None:
@@ -125,7 +112,7 @@ def _protect_datatree_variables_inplace(tree: DataTree, cache: bool) -> None:
 
 
 def _finalize_store(writes, store):
-    """Finalize this store by explicitly syncing and closing"""
+    """Finalize this store by explicitly syncing and closing."""
     del writes  # ensure writing is done first
     store.close()
 
@@ -142,8 +129,7 @@ def _multi_file_closer(closers):
 
 
 def load_dataset(filename_or_obj: T_PathFileOrDataStore, **kwargs) -> Dataset:
-    """Open, load into memory, and close a Dataset from a file or file-like
-    object.
+    """Open, load into memory, and close a Dataset from a file or file-like object.
 
     This is a thin wrapper around :py:meth:`~xarray.open_dataset`. It differs
     from `open_dataset` in that it loads the Dataset into memory, closes the
@@ -159,6 +145,20 @@ def load_dataset(filename_or_obj: T_PathFileOrDataStore, **kwargs) -> Dataset:
     See Also
     --------
     open_dataset
+
+    Examples
+    --------
+    >>> ds = xr.Dataset({"a": ("x", [1.0, 2.0, 3.0])})
+    >>> ds.to_netcdf("example.nc")
+
+    The data is loaded into memory and the file is closed again:
+
+    >>> xr.load_dataset("example.nc")
+    <xarray.Dataset> Size: 24B
+    Dimensions:  (x: 3)
+    Dimensions without coordinates: x
+    Data variables:
+        a        (x) float64 24B 1.0 2.0 3.0
     """
     if "cache" in kwargs:
         raise TypeError("cache has no effect in this context")
@@ -168,8 +168,9 @@ def load_dataset(filename_or_obj: T_PathFileOrDataStore, **kwargs) -> Dataset:
 
 
 def load_dataarray(filename_or_obj: T_PathFileOrDataStore, **kwargs) -> DataArray:
-    """Open, load into memory, and close a DataArray from a file or file-like
-    object containing a single data variable.
+    """Open, load into memory, and close a DataArray from a file or file-like object.
+
+    The file must contain a single data variable.
 
     This is a thin wrapper around :py:meth:`~xarray.open_dataarray`. It differs
     from `open_dataarray` in that it loads the Dataset into memory, closes the
@@ -185,6 +186,18 @@ def load_dataarray(filename_or_obj: T_PathFileOrDataStore, **kwargs) -> DataArra
     See Also
     --------
     open_dataarray
+
+    Examples
+    --------
+    >>> da = xr.DataArray([1.0, 2.0, 3.0], dims="x", name="a")
+    >>> da.to_netcdf("example.nc")
+
+    The data is loaded into memory and the file is closed again:
+
+    >>> xr.load_dataarray("example.nc")
+    <xarray.DataArray 'a' (x: 3)> Size: 24B
+    array([1., 2., 3.])
+    Dimensions without coordinates: x
     """
     if "cache" in kwargs:
         raise TypeError("cache has no effect in this context")
@@ -194,8 +207,7 @@ def load_dataarray(filename_or_obj: T_PathFileOrDataStore, **kwargs) -> DataArra
 
 
 def load_datatree(filename_or_obj: T_PathFileOrDataStore, **kwargs) -> DataTree:
-    """Open, load into memory, and close a DataTree from a file or file-like
-    object.
+    """Open, load into memory, and close a DataTree from a file or file-like object.
 
     This is a thin wrapper around :py:meth:`~xarray.open_datatree`. It differs
     from `open_datatree` in that it loads the DataTree into memory, closes the
@@ -240,8 +252,11 @@ def _chunk_ds(
     if is_dask_chunkmanager:
         from dask.base import tokenize
 
-        mtime = _get_mtime(filename_or_obj)
-        token = tokenize(filename_or_obj, mtime, engine, chunks, **extra_tokens)
+        stamp = _get_file_stamp(filename_or_obj)
+        # a relative path or a Path is the same file as the absolute path
+        token = tokenize(
+            _normalize_path(filename_or_obj), stamp, engine, chunks, **extra_tokens
+        )
         name_prefix = "open_dataset-"
     else:
         # not used
@@ -264,11 +279,11 @@ def _chunk_ds(
             name,
             var,
             var_chunks,
+            chunkmanager,
             overwrite_encoded_chunks=overwrite_encoded_chunks,
             name_prefix=name_prefix,
             token=token,
             inline_array=inline_array,
-            chunked_array_type=chunkmanager,
             from_array_kwargs=from_array_kwargs.copy(),
             just_use_token=True,
         )
@@ -297,9 +312,9 @@ def _dataset_from_backend_dataset(
     create_default_indexes,
     **extra_tokens,
 ):
-    if not isinstance(chunks, int | dict) and chunks not in {None, "auto"}:
+    if not isinstance(chunks, int | dict) and chunks not in {None, "auto", "preserve"}:
         raise ValueError(
-            f"chunks must be an int, dict, 'auto', or None. Instead found {chunks}."
+            f"chunks must be an int, dict, 'auto', 'preserve' or None. Instead found {chunks}."
         )
 
     _protect_dataset_variables_inplace(backend_ds, cache)
@@ -347,9 +362,9 @@ def _datatree_from_backend_datatree(
     create_default_indexes,
     **extra_tokens,
 ):
-    if not isinstance(chunks, int | dict) and chunks not in {None, "auto"}:
+    if not isinstance(chunks, int | dict) and chunks not in {None, "auto", "preserve"}:
         raise ValueError(
-            f"chunks must be an int, dict, 'auto', or None. Instead found {chunks}."
+            f"chunks must be an int, dict, 'auto', 'preserve' or None. Instead found {chunks}."
         )
 
     _protect_datatree_variables_inplace(backend_tree, cache)
@@ -395,7 +410,7 @@ def open_dataset(
     filename_or_obj: T_PathFileOrDataStore,
     *,
     engine: T_Engine = None,
-    chunks: T_Chunks = None,
+    chunks: T_Chunks | None = None,
     cache: bool | None = None,
     decode_cf: bool | None = None,
     mask_and_scale: bool | Mapping[str, bool] | None = None,
@@ -420,13 +435,14 @@ def open_dataset(
 
     Parameters
     ----------
-    filename_or_obj : str, Path, file-like, bytes, memoryview or DataStore
+    filename_or_obj : str, Path, file-like, bytes, memoryview, DataStore or zarr store
         Strings and Path objects are interpreted as a path to a netCDF file
         or an OpenDAP URL and opened with python-netCDF4, unless the filename
         ends with .gz, in which case the file is gunzipped and opened with
         scipy.io.netcdf (only netCDF3 supported). Bytes, memoryview and
         file-like objects are opened by scipy.io.netcdf (netCDF3) or h5netcdf
-        (netCDF4).
+        (netCDF4). Zarr stores (see ``zarr.storage.StoreLike``) are opened
+        with ``engine="zarr"``.
     engine : {"netcdf4", "scipy", "pydap", "h5netcdf", "zarr", None}\
         , installed backend \
         or subclass of xarray.backends.BackendEntrypoint, optional
@@ -435,11 +451,14 @@ def open_dataset(
         "netcdf4" over "h5netcdf" over "scipy" (customizable via
         ``netcdf_engine_order`` in ``xarray.set_options()``). A custom backend
         class (a subclass of ``BackendEntrypoint``) can also be used.
-    chunks : int, dict, 'auto' or None, default: None
+    chunks : int, dict, 'auto', 'preserve' or None, default: None
         If provided, used to load the data into dask arrays.
 
         - ``chunks="auto"`` will use dask ``auto`` chunking taking into account the
           engine preferred chunks.
+        - ``chunks="preserve"`` will use a chunking scheme that never splits encoded
+          chunks. If encoded chunks are small then "preserve" takes multiples of them
+          starting with the last dimension to take advantage of c-ordered linearization.
         - ``chunks=None`` skips using dask. This uses xarray's internally private
           :ref:`lazy indexing classes <internal-design.lazy-indexing>`,
           but data is eagerly loaded into memory as numpy arrays when accessed.
@@ -481,22 +500,12 @@ def open_dataset(
         If True, decode variables and coordinates with time units in
         {"days", "hours", "minutes", "seconds", "milliseconds", "microseconds"}
         into timedelta objects. If False, leave them encoded as numbers.
-        If None (default), the behavior follows ``decode_times``:
-
-        - if ``decode_times`` is True, only variables whose attributes contain
-          both a timedelta ``units`` attribute (e.g. ``units="hours"``) *and* a
-          ``dtype`` attribute holding an ``np.timedelta64`` dtype (as written
-          by xarray itself) are decoded into timedelta objects. Variables
-          encoded with a ``units`` attribute only (e.g. ``units="hours"`` on
-          integer data) are not decoded: pass ``decode_timedelta=True`` or a
-          :py:class:`coders.CFTimedeltaCoder` instance to decode them;
-        - if ``decode_times`` is a :py:class:`coders.CFDatetimeCoder` instance,
-          the same rule applies, taking the form of a
-          :py:class:`coders.CFTimedeltaCoder` instance with a matching
-          ``time_unit``;
-        - if ``decode_times`` is False, timedeltas are not decoded and stay
-          encoded as numbers.
-
+        If None (default), decode timedeltas only when ``decode_times`` is not
+        False and the variable has both timedelta ``units`` and a ``dtype``
+        attribute like ``"timedelta64[s]"``, as written by xarray. If
+        ``decode_times`` is a :py:class:`coders.CFDatetimeCoder`, its ``time_unit``
+        is used. Set ``decode_timedelta=True`` to also decode variables with
+        only timedelta ``units``.
         Pass a mapping, e.g. ``{"my_variable": False}``,
         to toggle this feature per-variable individually.
         This keyword may not be supported by all the backends.
@@ -591,6 +600,12 @@ def open_dataset(
     dataset : Dataset
         The newly created dataset.
 
+    See Also
+    --------
+    open_mfdataset
+    load_dataset
+    open_dataarray
+
     Notes
     -----
     For files with multiple groups, ``open_dataset`` reads only the selected
@@ -604,11 +619,61 @@ def open_dataset(
     copy you are manipulating in xarray is modified: the original file on disk
     is never touched.
 
-    See Also
+    Examples
     --------
-    open_mfdataset
-    """
+    Open a dataset from a netCDF file. First, we create a file for this example:
 
+    >>> ds = xr.Dataset(
+    ...     {"a": ("time", [1.0, 2.0, 3.0])},
+    ...     coords={
+    ...         "time": ("time", [0.0, 1.0, 2.0], {"units": "days since 2000-01-01"})
+    ...     },
+    ... )
+    >>> ds.to_netcdf("example.nc")
+
+    The data is only loaded from the file when it is needed, and times are
+    decoded following the CF conventions:
+
+    >>> ds_disk = xr.open_dataset("example.nc")
+    >>> ds_disk
+    <xarray.Dataset> Size: 48B
+    Dimensions:  (time: 3)
+    Coordinates:
+      * time     (time) datetime64[ns] 24B 2000-01-01 2000-01-02 2000-01-03
+    Data variables:
+        a        (time) float64 24B ...
+    >>> ds_disk.close()
+
+    Keep the raw values of the time coordinate:
+
+    >>> with xr.open_dataset("example.nc", decode_times=False) as ds_disk:
+    ...     ds_disk
+    ...
+    <xarray.Dataset> Size: 48B
+    Dimensions:  (time: 3)
+    Coordinates:
+      * time     (time) float64 24B 0.0 1.0 2.0
+    Data variables:
+        a        (time) float64 24B ...
+
+    Open the data as dask arrays, using the chunks of the file on disk:
+
+    >>> with xr.open_dataset("example.nc", chunks={}) as ds_disk:
+    ...     ds_disk
+    ...
+    <xarray.Dataset> Size: 48B
+    Dimensions:  (time: 3)
+    Coordinates:
+      * time     (time) datetime64[ns] 24B 2000-01-01 2000-01-02 2000-01-03
+    Data variables:
+        a        (time) float64 24B dask.array<chunksize=(3,), meta=np.ndarray>
+
+    Open a dataset from a remote OPeNDAP URL:
+
+    >>> ds = xr.open_dataset(
+    ...     "https://psl.noaa.gov/thredds/dodsC/Datasets/ncep.reanalysis.dailyavgs/surface/air.sig995.1948.nc"
+    ... )  # doctest: +SKIP
+    """
     if cache is None:
         cache = chunks is None
 
@@ -663,7 +728,7 @@ def open_dataarray(
     filename_or_obj: T_PathFileOrDataStore,
     *,
     engine: T_Engine = None,
-    chunks: T_Chunks = None,
+    chunks: T_Chunks | None = None,
     cache: bool | None = None,
     decode_cf: bool | None = None,
     mask_and_scale: bool | None = None,
@@ -682,21 +747,21 @@ def open_dataarray(
     backend_kwargs: dict[str, Any] | None = None,
     **kwargs,
 ) -> DataArray:
-    """Open a DataArray from a file or file-like object containing a single
-    data variable.
+    """Open a DataArray from a file or file-like object with a single data variable.
 
     This is designed to read netCDF files with only one data variable. If
     multiple variables are present then a ValueError is raised.
 
     Parameters
     ----------
-    filename_or_obj : str, Path, file-like, bytes, memoryview or DataStore
+    filename_or_obj : str, Path, file-like, bytes, memoryview, DataStore or zarr store
         Strings and Path objects are interpreted as a path to a netCDF file
         or an OpenDAP URL and opened with python-netCDF4, unless the filename
         ends with .gz, in which case the file is gunzipped and opened with
         scipy.io.netcdf (only netCDF3 supported). Bytes, memoryview and
         file-like objects are opened by scipy.io.netcdf (netCDF3) or h5netcdf
-        (netCDF4).
+        (netCDF4). Zarr stores (see ``zarr.storage.StoreLike``) are opened
+        with ``engine="zarr"``.
     engine : {"netcdf4", "scipy", "pydap", "h5netcdf", "zarr", None}\
         , installed backend \
         or subclass of xarray.backends.BackendEntrypoint, optional
@@ -705,11 +770,14 @@ def open_dataarray(
         "netcdf4" over "h5netcdf" over "scipy" (customizable via
         ``netcdf_engine_order`` in ``xarray.set_options()``). A custom backend
         class (a subclass of ``BackendEntrypoint``) can also be used.
-    chunks : int, dict, 'auto' or None, default: None
+    chunks : int, dict, 'auto', 'preserve' or None, default: None
         If provided, used to load the data into dask arrays.
 
-        - ``chunks='auto'`` will use dask ``auto`` chunking taking into account the
+        - ``chunks="auto"`` will use dask ``auto`` chunking taking into account the
           engine preferred chunks.
+        - ``chunks="preserve"`` will use a chunking scheme that never splits encoded
+          chunks. If encoded chunks are small then "preserve" takes multiples of them
+          starting with the last dimension to take advantage of c-ordered linearization.
         - ``chunks=None`` skips using dask. This uses xarray's internally private
           :ref:`lazy indexing classes <internal-design.lazy-indexing>`,
           but data is eagerly loaded into memory as numpy arrays when accessed.
@@ -749,22 +817,12 @@ def open_dataarray(
         If True, decode variables and coordinates with time units in
         {"days", "hours", "minutes", "seconds", "milliseconds", "microseconds"}
         into timedelta objects. If False, leave them encoded as numbers.
-        If None (default), the behavior follows ``decode_times``:
-
-        - if ``decode_times`` is True, only variables whose attributes contain
-          both a timedelta ``units`` attribute (e.g. ``units="hours"``) *and* a
-          ``dtype`` attribute holding an ``np.timedelta64`` dtype (as written
-          by xarray itself) are decoded into timedelta objects. Variables
-          encoded with a ``units`` attribute only (e.g. ``units="hours"`` on
-          integer data) are not decoded: pass ``decode_timedelta=True`` or a
-          :py:class:`coders.CFTimedeltaCoder` instance to decode them;
-        - if ``decode_times`` is a :py:class:`coders.CFDatetimeCoder` instance,
-          the same rule applies, taking the form of a
-          :py:class:`coders.CFTimedeltaCoder` instance with a matching
-          ``time_unit``;
-        - if ``decode_times`` is False, timedeltas are not decoded and stay
-          encoded as numbers.
-
+        If None (default), decode timedeltas only when ``decode_times`` is not
+        False and the variable has both timedelta ``units`` and a ``dtype``
+        attribute like ``"timedelta64[s]"``, as written by xarray. If
+        ``decode_times`` is a :py:class:`coders.CFDatetimeCoder`, its ``time_unit``
+        is used. Set ``decode_timedelta=True`` to also decode variables with
+        only timedelta ``units``.
         This keyword may not be supported by all the backends.
     use_cftime: bool, optional
         Only relevant if encoded dates come from a standard calendar
@@ -848,6 +906,11 @@ def open_dataarray(
 
         See engine open function for kwargs accepted by each specific engine.
 
+    See Also
+    --------
+    open_dataset
+    load_dataarray
+
     Notes
     -----
     This is designed to be fully compatible with `DataArray.to_netcdf`. Saving
@@ -857,11 +920,22 @@ def open_dataarray(
     All parameters are passed directly to `xarray.open_dataset`. See that
     documentation for further details.
 
-    See Also
+    Examples
     --------
-    open_dataset
-    """
+    Open a DataArray from a netCDF file. First, we create a file for this example:
 
+    >>> da = xr.DataArray([1.0, 2.0, 3.0], dims="x", name="a")
+    >>> da.to_netcdf("example.nc")
+
+    The data is only loaded from the file when it is needed:
+
+    >>> da_disk = xr.open_dataarray("example.nc")
+    >>> da_disk
+    <xarray.DataArray 'a' (x: 3)> Size: 24B
+    [3 values with dtype=float64]
+    Dimensions without coordinates: x
+    >>> da_disk.close()
+    """
     dataset = open_dataset(
         filename_or_obj,
         decode_cf=decode_cf,
@@ -914,7 +988,7 @@ def open_datatree(
     filename_or_obj: T_PathFileOrDataStore,
     *,
     engine: T_Engine = None,
-    chunks: T_Chunks = None,
+    chunks: T_Chunks | None = None,
     cache: bool | None = None,
     decode_cf: bool | None = None,
     mask_and_scale: bool | Mapping[str, bool] | None = None,
@@ -935,15 +1009,15 @@ def open_datatree(
     backend_kwargs: dict[str, Any] | None = None,
     **kwargs,
 ) -> DataTree:
-    """
-    Open and decode a DataTree from a file or file-like object, creating one tree node for each group in the file.
+    """Open and decode a DataTree from a file or file-like object, creating one tree node for each group in the file.
 
     Parameters
     ----------
-    filename_or_obj : str, Path, file-like, bytes or DataStore
+    filename_or_obj : str, Path, file-like, bytes, memoryview, DataStore or zarr store
         Strings and Path objects are interpreted as a path to a netCDF file or
         Zarr store. Bytes and memoryview objects are interpreted as file
-        contents.
+        contents. Zarr stores (see ``zarr.storage.StoreLike``) are opened with
+        ``engine="zarr"``.
     engine : {"netcdf4", "h5netcdf", "zarr", None}, \
              installed backend or xarray.backends.BackendEntrypoint, optional
         Engine to use when reading files. If not provided, the default engine
@@ -951,11 +1025,14 @@ def open_datatree(
         "h5netcdf" over "netcdf4" (customizable via ``netcdf_engine_order`` in
         ``xarray.set_options()``). A custom backend class (a subclass of
         ``BackendEntrypoint``) can also be used.
-    chunks : int, dict, 'auto' or None, default: None
+    chunks : int, dict, 'auto', 'preserve' or None, default: None
         If provided, used to load the data into dask arrays.
 
         - ``chunks="auto"`` will use dask ``auto`` chunking taking into account the
           engine preferred chunks.
+        - ``chunks="preserve"`` will use a chunking scheme that never splits encoded
+          chunks. If encoded chunks are small then "preserve" takes multiples of them
+          starting with the last dimension to take advantage of c-ordered linearization.
         - ``chunks=None`` skips using dask. This uses xarray's internally private
           :ref:`lazy indexing classes <internal-design.lazy-indexing>`,
           but data is eagerly loaded into memory as numpy arrays when accessed.
@@ -997,22 +1074,12 @@ def open_datatree(
         If True, decode variables and coordinates with time units in
         {"days", "hours", "minutes", "seconds", "milliseconds", "microseconds"}
         into timedelta objects. If False, leave them encoded as numbers.
-        If None (default), the behavior follows ``decode_times``:
-
-        - if ``decode_times`` is True, only variables whose attributes contain
-          both a timedelta ``units`` attribute (e.g. ``units="hours"``) *and* a
-          ``dtype`` attribute holding an ``np.timedelta64`` dtype (as written
-          by xarray itself) are decoded into timedelta objects. Variables
-          encoded with a ``units`` attribute only (e.g. ``units="hours"`` on
-          integer data) are not decoded: pass ``decode_timedelta=True`` or a
-          :py:class:`coders.CFTimedeltaCoder` instance to decode them;
-        - if ``decode_times`` is a :py:class:`coders.CFDatetimeCoder` instance,
-          the same rule applies, taking the form of a
-          :py:class:`coders.CFTimedeltaCoder` instance with a matching
-          ``time_unit``;
-        - if ``decode_times`` is False, timedeltas are not decoded and stay
-          encoded as numbers.
-
+        If None (default), decode timedeltas only when ``decode_times`` is not
+        False and the variable has both timedelta ``units`` and a ``dtype``
+        attribute like ``"timedelta64[s]"``, as written by xarray. If
+        ``decode_times`` is a :py:class:`coders.CFDatetimeCoder`, its ``time_unit``
+        is used. Set ``decode_timedelta=True`` to also decode variables with
+        only timedelta ``units``.
         Pass a mapping, e.g. ``{"my_variable": False}``,
         to toggle this feature per-variable individually.
         This keyword may not be supported by all the backends.
@@ -1107,17 +1174,17 @@ def open_datatree(
     tree : DataTree
         The newly created datatree.
 
+    See Also
+    --------
+    xarray.open_groups
+    xarray.open_dataset
+
     Notes
     -----
     ``open_datatree`` opens the file with read-only access. When you modify
     values of a DataTree, even one linked to files on disk, only the in-memory
     copy you are manipulating in xarray is modified: the original file on disk
     is never touched.
-
-    See Also
-    --------
-    xarray.open_groups
-    xarray.open_dataset
     """
     if cache is None:
         cache = chunks is None
@@ -1175,7 +1242,7 @@ def open_groups(
     filename_or_obj: T_PathFileOrDataStore,
     *,
     engine: T_Engine = None,
-    chunks: T_Chunks = None,
+    chunks: T_Chunks | None = None,
     cache: bool | None = None,
     decode_cf: bool | None = None,
     mask_and_scale: bool | Mapping[str, bool] | None = None,
@@ -1196,8 +1263,7 @@ def open_groups(
     backend_kwargs: dict[str, Any] | None = None,
     **kwargs,
 ) -> dict[str, Dataset]:
-    """
-    Open and decode a file or file-like object, creating a dictionary containing one xarray Dataset for each group in the file.
+    """Open and decode a file or file-like object, creating a dictionary containing one xarray Dataset for each group in the file.
 
     Useful for an HDF file ("netcdf4" or "h5netcdf") containing many groups that are not alignable with their parents
     and cannot be opened directly with ``open_datatree``. It is encouraged to use this function to inspect your data,
@@ -1205,10 +1271,11 @@ def open_groups(
 
     Parameters
     ----------
-    filename_or_obj : str, Path, file-like, bytes, memoryview or DataStore
+    filename_or_obj : str, Path, file-like, bytes, memoryview, DataStore or zarr store
         Strings and Path objects are interpreted as a path to a netCDF file or
         Zarr store. Bytes and memoryview objects are interpreted as file
-        contents.
+        contents. Zarr stores (see ``zarr.storage.StoreLike``) are opened with
+        ``engine="zarr"``.
     engine : {"netcdf4", "h5netcdf", "zarr", None}, \
              installed backend or xarray.backends.BackendEntrypoint, optional
         Engine to use when reading files. If not provided, the default engine
@@ -1217,11 +1284,14 @@ def open_groups(
         ``xarray.set_options()``). A custom backend class (a subclass of
         ``BackendEntrypoint``) can also be used.
         can also be used.
-    chunks : int, dict, 'auto' or None, default: None
+    chunks : int, dict, 'auto', 'preserve' or None, default: None
         If provided, used to load the data into dask arrays.
 
         - ``chunks="auto"`` will use dask ``auto`` chunking taking into account the
           engine preferred chunks.
+        - ``chunks="preserve"`` will use a chunking scheme that never splits encoded
+          chunks. If encoded chunks are small then "preserve" takes multiples of them
+          starting with the last dimension to take advantage of c-ordered linearization.
         - ``chunks=None`` skips using dask. This uses xarray's internally private
           :ref:`lazy indexing classes <internal-design.lazy-indexing>`,
           but data is eagerly loaded into memory as numpy arrays when accessed.
@@ -1263,22 +1333,12 @@ def open_groups(
         If True, decode variables and coordinates with time units in
         {"days", "hours", "minutes", "seconds", "milliseconds", "microseconds"}
         into timedelta objects. If False, leave them encoded as numbers.
-        If None (default), the behavior follows ``decode_times``:
-
-        - if ``decode_times`` is True, only variables whose attributes contain
-          both a timedelta ``units`` attribute (e.g. ``units="hours"``) *and* a
-          ``dtype`` attribute holding an ``np.timedelta64`` dtype (as written
-          by xarray itself) are decoded into timedelta objects. Variables
-          encoded with a ``units`` attribute only (e.g. ``units="hours"`` on
-          integer data) are not decoded: pass ``decode_timedelta=True`` or a
-          :py:class:`coders.CFTimedeltaCoder` instance to decode them;
-        - if ``decode_times`` is a :py:class:`coders.CFDatetimeCoder` instance,
-          the same rule applies, taking the form of a
-          :py:class:`coders.CFTimedeltaCoder` instance with a matching
-          ``time_unit``;
-        - if ``decode_times`` is False, timedeltas are not decoded and stay
-          encoded as numbers.
-
+        If None (default), decode timedeltas only when ``decode_times`` is not
+        False and the variable has both timedelta ``units`` and a ``dtype``
+        attribute like ``"timedelta64[s]"``, as written by xarray. If
+        ``decode_times`` is a :py:class:`coders.CFDatetimeCoder`, its ``time_unit``
+        is used. Set ``decode_timedelta=True`` to also decode variables with
+        only timedelta ``units``.
         This keyword may not be supported by all the backends.
     use_cftime: bool or dict-like, optional
         Only relevant if encoded dates come from a standard calendar
@@ -1371,6 +1431,12 @@ def open_groups(
     groups : dict of str to xarray.Dataset
         The groups as Dataset objects
 
+    See Also
+    --------
+    xarray.open_datatree
+    xarray.open_dataset
+    xarray.DataTree.from_dict
+
     Notes
     -----
     ``open_groups`` opens the file with read-only access. When you modify
@@ -1378,11 +1444,30 @@ def open_groups(
     copy you are manipulating in xarray is modified: the original file on disk
     is never touched.
 
-    See Also
+    Examples
     --------
-    xarray.open_datatree
-    xarray.open_dataset
-    xarray.DataTree.from_dict
+    Open groups from a netCDF file as a dictionary of Datasets. First, create a
+    file with groups:
+
+    >>> ds1 = xr.Dataset({"a": ("x", [1.0, 2.0, 3.0])})
+    >>> ds2 = xr.Dataset({"b": ("y", [4.0, 5.0])})
+    >>> ds1.to_netcdf("example.nc", group="group1", mode="w")
+    >>> ds2.to_netcdf("example.nc", group="group2", mode="a")
+
+    The dictionary includes the root group:
+
+    >>> groups = xr.open_groups("example.nc")
+    >>> sorted(groups)
+    ['/', '/group1', '/group2']
+    >>> groups["/group1"]
+    <xarray.Dataset> Size: 24B
+    Dimensions:  (x: 3)
+    Dimensions without coordinates: x
+    Data variables:
+        a        (x) float64 24B ...
+    >>> for ds in groups.values():
+    ...     ds.close()
+    ...
     """
     if cache is None:
         cache = chunks is None
@@ -1462,7 +1547,7 @@ def open_mfdataset(
     paths: (
         str | os.PathLike | ReadBuffer | NestedSequence[str | os.PathLike | ReadBuffer]
     ),
-    chunks: T_Chunks = None,
+    chunks: T_Chunks | None = None,
     concat_dim: (
         str
         | DataArray
@@ -1506,7 +1591,7 @@ def open_mfdataset(
         concatenation along more than one dimension is desired, then ``paths`` must be a
         nested list-of-lists (see ``combine_nested`` for details). (A string glob will
         be expanded to a 1-dimensional list.)
-    chunks : int, dict, 'auto' or None, optional
+    chunks : int, dict, 'auto', 'preserve' or None, optional
         Dictionary with keys given by dimension names and values given by chunk sizes.
         In general, these should divide the dimensions of each dataset. If int, chunk
         each dimension by ``chunks``. By default, chunks will be chosen to match the
@@ -1514,14 +1599,15 @@ def open_mfdataset(
         for more details [2]_. This argument is evaluated on a per-file basis, so chunk
         sizes that span multiple files will be ignored.
     concat_dim : str, DataArray, Index or a Sequence of these or None, optional
-        Dimensions to concatenate files along.  You only need to provide this argument
-        if ``combine='nested'``, and if any of the dimensions along which you want to
-        concatenate is not a dimension in the original datasets, e.g., if you want to
-        stack a collection of 2D arrays along a third dimension. Set
-        ``concat_dim=[..., None, ...]`` explicitly to disable concatenation along a
-        particular dimension. Default is None, which for a 1D list of filepaths is
-        equivalent to opening the files separately and then merging them with
-        ``xarray.merge``.
+        Only used with ``combine='nested'``, where it is needed to concatenate the
+        files: the dimension(s) to concatenate them along, one for each level of
+        nesting of ``paths``. This can be an existing dimension or a new one, e.g.,
+        to stack a collection of 2D arrays along a third dimension. ``None``, also as
+        an element of the sequence (``concat_dim=[..., None, ...]``), merges the files
+        along that level with ``xarray.merge`` instead of concatenating them. Default
+        is None, which for a 1D list of filepaths is equivalent to opening the files
+        separately and then merging them. With ``combine='by_coords'`` (the default),
+        it must be None, otherwise a ``ValueError`` is raised.
     combine : {"by_coords", "nested"}, optional
         Whether ``xarray.combine_by_coords`` or ``xarray.combine_nested`` is used to
         combine all the data. Default is to use ``xarray.combine_by_coords``.
@@ -1631,6 +1717,12 @@ def open_mfdataset(
     -------
     xarray.Dataset
 
+    See Also
+    --------
+    combine_by_coords
+    combine_nested
+    open_dataset
+
     Notes
     -----
     ``open_mfdataset`` opens files with read-only access. When you modify values
@@ -1638,14 +1730,48 @@ def open_mfdataset(
     are manipulating in xarray is modified: the original file on disk is never
     touched.
 
-    See Also
-    --------
-    combine_by_coords
-    combine_nested
-    open_dataset
+    References
+    ----------
+
+    .. [1] https://docs.xarray.dev/en/stable/dask.html
+    .. [2] https://docs.xarray.dev/en/stable/dask.html#chunking-and-performance
 
     Examples
     --------
+    Combine two files along their coordinate ``x``:
+
+    >>> ds1 = xr.Dataset({"a": ("x", [1.0, 2.0, 3.0])}, coords={"x": [0.0, 1.0, 2.0]})
+    >>> ds2 = xr.Dataset({"a": ("x", [4.0, 5.0, 6.0])}, coords={"x": [3.0, 4.0, 5.0]})
+    >>> ds1.to_netcdf("example_1.nc")
+    >>> ds2.to_netcdf("example_2.nc")
+    >>> ds = xr.open_mfdataset(["example_1.nc", "example_2.nc"], combine="by_coords")
+    >>> ds
+    <xarray.Dataset> Size: 96B
+    Dimensions:  (x: 6)
+    Coordinates:
+      * x        (x) float64 48B 0.0 1.0 2.0 3.0 4.0 5.0
+    Data variables:
+        a        (x) float64 48B dask.array<chunksize=(3,), meta=np.ndarray>
+    >>> ds.close()
+
+    Files without a coordinate to combine by can be stacked along a new
+    dimension, in the order given:
+
+    >>> ds1 = xr.Dataset({"a": ("x", [1.0, 2.0, 3.0])})
+    >>> ds2 = xr.Dataset({"a": ("x", [4.0, 5.0, 6.0])})
+    >>> ds1.to_netcdf("example_1.nc")
+    >>> ds2.to_netcdf("example_2.nc")
+    >>> ds = xr.open_mfdataset(
+    ...     ["example_1.nc", "example_2.nc"], combine="nested", concat_dim="time"
+    ... )
+    >>> ds
+    <xarray.Dataset> Size: 48B
+    Dimensions:  (time: 2, x: 3)
+    Dimensions without coordinates: time, x
+    Data variables:
+        a        (time, x) float64 48B dask.array<chunksize=(1, 3), meta=np.ndarray>
+    >>> ds.close()
+
     A user might want to pass additional arguments into ``preprocess`` when
     applying some operation to many individual files that are being opened. One route
     to do this is through the use of ``functools.partial``.
@@ -1657,7 +1783,7 @@ def open_mfdataset(
     >>> lon_bnds, lat_bnds = (-110, -105), (40, 45)
     >>> partial_func = partial(_preprocess, lon_bnds=lon_bnds, lat_bnds=lat_bnds)
     >>> ds = xr.open_mfdataset(
-    ...     "file_*.nc", concat_dim="time", preprocess=partial_func
+    ...     "file_*.nc", combine="nested", concat_dim="time", preprocess=partial_func
     ... )  # doctest: +SKIP
 
     It is also possible to use any argument to ``open_dataset`` together
@@ -1666,12 +1792,6 @@ def open_mfdataset(
     >>> ds = xr.open_mfdataset(
     ...     "file.nc", drop_variables=["varname_1", "varname_2"]  # any list of vars
     ... )  # doctest: +SKIP
-
-    References
-    ----------
-
-    .. [1] https://docs.xarray.dev/en/stable/dask.html
-    .. [2] https://docs.xarray.dev/en/stable/dask.html#chunking-and-performance
     """
     paths = _find_absolute_paths(paths, engine=engine, **kwargs)
 

@@ -9,6 +9,7 @@ Usage:
 
 import textwrap
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Literal, NamedTuple
 
 MODULE_PREAMBLE = '''\
@@ -41,10 +42,9 @@ NAMED_ARRAY_MODULE_PREAMBLE = '''\
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from typing import Any, Generic
+from typing import Any, Generic, Self
 
 from xarray.core import duck_array_ops
-from xarray.core.types import Self
 from xarray.namedarray._typing import DimsLike, DimType_co
 '''
 
@@ -186,8 +186,7 @@ TEMPLATE_REDUCTION_SIGNATURE = '''
         dim: {dim_type} = None,{kw_only}{extra_kwargs}{keep_attrs}
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this {obj}'s data by applying ``{method}`` {clarification}along some dimension(s).
+        """Reduce this {obj}'s data by applying ``{method}`` {clarification}along some dimension(s).
 
         Parameters
         ----------'''
@@ -200,8 +199,7 @@ TEMPLATE_REDUCTION_SIGNATURE_GROUPBY = '''
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> {obj}:
-        """
-        Reduce this {obj}'s data by applying ``{method}`` {clarification}along some dimension(s).
+        """Reduce this {obj}'s data by applying ``{method}`` {clarification}along some dimension(s).
 
         Parameters
         ----------'''
@@ -317,6 +315,8 @@ class DataStructure:
     example_var_name: str
     numeric_only: bool = False
     see_also_modules: tuple[str, ...] = tuple
+    # Only DataArray and Dataset have a ``cumulative`` method to link to.
+    has_cumulative: bool = False
 
 
 class Method:
@@ -440,6 +440,7 @@ class AggregationGenerator:
         see_also_methods_from_methods = (
             " " * 8 + f"{self.datastructure.name}.{method}"
             for method in method.see_also_methods
+            if method != "cumulative" or self.datastructure.has_cumulative
         )
         see_also_methods = "\n".join(
             [*see_also_methods_from_modules, *see_also_methods_from_methods]
@@ -672,6 +673,7 @@ DATASET_OBJECT = DataStructure(
     example_var_name="ds",
     numeric_only=True,
     see_also_modules=("DataArray",),
+    has_cumulative=True,
 )
 DATAARRAY_OBJECT = DataStructure(
     name="DataArray",
@@ -687,6 +689,7 @@ DATAARRAY_OBJECT = DataStructure(
     example_var_name="da",
     numeric_only=False,
     see_also_modules=("Dataset",),
+    has_cumulative=True,
 )
 DATATREE_GENERATOR = GenericAggregationGenerator(
     cls="",
@@ -790,13 +793,10 @@ def write_methods(filepath, generators, preamble):
 
 
 if __name__ == "__main__":
-    import os
-    from pathlib import Path
+    # the xarray package, independent of the working directory and checkout name
+    p = Path(__file__).resolve().parents[1]
 
-    p = Path(os.getcwd())
-
-    filepath = p.parent / "xarray" / "xarray" / "core" / "_aggregations.py"
-    # filepath = p.parent / "core" / "_aggregations.py"  # Run from script location
+    filepath = p / "core" / "_aggregations.py"
     write_methods(
         filepath=filepath,
         generators=[
@@ -812,8 +812,7 @@ if __name__ == "__main__":
     )
 
     # NamedArray:
-    filepath = p.parent / "xarray" / "xarray" / "namedarray" / "_aggregations.py"
-    # filepath = p.parent / "namedarray" / "_aggregations.py"  # Run from script location
+    filepath = p / "namedarray" / "_aggregations.py"
     write_methods(
         filepath=filepath,
         generators=[NAMED_ARRAY_GENERATOR],

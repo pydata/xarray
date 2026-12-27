@@ -156,7 +156,7 @@ var
 We can see the size, and the dtype of the underlying array, but not the actual values.
 This is because the values have not yet been loaded.
 
-If we look at the private attribute {py:meth}`~xarray.Variable._data` containing the underlying array object, we see
+If we look at the private attribute `Variable._data` containing the underlying array object, we see
 something interesting:
 
 ```{code-cell}

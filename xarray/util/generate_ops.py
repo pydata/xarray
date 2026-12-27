@@ -53,6 +53,8 @@ BINOPS_REFLEXIVE = (
     ("__rand__", "operator.and_"),
     ("__rxor__", "operator.xor"),
     ("__ror__", "operator.or_"),
+    ("__rlshift__", "operator.lshift"),
+    ("__rrshift__", "operator.rshift"),
 )
 BINOPS_INPLACE = (
     ("__iadd__", "operator.iadd"),
@@ -253,8 +255,10 @@ def unops(
     required_return_type: str = "Self",
     return_types: Mapping[str, str] | None = None,
 ) -> list[OpsType]:
-    """Unary operations, which return ``return_type`` or the type from
-    ``return_types`` for their name. ``_unary_op`` returns ``required_return_type``.
+    """Unary operations.
+
+    The operations return ``return_type`` or the type from ``return_types`` for
+    their name. ``_unary_op`` returns ``required_return_type``.
     """
     return_types = return_types or {}
 

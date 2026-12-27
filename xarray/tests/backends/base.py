@@ -21,7 +21,14 @@ import pandas as pd
 import pytest
 
 import xarray as xr
-from xarray import DataArray, Dataset, load_dataset, open_dataset, open_mfdataset
+from xarray import (
+    DataArray,
+    Dataset,
+    concat,
+    load_dataset,
+    open_dataset,
+    open_mfdataset,
+)
 from xarray.backends.netcdf3 import _nc3_dtype_coercions
 from xarray.coders import CFTimedeltaCoder
 from xarray.coding.strings import check_vlen_dtype, create_vlen_dtype
@@ -276,7 +283,7 @@ class NetCDF3Only:
 
     @requires_scipy
     def test_dtype_coercion_error(self) -> None:
-        """Failing dtype coercion should lead to an error"""
+        """Failing dtype coercion should lead to an error."""
         for dtype, format in itertools.product(
             _nc3_dtype_coercions, self.netcdf3_formats
         ):
@@ -290,7 +297,7 @@ class NetCDF3Only:
             x = np.array([0, 1, 2, maxval], dtype=dtype)
             ds = Dataset({"x": ("t", x, {})})
 
-            with create_tmp_file(allow_cleanup_failure=False) as path:
+            with create_tmp_file() as path:
                 with pytest.raises(ValueError, match="could not safely cast"):
                     ds.to_netcdf(path, format=format)
 
@@ -303,28 +310,24 @@ class DatasetIOBase:
         raise NotImplementedError()
 
     @contextlib.contextmanager
-    def roundtrip(
-        self, data, save_kwargs=None, open_kwargs=None, allow_cleanup_failure=False
-    ):
+    def roundtrip(self, data, save_kwargs=None, open_kwargs=None):
         if save_kwargs is None:
             save_kwargs = {}
         if open_kwargs is None:
             open_kwargs = {}
 
-        with create_tmp_file(allow_cleanup_failure=allow_cleanup_failure) as path:
+        with create_tmp_file() as path:
             self.save(data, path, **save_kwargs)
             with self.open(path, **open_kwargs) as ds:
                 yield ds
 
     @contextlib.contextmanager
-    def roundtrip_append(
-        self, data, save_kwargs=None, open_kwargs=None, allow_cleanup_failure=False
-    ):
+    def roundtrip_append(self, data, save_kwargs=None, open_kwargs=None):
         if save_kwargs is None:
             save_kwargs = {}
         if open_kwargs is None:
             open_kwargs = {}
-        with create_tmp_file(allow_cleanup_failure=allow_cleanup_failure) as path:
+        with create_tmp_file() as path:
             for i, key in enumerate(data.variables):
                 mode = "a" if i > 0 else "w"
                 self.save(data[[key]], path, mode=mode, **save_kwargs)
@@ -476,15 +479,14 @@ class DatasetIOBase:
 
     def test_pickle(self) -> None:
         expected = Dataset({"foo": ("x", [42])})
-        with self.roundtrip(expected, allow_cleanup_failure=ON_WINDOWS) as roundtripped:
-            # Windows doesn't like reopening an already open file
+        with self.roundtrip(expected) as roundtripped:
             raw_pickle = pickle.dumps(roundtripped)
             with pickle.loads(raw_pickle) as unpickled_ds:
                 assert_identical(expected, unpickled_ds)
 
     def test_pickle_dataarray(self) -> None:
         expected = Dataset({"foo": ("x", [42])})
-        with self.roundtrip(expected, allow_cleanup_failure=ON_WINDOWS) as roundtripped:
+        with self.roundtrip(expected) as roundtripped:
             raw_pickle = pickle.dumps(roundtripped["foo"])
             with pickle.loads(raw_pickle) as unpickled:
                 assert_identical(expected["foo"], unpickled)
@@ -548,6 +550,17 @@ class DatasetIOBase:
         expected = Dataset({"x": ("t", ["ab", "cdef"])})
         with self.roundtrip(expected) as actual:
             assert_identical(expected, actual)
+
+    # netCDF3 stores the strings as char arrays and warns that the width in
+    # char_dim_name no longer fits
+    @pytest.mark.filterwarnings("ignore:String dimension naming mismatch")
+    def test_roundtrip_longer_strings_after_concat(self) -> None:
+        # regression test for GH10968: the string width recorded in the encoding
+        # on read must not truncate longer values that are written later
+        with self.roundtrip(Dataset({"x": ("t", ["base"])})) as short:
+            combined = concat([short, Dataset({"x": ("t", ["base_case"])})], dim="t")
+            with self.roundtrip(combined) as actual:
+                assert_identical(combined, actual)
 
     def test_roundtrip_stringdtype_data(self) -> None:
         # GH11199
@@ -928,7 +941,7 @@ class DatasetIOBase:
             assert_identical(expected, actual)
 
     def test_ondisk_after_print(self) -> None:
-        """Make sure print does not load file into memory"""
+        """Make sure print does not load file into memory."""
         in_memory = create_test_data()
         with self.roundtrip(in_memory) as on_disk:
             repr(on_disk)
@@ -1423,7 +1436,7 @@ class CFEncodedBase(DatasetIOBase):
     def test_append_overwrite_values(self) -> None:
         # regression for GH1215
         data = create_test_data()
-        with create_tmp_file(allow_cleanup_failure=False) as tmp_file:
+        with create_tmp_file() as tmp_file:
             self.save(data, tmp_file, mode="w")
             data["var2"][:] = -999
             data["var9"] = data["var2"] * 3
@@ -1433,7 +1446,7 @@ class CFEncodedBase(DatasetIOBase):
 
     def test_append_with_invalid_dim_raises(self) -> None:
         data = create_test_data()
-        with create_tmp_file(allow_cleanup_failure=False) as tmp_file:
+        with create_tmp_file() as tmp_file:
             self.save(data, tmp_file, mode="w")
             data["var9"] = data["var2"] * 3
             data = data.isel(dim1=slice(2, 6))  # modify one dimension
@@ -1529,7 +1542,7 @@ class NetCDFBase(CFEncodedBase):
 
     @pytest.fixture
     def byte_attrs_dataset(self) -> dict[str, Any]:
-        """For testing issue #9407"""
+        """Create a dataset with byte attributes for testing issue #9407."""
         null_byte = b"\x00"
         other_bytes = bytes(range(1, 256))
         ds = Dataset({"x": 1}, coords={"x_coord": [1]})
@@ -1558,30 +1571,19 @@ _counter = itertools.count()
 
 
 @contextlib.contextmanager
-def create_tmp_file(
-    suffix: str = ".nc", allow_cleanup_failure: bool = False
-) -> Iterator[str]:
+def create_tmp_file(suffix: str = ".nc") -> Iterator[str]:
     temp_dir = tempfile.mkdtemp()
     path = os.path.join(temp_dir, f"temp-{next(_counter)}{suffix}")
     try:
         yield path
     finally:
-        try:
-            shutil.rmtree(temp_dir)
-        except OSError:
-            if not allow_cleanup_failure:
-                raise
+        shutil.rmtree(temp_dir)
 
 
 @contextlib.contextmanager
-def create_tmp_files(
-    nfiles: int, suffix: str = ".nc", allow_cleanup_failure: bool = False
-) -> Iterator[list[str]]:
+def create_tmp_files(nfiles: int, suffix: str = ".nc") -> Iterator[list[str]]:
     with ExitStack() as stack:
-        files = [
-            stack.enter_context(create_tmp_file(suffix, allow_cleanup_failure))
-            for _ in range(nfiles)
-        ]
+        files = [stack.enter_context(create_tmp_file(suffix)) for _ in range(nfiles)]
         yield files
 
 
@@ -2050,10 +2052,7 @@ class NetCDF4Base(NetCDFBase):
 
     @requires_netCDF4
     def test_encoding_enum__error_multiple_variable_with_changing_enum(self):
-        """
-        Given 2 variables, if they share the same enum type,
-        the 2 enum definition should be identical.
-        """
+        """Test that variables sharing an enum type need identical enum definitions."""
         with create_tmp_file() as tmp_file:
             cloud_type_dict = {"clear": 0, "cloudy": 1, "missing": 255}
             with nc4.Dataset(tmp_file, mode="w") as nc:
@@ -2082,6 +2081,32 @@ class NetCDF4Base(NetCDFBase):
                     "u1",
                     metadata={"enum": modified_enum, "enum_name": "cloud_type"},
                 )
+
+    @requires_netCDF4
+    def test_compound_char_field(self):
+        with create_tmp_file() as tmp_file:
+            compound_dtype = np.dtype([("label", "S1", (4,)), ("value", np.int32)])
+
+            with nc4.Dataset(tmp_file, mode="w") as nc:
+                nc.createDimension("time", size=2)
+                compound_type = nc.createCompoundType(compound_dtype, "record_type")
+                v = nc.createVariable("records", compound_type, "time")
+                # preserve all four S1 bytes when writing
+                v.set_auto_chartostring(False)
+
+                data = np.zeros(2, dtype=compound_dtype)
+                data["label"] = [
+                    [b"t", b"e", b"s", b"t"],
+                    [b"o", b"n", b"e", b" "],
+                ]
+                data["value"] = [1, 2]
+                v[:] = data
+
+            with open_dataset(tmp_file, engine=self.engine) as actual:
+                np.testing.assert_array_equal(
+                    actual.records.values["label"], [b"test", b"one "]
+                )
+                np.testing.assert_array_equal(actual.records.values["value"], [1, 2])
 
     @pytest.mark.parametrize("create_default_indexes", [True, False])
     def test_create_default_indexes(self, tmp_path, create_default_indexes) -> None:
@@ -2132,16 +2157,18 @@ class NetCDF4Base(NetCDFBase):
 class InMemoryNetCDF:
     engine: T_NetcdfEngine | None
 
-    def test_roundtrip_via_memoryview(self) -> None:
+    def test_roundtrip_via_memoryview(self, use_dask: bool) -> None:
+        chunks: dict[str, int] | None = {} if use_dask else None
         original = create_test_data()
         result = original.to_netcdf(engine=self.engine)
-        roundtrip = load_dataset(result, engine=self.engine)
+        roundtrip = load_dataset(result, engine=self.engine, chunks=chunks)
         assert_identical(roundtrip, original)
 
-    def test_roundtrip_via_bytes(self) -> None:
+    def test_roundtrip_via_bytes(self, use_dask: bool) -> None:
+        chunks: dict[str, int] | None = {} if use_dask else None
         original = create_test_data()
         result = bytes(original.to_netcdf(engine=self.engine))
-        roundtrip = load_dataset(result, engine=self.engine)
+        roundtrip = load_dataset(result, engine=self.engine, chunks=chunks)
         assert_identical(roundtrip, original)
 
     def test_pickle_open_dataset_from_bytes(self) -> None:

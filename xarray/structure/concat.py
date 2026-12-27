@@ -344,9 +344,9 @@ def concat(
 def _calc_concat_dim_index(
     dim_or_data: Hashable | Any,
 ) -> tuple[Hashable, PandasIndex | None]:
-    """Infer the dimension name and 1d index / coordinate variable (if appropriate)
-    for concatenating along the new dimension.
+    """Infer the dimension name and 1d index for concatenating along the new dimension.
 
+    The 1d index / coordinate variable is only inferred if appropriate.
     """
     from xarray.core.dataarray import DataArray
 
@@ -363,6 +363,8 @@ def _calc_concat_dim_index(
         else:
             (dim,) = dim_or_data.dims
         coord_dtype = getattr(dim_or_data, "dtype", None)
+        if isinstance(coord_dtype, pd.StringDtype):
+            coord_dtype = utils.pandas_string_dtype_to_numpy(coord_dtype)
         index = PandasIndex(dim_or_data, dim, coord_dtype=coord_dtype)
 
     return dim, index
@@ -376,9 +378,7 @@ def _calc_concat_over(
     coords: ConcatOptions | Iterable[Hashable] | CombineKwargDefault,
     compat: CompatOptions | CombineKwargDefault,
 ) -> tuple[set[Hashable], dict[Hashable, bool], list[int], set[Hashable]]:
-    """
-    Determine which dataset variables need to be concatenated in the result,
-    """
+    """Determine which dataset variables need to be concatenated in the result."""
     # variables to be concatenated
     concat_over = set()
     # variables checked for equality
@@ -616,9 +616,7 @@ def _dataset_concat(
     *,
     preexisting_dim: bool = False,
 ) -> T_Dataset:
-    """
-    Concatenate a sequence of datasets along a new or existing dimension
-    """
+    """Concatenate a sequence of datasets along a new or existing dimension."""
     from xarray.core.dataarray import DataArray
     from xarray.core.dataset import Dataset
 
@@ -939,9 +937,7 @@ def _datatree_concat(
     combine_attrs: CombineAttrsOptions,
     create_index_for_new_dim: bool,
 ) -> DataTree:
-    """
-    Concatenate a sequence of datatrees along a new or existing dimension
-    """
+    """Concatenate a sequence of datatrees along a new or existing dimension."""
     from xarray.core.datatree import DataTree
     from xarray.core.treenode import TreeIsomorphismError, group_subtrees
 
