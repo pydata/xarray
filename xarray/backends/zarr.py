@@ -1025,19 +1025,55 @@ class ZarrStore(AbstractWritableDataStore):
         }
 
     @override
-    def get_dimensions(self):
+    def get_dimensions(self) -> dict[Hashable, int]:
+        dimensions, _ = self._get_dimensions(self.arrays())
+        return dimensions
+
+    def _get_dimensions(
+        self,
+        arrays: Iterable[tuple[str, ZarrArray]],
+        append_dim: Hashable | None = None,
+    ) -> tuple[dict[Hashable, int], dict[str, int]]:
         try_nczarr = self._mode == "r"
-        dimensions = {}
-        for _k, v in self.arrays():
+        dimensions: dict[Hashable, int] = {}
+        append_sizes: dict[str, int] = {}
+        for name, v in arrays:
             dim_names, _ = _get_zarr_dims_and_attrs(v, DIMENSION_KEY, try_nczarr)
             for d, s in zip(dim_names, v.shape, strict=True):
-                if d in dimensions and dimensions[d] != s:
+                # A staged append can repair a mismatch only on its own axis.
+                if append_dim is not None and d == append_dim:
+                    append_sizes[name] = s
+                elif d in dimensions and dimensions[d] != s:
                     raise ValueError(
                         f"found conflicting lengths for dimension {d} "
                         f"({s} != {dimensions[d]})"
                     )
                 dimensions[d] = s
-        return dimensions
+        return dimensions, append_sizes
+
+    @staticmethod
+    def _check_append_sizes(
+        dim: Hashable,
+        variables: Mapping[Hashable, Variable],
+        sizes: dict[str, int],
+    ) -> None:
+        # Existing arrays grow, while new arrays are written at their input size.
+        for name, var in variables.items():
+            if dim in var.dims:
+                key = _encode_variable_name(name)
+                sizes[key] = sizes.get(key, 0) + var.sizes[dim]
+
+        items = iter(sizes.items())
+        first, length = next(items)
+        for other, size in items:
+            if size != length:
+                emit_user_level_warning(
+                    f"Appending along dimension {dim!r} will leave conflicting "
+                    f"lengths for {first!r} ({length}) and {other!r} ({size}). "
+                    "Extend the shorter variables to the same length before "
+                    "reopening the group as an xarray Dataset."
+                )
+                break
 
     @override
     def set_dimensions(self, variables, unlimited_dims=None):
@@ -1097,6 +1133,8 @@ class ZarrStore(AbstractWritableDataStore):
         else:
             zarr = attempt_import("zarr")
 
+        # Reuse the listing for dimension checks even when caching is disabled.
+        arrays = self.arrays() if self._append_dim is not None else ()
         if self._mode == "w":
             # always overwrite, so we don't care about existing names,
             # and consistency of encoding
@@ -1104,11 +1142,23 @@ class ZarrStore(AbstractWritableDataStore):
             existing_keys = {}
             existing_variable_names = {}
         else:
-            existing_keys = self.array_keys()
+            existing_keys = (
+                {name for name, _ in arrays}
+                if self._append_dim is not None
+                else self.array_keys()
+            )
             existing_variable_names = {
                 vn for vn in variables if _encode_variable_name(vn) in existing_keys
             }
             new_variable_names = set(variables) - existing_variable_names
+
+        if self._append_dim is not None:
+            existing_dims, append_sizes = self._get_dimensions(arrays, self._append_dim)
+            if self._append_dim not in existing_dims:
+                raise ValueError(
+                    f"append_dim={self._append_dim!r} does not match any existing "
+                    f"dataset dimensions {existing_dims}"
+                )
 
         if self._mode == "r+" and (
             new_names := [k for k in variables if k not in existing_keys]
@@ -1118,19 +1168,6 @@ class ZarrStore(AbstractWritableDataStore):
                 "which is not allowed in ``xarray.Dataset.to_zarr()`` with "
                 "``mode='r+'``. To allow writing new variables, set ``mode='a'``."
             )
-
-        if self._append_dim is not None and self._append_dim not in existing_keys:
-            # For dimensions without coordinate values, we must parse
-            # the _ARRAY_DIMENSIONS attribute on *all* arrays to check if it
-            # is a valid existing dimension name.
-            # TODO: This `get_dimensions` method also does shape checking
-            # which isn't strictly necessary for our check.
-            existing_dims = self.get_dimensions()
-            if self._append_dim not in existing_dims:
-                raise ValueError(
-                    f"append_dim={self._append_dim!r} does not match any existing "
-                    f"dataset dimensions {existing_dims}"
-                )
 
         variables_encoded, attributes = self.encode(
             {vn: variables[vn] for vn in new_variable_names}, attributes
@@ -1169,6 +1206,9 @@ class ZarrStore(AbstractWritableDataStore):
                     self._write_region,
                     self._append_dim,
                 )
+
+        if self._append_dim is not None:
+            self._check_append_sizes(self._append_dim, variables_encoded, append_sizes)
 
         if self._mode not in ["r", "r+"]:
             self.set_attributes(attributes)
