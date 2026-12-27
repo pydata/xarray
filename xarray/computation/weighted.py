@@ -423,6 +423,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         if skipna is None and da.dtype.kind in "cfO":
             skipna = True
 
+        scalar = utils.is_scalar(q)
         q = np.atleast_1d(np.asarray(q, dtype=np.float64))
 
         if q.ndim > 1:
@@ -465,7 +466,9 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         )
 
         result = result.transpose("quantile", ...)
-        result = result.assign_coords(quantile=q).squeeze()
+        result = result.assign_coords(quantile=q)
+        if scalar:
+            result = result.squeeze("quantile")
         return result
 
     def _map(

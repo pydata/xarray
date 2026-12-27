@@ -112,11 +112,6 @@ class TestPydapOnline(TestPydap):
         with open_example_dataset("bears.nc") as expected:
             yield actual, expected
 
-    def output_grid_deprecation_warning_dap2dataset(self):
-        with pytest.warns(FutureWarning, match="`output_grid` is deprecated"):
-            with self.create_dap2_datasets(output_grid=True) as (actual, expected):
-                assert_equal(actual, expected)
-
     def create_dap4_dataset(self, **kwargs):
         url = "dap4://test.opendap.org/opendap/data/nc/bears.nc"
         actual = open_dataset(url, engine="pydap", **kwargs)

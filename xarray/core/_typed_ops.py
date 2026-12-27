@@ -119,6 +119,12 @@ class DataTreeOpsMixin:
     def __ror__(self, other: DtCompatible) -> Self:
         return self._binary_op(other, operator.or_, reflexive=True)
 
+    def __rlshift__(self, other: DtCompatible) -> Self:
+        return self._binary_op(other, operator.lshift, reflexive=True)
+
+    def __rrshift__(self, other: DtCompatible) -> Self:
+        return self._binary_op(other, operator.rshift, reflexive=True)
+
     def _unary_op(self, f: Callable, *args: Any, **kwargs: Any) -> Self:
         raise NotImplementedError
 
@@ -174,6 +180,8 @@ class DataTreeOpsMixin:
     __rand__.__doc__ = operator.and_.__doc__
     __rxor__.__doc__ = operator.xor.__doc__
     __ror__.__doc__ = operator.or_.__doc__
+    __rlshift__.__doc__ = operator.lshift.__doc__
+    __rrshift__.__doc__ = operator.rshift.__doc__
     __neg__.__doc__ = operator.neg.__doc__
     __pos__.__doc__ = operator.pos.__doc__
     __abs__.__doc__ = operator.abs.__doc__
@@ -388,6 +396,12 @@ class DatasetOpsMixin:
     def __ror__(self, other: DsCompatible) -> Self:
         return self._binary_op(other, operator.or_, reflexive=True)
 
+    def __rlshift__(self, other: DsCompatible) -> Self:
+        return self._binary_op(other, operator.lshift, reflexive=True)
+
+    def __rrshift__(self, other: DsCompatible) -> Self:
+        return self._binary_op(other, operator.rshift, reflexive=True)
+
     def _inplace_binary_op(self, other: DsCompatible, f: Callable) -> Self:
         raise NotImplementedError
 
@@ -482,6 +496,8 @@ class DatasetOpsMixin:
     __rand__.__doc__ = operator.and_.__doc__
     __rxor__.__doc__ = operator.xor.__doc__
     __ror__.__doc__ = operator.or_.__doc__
+    __rlshift__.__doc__ = operator.lshift.__doc__
+    __rrshift__.__doc__ = operator.rshift.__doc__
     __iadd__.__doc__ = operator.iadd.__doc__
     __isub__.__doc__ = operator.isub.__doc__
     __imul__.__doc__ = operator.imul.__doc__
@@ -762,6 +778,12 @@ class DataArrayOpsMixin:
     def __ror__(self, other: DaCompatible) -> Self:
         return self._binary_op(other, operator.or_, reflexive=True)
 
+    def __rlshift__(self, other: DaCompatible) -> Self:
+        return self._binary_op(other, operator.lshift, reflexive=True)
+
+    def __rrshift__(self, other: DaCompatible) -> Self:
+        return self._binary_op(other, operator.rshift, reflexive=True)
+
     def _inplace_binary_op(self, other: DaCompatible, f: Callable) -> Self:
         raise NotImplementedError
 
@@ -856,6 +878,8 @@ class DataArrayOpsMixin:
     __rand__.__doc__ = operator.and_.__doc__
     __rxor__.__doc__ = operator.xor.__doc__
     __ror__.__doc__ = operator.or_.__doc__
+    __rlshift__.__doc__ = operator.lshift.__doc__
+    __rrshift__.__doc__ = operator.rshift.__doc__
     __iadd__.__doc__ = operator.iadd.__doc__
     __isub__.__doc__ = operator.isub.__doc__
     __imul__.__doc__ = operator.imul.__doc__
@@ -1252,6 +1276,12 @@ class VariableOpsMixin(Generic[ShapeType_co, DType_co, DimType_co]):  # noqa: UP
     def __ror__(self, other: VarCompatible) -> Variable[Shape, Any, DimType_co]:
         return self._binary_op(other, operator.or_, reflexive=True)
 
+    def __rlshift__(self, other: VarCompatible) -> Variable[Shape, Any, DimType_co]:
+        return self._binary_op(other, operator.lshift, reflexive=True)
+
+    def __rrshift__(self, other: VarCompatible) -> Variable[Shape, Any, DimType_co]:
+        return self._binary_op(other, operator.rshift, reflexive=True)
+
     def _inplace_binary_op(self, other: VarCompatible, f: Callable) -> Self:
         raise NotImplementedError
 
@@ -1356,6 +1386,8 @@ class VariableOpsMixin(Generic[ShapeType_co, DType_co, DimType_co]):  # noqa: UP
     __rand__.__doc__ = operator.and_.__doc__
     __rxor__.__doc__ = operator.xor.__doc__
     __ror__.__doc__ = operator.or_.__doc__
+    __rlshift__.__doc__ = operator.lshift.__doc__
+    __rrshift__.__doc__ = operator.rshift.__doc__
     __iadd__.__doc__ = operator.iadd.__doc__
     __isub__.__doc__ = operator.isub.__doc__
     __imul__.__doc__ = operator.imul.__doc__
@@ -1474,6 +1506,12 @@ class DatasetGroupByOpsMixin:
     def __ror__(self, other: Dataset | DataArray) -> Dataset:
         return self._binary_op(other, operator.or_, reflexive=True)
 
+    def __rlshift__(self, other: Dataset | DataArray) -> Dataset:
+        return self._binary_op(other, operator.lshift, reflexive=True)
+
+    def __rrshift__(self, other: Dataset | DataArray) -> Dataset:
+        return self._binary_op(other, operator.rshift, reflexive=True)
+
     __add__.__doc__ = operator.add.__doc__
     __sub__.__doc__ = operator.sub.__doc__
     __mul__.__doc__ = operator.mul.__doc__
@@ -1502,6 +1540,8 @@ class DatasetGroupByOpsMixin:
     __rand__.__doc__ = operator.and_.__doc__
     __rxor__.__doc__ = operator.xor.__doc__
     __ror__.__doc__ = operator.or_.__doc__
+    __rlshift__.__doc__ = operator.lshift.__doc__
+    __rrshift__.__doc__ = operator.rshift.__doc__
 
 
 class DataArrayGroupByOpsMixin:
@@ -1600,6 +1640,12 @@ class DataArrayGroupByOpsMixin:
     def __ror__[T: (DataArray, Dataset)](self, other: T) -> T:
         return self._binary_op(other, operator.or_, reflexive=True)
 
+    def __rlshift__[T: (DataArray, Dataset)](self, other: T) -> T:
+        return self._binary_op(other, operator.lshift, reflexive=True)
+
+    def __rrshift__[T: (DataArray, Dataset)](self, other: T) -> T:
+        return self._binary_op(other, operator.rshift, reflexive=True)
+
     __add__.__doc__ = operator.add.__doc__
     __sub__.__doc__ = operator.sub.__doc__
     __mul__.__doc__ = operator.mul.__doc__
@@ -1628,3 +1674,5 @@ class DataArrayGroupByOpsMixin:
     __rand__.__doc__ = operator.and_.__doc__
     __rxor__.__doc__ = operator.xor.__doc__
     __ror__.__doc__ = operator.or_.__doc__
+    __rlshift__.__doc__ = operator.lshift.__doc__
+    __rrshift__.__doc__ = operator.rshift.__doc__

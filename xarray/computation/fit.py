@@ -492,6 +492,11 @@ def curvefit(
 
     result = type(obj)()
     for name, da in obj.data_vars.items():
+        if da.dtype.kind == "M":
+            raise TypeError(
+                "curvefit does not support datetime64 data variables. "
+                "Convert timestamps to numeric values in the desired units before fitting."
+            )
         if name is _THIS_ARRAY:
             # When curvefit is called on a DataArray, ensure the resulting
             # dataset is backwards compatible with previous behavior

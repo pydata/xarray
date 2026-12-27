@@ -185,10 +185,7 @@ def get_default_netcdf_write_engine(
             "NETCDF3_CLASSIC",
         }:
             raise ValueError(f"unexpected {format=}")
-        # TODO: allow format='NETCDF4_CLASSIC' to default to using h5netcdf,
-        # when the oldest supported version of h5netcdf supports it:
-        # https://github.com/h5netcdf/h5netcdf/pull/283
-        if format != "NETCDF4":
+        if format not in {"NETCDF4", "NETCDF4_CLASSIC"}:
             candidates.remove("h5netcdf")
         if format not in {"NETCDF3_64BIT", "NETCDF3_CLASSIC"}:
             candidates.remove("scipy")

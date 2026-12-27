@@ -28,7 +28,6 @@ from xarray.tests import (
 )
 from xarray.tests.backends import test_common, test_netCDF4
 from xarray.tests.backends.base import (
-    ON_WINDOWS,
     FileObjectNetCDF,
     InMemoryNetCDFWithGroups,
     NetCDF4Base,
@@ -398,20 +397,15 @@ class TestH5NetCDFInMemoryData(InMemoryNetCDFWithGroups):
 
 @requires_h5netcdf
 @requires_dask
-@pytest.mark.filterwarnings("ignore:deallocating CachingFileManager")
 class TestH5NetCDFViaDaskData(TestH5NetCDFData):
     @contextlib.contextmanager
-    def roundtrip(
-        self, data, save_kwargs=None, open_kwargs=None, allow_cleanup_failure=False
-    ):
+    def roundtrip(self, data, save_kwargs=None, open_kwargs=None):
         if save_kwargs is None:
             save_kwargs = {}
         if open_kwargs is None:
             open_kwargs = {}
         open_kwargs.setdefault("chunks", -1)
-        with TestH5NetCDFData.roundtrip(
-            self, data, save_kwargs, open_kwargs, allow_cleanup_failure
-        ) as ds:
+        with TestH5NetCDFData.roundtrip(self, data, save_kwargs, open_kwargs) as ds:
             yield ds
 
     @pytest.mark.skip(reason="caching behavior differs for dask")
@@ -606,7 +600,7 @@ def test_h5netcdf_entrypoint(tmp_path: Path) -> None:
 @requires_fsspec
 @requires_dask  # TODO remove after https://github.com/pydata/xarray/issues/9038
 def test_h5netcdf_storage_options() -> None:
-    with create_tmp_files(2, allow_cleanup_failure=ON_WINDOWS) as (f1, f2):
+    with create_tmp_files(2) as (f1, f2):
         ds1 = create_test_data()
         ds1.to_netcdf(f1, engine="h5netcdf")
 
@@ -623,3 +617,19 @@ def test_h5netcdf_storage_options() -> None:
             storage_options={"skip_instance_cache": False},
         ) as ds:
             assert_identical(xr.concat([ds1, ds2], dim="time", data_vars="all"), ds)
+
+
+@requires_h5netcdf
+def test_to_netcdf_netcdf4_classic_default_engine(tmp_path: Path) -> None:
+    ds = create_test_data()
+    buf = BytesIO()
+    ds.to_netcdf(buf, format="NETCDF4_CLASSIC")
+    buf.seek(0)
+    with open_dataset(buf, engine="h5netcdf") as actual:
+        assert_identical(ds, actual)
+
+    path = tmp_path / "classic.nc"
+    with xr.set_options(netcdf_engine_order=["h5netcdf", "netcdf4", "scipy"]):
+        ds.to_netcdf(path, format="NETCDF4_CLASSIC")
+    with open_dataset(path, engine="h5netcdf") as actual:
+        assert_identical(ds, actual)
