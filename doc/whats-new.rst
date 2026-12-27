@@ -124,7 +124,9 @@ Bug Fixes
   raises ``ValueError`` in :py:meth:`DataArray.identical`,
   :py:meth:`Dataset.identical`, and :py:func:`~xarray.testing.assert_identical`,
   and preserves attributes when merging with ``combine_attrs="drop_conflicts"``
-  or ``combine_attrs="no_conflicts"`` (:issue:`11777`).
+  or ``combine_attrs="no_conflicts"``. A list is no longer considered equal to a
+  dict or string with the same elements, and comparing it with e.g. a number no
+  longer raises ``TypeError`` (:issue:`11777`, :pull:`11782`).
   By `Soham Mitra <https://github.com/SohamXYZDev>`_.
 - Defer NetCDF3 integer narrowing checks until data is written for both chunked
   and in-memory arrays, and avoid computing narrower integer arrays with

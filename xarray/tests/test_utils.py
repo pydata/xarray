@@ -98,6 +98,11 @@ class TestDictionaries:
             {"calibration": {"other": np.array([1.0, 2.0])}},
         )
 
+    @pytest.mark.parametrize("other", [{"a": 1, "b": 2}, {"a", "b"}, "ab", 1, None])
+    def test_equivalent_list_other_type(self, other: object) -> None:
+        assert not utils.equivalent(["a", "b"], other)
+        assert not utils.equivalent(other, ["a", "b"])
+
     def test_safe(self):
         # should not raise exception:
         utils.update_safety_check(self.x, self.y)
