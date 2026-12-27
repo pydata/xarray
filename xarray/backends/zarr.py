@@ -7,7 +7,7 @@ import json
 import os
 import struct
 import warnings
-from collections.abc import Coroutine, Hashable, Iterable, Mapping
+from collections.abc import Hashable, Iterable, Mapping
 from typing import TYPE_CHECKING, Any, Literal, Self, cast, override
 
 import numpy as np
@@ -1847,7 +1847,7 @@ class ZarrBackendEntrypoint(BackendEntrypoint):
         storage_options=None,
         zarr_format=None,
         use_zarr_fill_value_as_mask=None,
-        max_concurrency: int | None = None,
+        max_concurrency: int = 10,
     ) -> DataTree:
         filename_or_obj = _normalize_path(filename_or_obj)
         groups_dict = self.open_groups_as_dict(
@@ -1888,10 +1888,9 @@ class ZarrBackendEntrypoint(BackendEntrypoint):
         storage_options=None,
         zarr_format=None,
         use_zarr_fill_value_as_mask=None,
-        max_concurrency: int | None = None,
+        max_concurrency: int = 10,
     ) -> dict[str, Dataset]:
         filename_or_obj = _normalize_path(filename_or_obj)
-        max_workers = _validate_max_concurrency(max_concurrency)
 
         # Check for a group and make it a parent if it exists
         if group:
@@ -1937,7 +1936,7 @@ class ZarrBackendEntrypoint(BackendEntrypoint):
                     decode_timedelta=decode_timedelta,
                 )
 
-        datasets = _open_in_threads(open_group, list(groups), max_workers)
+        datasets = _open_in_threads(open_group, list(groups), max_concurrency)
 
         groups_dict = {}
         for path_group, group_ds in zip(groups, datasets, strict=True):
@@ -1947,29 +1946,6 @@ class ZarrBackendEntrypoint(BackendEntrypoint):
                 group_name = str(NodePath(path_group))
             groups_dict[group_name] = group_ds
         return groups_dict
-
-    def _run_async(self, coro: Coroutine[Any, Any, None]) -> bool:
-        """Run ``coro`` on zarr's event loop; False if this zarr cannot."""
-        import zarr
-
-        # public since zarr-python#3997
-        run = getattr(zarr, "run", None)
-        if run is None:
-            coro.close()
-            return False
-        run(coro)
-        return True
-
-
-def _validate_max_concurrency(max_concurrency: int | None) -> int:
-    if max_concurrency is None:
-        return 10
-    # isinstance: user input, e.g. 1.5, despite the annotation
-    if not isinstance(max_concurrency, int) or max_concurrency < 1:  # type: ignore[redundant-expr,unused-ignore]
-        raise ValueError(
-            f"max_concurrency must be a positive integer, got {max_concurrency!r}"
-        )
-    return max_concurrency
 
 
 def _zarr_groups_and_members(
