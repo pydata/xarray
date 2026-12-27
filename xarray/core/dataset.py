@@ -4336,8 +4336,24 @@ class Dataset(
                 for k, (index, dest) in validated_indexers.items()
             }
 
+        # Auxiliary indexes on interpolated dimensions no longer describe the
+        # result and can conflict with reindexing along the dimension itself.
+        auxiliary_indexes = filter_indexes_from_coords(
+            obj._indexes,
+            {
+                k
+                for k in obj._indexes.keys() - indexers.keys()
+                if not indexers.keys().isdisjoint(obj._variables[k].dims)
+            },
+        )
+        if auxiliary_indexes:
+            obj = obj.drop_indexes(list(auxiliary_indexes))
+
         variables: dict[Hashable, Variable] = {}
         reindex_vars: list[Hashable] = []
+        reindex_indexers = {
+            k: v for k, (_, v) in validated_indexers.items() if v.dims == (k,)
+        }
         for name, var in obj._variables.items():
             if name in indexers:
                 continue
@@ -4375,13 +4391,9 @@ class Dataset(
                     variables[name] = broadcast_variables(*to_broadcast)[0].copy(
                         deep=True
                     )
-                else:
-                    # For types that we do not understand do stepwise
-                    # interpolation to avoid modifying the elements.
-                    # reindex the variable instead because it supports
-                    # booleans and objects and retains the dtype but inside
-                    # this loop there might be some duplicate code that slows it
-                    # down, therefore collect these signals and run it later:
+                elif (use_indexers.keys() & var.dims) <= reindex_indexers.keys():
+                    # Reindex non-numeric variables together, but only if every
+                    # interpolated dimension has a 1D target on that dimension.
                     reindex_vars.append(name)
             elif all(d not in indexers for d in var.dims):
                 # For anything else we can only keep variables if they
@@ -4389,25 +4401,18 @@ class Dataset(
                 # interpolated along:
                 variables[name] = var
 
-        if reindex_vars and (
-            reindex_indexers := {
-                k: v for k, (_, v) in validated_indexers.items() if v.dims == (k,)
-            }
-        ):
+        if reindex_vars:
             reindexed = alignment.reindex(
                 obj[reindex_vars],
                 indexers=reindex_indexers,
                 method=method_non_numeric,
                 exclude_vars=variables.keys(),
             )
-            indexes = dict(reindexed._indexes)
-            variables.update(reindexed.variables)
-        else:
-            # Get the indexes that are not being interpolated along
-            indexes = {k: v for k, v in obj._indexes.items() if k not in indexers}
+            # Associated coordinates have already been handled above.
+            variables.update({k: reindexed._variables[k] for k in reindex_vars})
 
-        # Get the coords that also exist in the variables:
         coord_names = obj._coord_names & variables.keys()
+        indexes = filter_indexes_from_coords(obj._indexes, coord_names)
         selected = self._replace_with_new_dims(
             variables.copy(), coord_names, indexes=indexes
         )
