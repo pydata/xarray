@@ -1876,7 +1876,7 @@ class TestDataArrayGroupBy:
             expected_interval = array.groupby_bins("x", interval_bins).sum()
             assert_identical(expected_interval, actual_interval)
 
-        codes = pd.cut(array["x"], bins, labels=False)
+        codes = pd.cut(array["x"].values, bins, labels=False)
         np.testing.assert_array_equal(np.asarray(codes), [np.nan, 0, 0, 1])
 
     def test_groupby_bins_ellipsis(self) -> None:
