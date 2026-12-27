@@ -38,7 +38,10 @@ New Features
   :py:class:`DataArray`, :py:class:`Dataset` and :py:class:`DataTree`, instead
   of raising a ``TypeError`` (:pull:`11985`).
   By `Sam Evans <https://github.com/Sevans711>`_.
-
+- Add the type aliases ``ChunksLike`` and ``DimsLike`` for ``chunks`` and ``dim``
+  arguments to the public ``xarray.typing`` module (:issue:`11086`, :pull:`12146`).
+  By `Om Satpute <https://github.com/omsatpute61-afk>`_ and
+  `Michael Niklas <https://github.com/headtr1ck>`_.
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
