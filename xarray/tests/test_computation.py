@@ -1576,12 +1576,13 @@ def test_apply_ufunc_dataset_output_dtypes(vectorize: bool) -> None:
 def test_apply_ufunc_dataset_output_dtypes_structured_dtype() -> None:
     ds = xr.Dataset({"names": ("x", [1, 2]), "formats": ("x", [3, 4])}).chunk()
     spec = {"names": ["value"], "formats": ["i4"]}
+    expected_dtype = np.dtype([("value", "i4")])
 
     def pack(x: np.ndarray) -> np.ndarray:
-        return x.astype(np.dtype(spec))
+        return x.astype(expected_dtype)
 
     actual = apply_ufunc(pack, ds, dask="parallelized", output_dtypes=[spec])
-    assert all(dtype == np.dtype(spec) for dtype in actual.dtypes.values())
+    assert all(dtype == expected_dtype for dtype in actual.dtypes.values())
     assert_identical(actual.compute(), ds.compute().map(pack))
 
 
