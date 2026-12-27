@@ -2910,6 +2910,15 @@ def test_groupby_binary_op_regression() -> None:
     assert_identical(xr.zeros_like(anom_gb), anom_gb)
 
 
+def test_groupby_binary_op_preserves_scalar_coords() -> None:
+    # GH11878
+    da = xr.DataArray([1, 2, 3, 4], dims="time", coords={"spare_scalar": 1}, name="foo")
+    mean = da.groupby(da.time % 2).mean()
+    expected = mean.copy()
+    _ = da.groupby(da.time % 2) - mean
+    assert_identical(mean, expected)
+
+
 def test_groupby_multiindex_level() -> None:
     # GH6836
     midx = pd.MultiIndex.from_product([list("abc"), [0, 1]], names=("one", "two"))
@@ -3471,6 +3480,32 @@ def test_lazy_grouping_errors() -> None:
     with pytest.raises(ValueError, match=message):
         for _, _ in gb:
             pass
+
+
+@requires_dask
+@pytest.mark.parametrize("op", ["first", "last"])
+@pytest.mark.parametrize("use_flox", [True, False])
+def test_lazy_grouping_first_last(op: Literal["first", "last"], use_flox: bool) -> None:
+    # GH12152: used to return the original object
+    array = DataArray(
+        [np.nan, 1.0, 2.0, 3.0, 4.0, np.nan],
+        dims="x",
+        coords={"letter": ("x", ["a", "b", "a", "b", "b", "a"])},
+    )
+    grouper = UniqueGrouper(labels=["a", "b"])
+    expected = getattr(array.groupby(letter=grouper), op)()
+
+    with xr.set_options(use_flox=use_flox):
+        grouped = array.chunk(x=2).groupby(letter=grouper)
+        if not (has_flox and use_flox):
+            with pytest.raises(ValueError, match="when lazily grouping"):
+                getattr(grouped, op)()
+            return
+        if has_dask_array_expr:
+            pytest.xfail("flox lazy grouping currently mixes legacy dask arrays")
+        with raise_if_dask_computes():
+            actual = getattr(grouped, op)()
+    assert_identical(actual, expected)
 
 
 @requires_dask

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Hashable, MutableMapping
 from functools import partial
-from typing import TYPE_CHECKING, Any, Union, override
+from typing import TYPE_CHECKING, Any, Self, Union, override
 
 import numpy as np
 import pandas as pd
@@ -20,7 +20,6 @@ from xarray.coding.common import (
 )
 from xarray.coding.times import CFDatetimeCoder, CFTimedeltaCoder
 from xarray.core import dtypes, duck_array_ops, indexing
-from xarray.core.types import Self
 from xarray.core.utils import emit_user_level_warning
 from xarray.core.variable import Variable
 
@@ -130,7 +129,7 @@ class BoolTypeArray(indexing.ExplicitlyIndexedNDArrayMixin):
 
 def _apply_mask(
     data: np.ndarray,
-    encoded_fill_values: list,
+    encoded_fill_values: set[Any],
     decoded_fill_value: Any,
     dtype: np.typing.DTypeLike | None,
 ) -> np.ndarray:
@@ -174,14 +173,16 @@ def _is_time_like(units):
         return "timedelta" if any(tstr == units for tstr in time_strings) else False
 
 
-def _check_fill_values(attrs, name, dtype):
+def _check_fill_values(
+    attrs: MutableMapping, name: T_Name, dtype: np.dtype
+) -> tuple[dict, set]:
     """Check _FillValue and missing_value if available.
 
     Return dictionary with raw fill values and set with encoded fill values.
 
     Issue SerializationWarning if appropriate.
     """
-    raw_fill_dict = {}
+    raw_fill_dict: dict[str, Any] = {}
     for attr in ("missing_value", "_FillValue"):
         pop_to(attrs, raw_fill_dict, attr, name=name)
     encoded_fill_values = set()
@@ -204,6 +205,17 @@ def _check_fill_values(attrs, name, dtype):
                 f"{encoded_fill_values} defined, decoding all values to NaN.",
                 SerializationWarning,
             )
+
+    if dtype.kind == "f":
+        # Compare floating fill values at the precision of the stored data,
+        # even when decoding later promotes the data for scale/offset handling.
+        # Do not turn out-of-range finite fill values into matching infinities.
+        encoded_fill_values = {
+            dtype.type(fv)
+            if isinstance(fv, (float, np.floating)) and abs(fv) <= np.finfo(dtype).max
+            else fv
+            for fv in encoded_fill_values
+        }
 
     return raw_fill_dict, encoded_fill_values
 

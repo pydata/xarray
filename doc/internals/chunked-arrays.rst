@@ -42,7 +42,7 @@ methods are also currently dispatched using this class.
 
 Chunked array creation is also handled by this class. As chunked array objects have a one-to-one correspondence with
 in-memory numpy arrays, it should be possible to create a chunked array from a numpy array by passing the desired
-chunking pattern to an implementation of :py:class:`~xarray.namedarray.parallelcompat.ChunkManagerEntrypoint.from_array``.
+chunking pattern to an implementation of :py:meth:`~xarray.namedarray.parallelcompat.ChunkManagerEntrypoint.from_array`.
 
 .. note::
 

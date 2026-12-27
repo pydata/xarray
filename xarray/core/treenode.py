@@ -3,9 +3,8 @@ from __future__ import annotations
 import collections
 from collections.abc import Iterator, Mapping
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, Self, override
 
-from xarray.core.types import Self
 from xarray.core.utils import Frozen, emit_user_level_warning, is_dict_like
 
 if TYPE_CHECKING:
@@ -759,9 +758,10 @@ class NamedNode(TreeNode):
         if self is other:
             return self
 
-        other_paths = [op.path for op in other.parents]
+        # compare nodes, not paths: nodes of different trees can share a path
+        other_ancestors = (other, *other.parents)
         for parent in (self, *self.parents):
-            if parent.path in other_paths:
+            if any(parent is node for node in other_ancestors):
                 return parent
 
         raise NotFoundInTreeError(

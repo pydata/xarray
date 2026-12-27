@@ -92,6 +92,9 @@ jobs:
           - pixi-env: "test-py315"
             pytest-addopts: "flaky"
             os: ubuntu-latest
+          # Free-threaded python:
+          - pixi-env: "test-py315t"
+            os: ubuntu-latest
           # The mypy tests must be executed using only 1 process in order to guarantee
           # predictable mypy output messages for comparison to expectations.
           - pixi-env: "test-py312-with-typing"

@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import contextlib
 from itertools import combinations, permutations, product
-from typing import cast, get_args
+from typing import Any, cast, get_args
 
 import numpy as np
 import pandas as pd
 import pytest
 
 import xarray as xr
+from xarray.backends.common import BackendArray
 from xarray.coding.cftimeindex import _parse_array_of_cftime_strings
+from xarray.core import indexing
 from xarray.core.types import (
     Interp1dOptions,
     InterpnOptions,
@@ -32,6 +34,33 @@ with contextlib.suppress(ImportError):
     import scipy
 
 ALL_1D = get_args(Interp1dOptions) + get_args(InterpolantOptions)
+
+
+@requires_scipy
+@pytest.mark.parametrize(
+    "indexers",
+    [
+        pytest.param({"z": [0.5]}, id="nan_value"),
+        pytest.param({"z": [-1.0, 0.5]}, id="nan_slice"),
+    ],
+)
+def test_interpn_slinear_nan(indexers: dict[str, Any], use_dask: bool) -> None:
+    # scipy's spline solver for "slinear" rejects any NaN, e.g. from interpolating
+    # out of bounds along an independent dimension first
+    source = xr.DataArray(
+        np.arange(27.0).reshape(3, 3, 3),
+        dims=("z", "x", "y"),
+        coords={dim: np.arange(3.0) for dim in ("z", "x", "y")},
+    )
+    source[0, 0, 0] = np.nan
+    if use_dask:
+        source = source.chunk(z=1)
+    points = xr.DataArray([0.5, 1.5], dims="points")
+    indexers = {**indexers, "x": points, "y": points}
+
+    actual = source.interp(indexers, method="slinear")
+    expected = source.interp(indexers, method="linear")
+    assert_allclose(actual, expected)
 
 
 def get_example_data(case: int) -> xr.DataArray:
@@ -894,6 +923,75 @@ def test_datetime_interp_noerror() -> None:
     a.interp(x=xi, time=xi.time)  # should not raise an error
 
 
+@requires_scipy
+@pytest.mark.parametrize("src_unit", ["s", "ms", "us", "ns"])
+@pytest.mark.parametrize("tgt_unit", ["s", "ms", "us", "ns"])
+def test_datetime_mismatched_units(src_unit, tgt_unit) -> None:
+    # GH#11946
+    src = pd.date_range("2000-01-01", periods=10, freq="6h").as_unit(src_unit)
+    tgt = pd.date_range("2000-01-01T03", periods=3, freq="12h").as_unit(tgt_unit)
+    da = xr.DataArray(np.arange(10.0), coords={"time": src}, dims="time")
+    expected = xr.DataArray([0.5, 2.5, 4.5], coords={"time": tgt}, dims="time")
+
+    actual = da.interp(time=tgt)
+    assert_allclose(actual, expected)
+
+    actual_extrap = da.interp(time=tgt, kwargs={"fill_value": "extrapolate"})
+    assert_allclose(actual_extrap, expected)
+
+
+@requires_scipy
+def test_timedelta_mismatched_units() -> None:
+    # GH#11946
+    src = pd.timedelta_range("0h", periods=10, freq="6h").as_unit("s")
+    tgt = pd.timedelta_range("3h", periods=3, freq="12h").as_unit("ns")
+    da = xr.DataArray(np.arange(10.0), coords={"time": src}, dims="time")
+    expected = xr.DataArray([0.5, 2.5, 4.5], coords={"time": tgt}, dims="time")
+
+    actual = da.interp(time=tgt)
+    assert_allclose(actual, expected)
+
+
+@requires_scipy
+def test_datetime_mismatched_units_nd_and_dataset() -> None:
+    # GH#11946
+    src = pd.date_range("2000-01-01", periods=10, freq="6h").as_unit("us")
+    tgt = pd.date_range("2000-01-01T03", periods=3, freq="12h").as_unit("ns")
+    da = xr.DataArray(
+        np.arange(20.0).reshape(10, 2),
+        coords={"time": src, "x": [0.0, 1.0]},
+        dims=("time", "x"),
+    )
+
+    tgt_da = xr.DataArray(tgt, dims="p")
+    x_da = xr.DataArray([0.5, 0.5, 0.5], dims="p")
+    actual_nd = da.interp(time=tgt_da, x=x_da)
+    expected_nd = xr.DataArray(
+        [1.5, 5.5, 9.5],
+        coords={"p": tgt, "time": ("p", tgt), "x": ("p", [0.5, 0.5, 0.5])},
+        dims="p",
+    )
+    assert_allclose(actual_nd, expected_nd)
+
+    ds = xr.Dataset({"a": da})
+    actual_ds = ds.interp(time=tgt)
+    expected_ds = xr.Dataset(
+        {
+            "a": xr.DataArray(
+                [[1.0, 2.0], [5.0, 6.0], [9.0, 10.0]],
+                coords={"time": tgt, "x": [0.0, 1.0]},
+                dims=("time", "x"),
+            )
+        }
+    )
+    assert_allclose(actual_ds, expected_ds)
+
+    other = xr.DataArray(np.zeros(3), coords={"time": tgt}, dims="time")
+    actual_like = da.isel(x=0, drop=True).interp_like(other)
+    expected_like = xr.DataArray([1.0, 5.0, 9.0], coords={"time": tgt}, dims="time")
+    assert_allclose(actual_like, expected_like)
+
+
 @requires_cftime
 @requires_scipy
 def test_3641() -> None:
@@ -1328,3 +1426,41 @@ def test_interp_vectorized_empty_dim(use_dask: bool) -> None:
     actual = da.interp(z=new_z)
     expected = xr.DataArray(np.zeros((0, 3)), dims=("t", "r"), coords={"z": new_z})
     assert_identical(actual.compute(), expected)
+
+
+class RecordingBackendArray(BackendArray):
+    """Backend array that records the indexers it receives."""
+
+    def __init__(self, data: np.ndarray) -> None:
+        self.data = data
+        self.shape = data.shape
+        self.dtype = data.dtype
+        self.keys: list[indexing.ExplicitIndexer] = []
+
+    def __getitem__(self, key: indexing.ExplicitIndexer) -> np.ndarray:
+        self.keys.append(key)
+        return indexing.explicit_indexing_adapter(
+            key, self.shape, indexing.IndexingSupport.BASIC, self.data.__getitem__
+        )
+
+
+@requires_scipy
+@pytest.mark.parametrize("method", ["linear", "cubic"])
+def test_interp_lazy_backend_array(method: InterpOptions) -> None:
+    # transposing a lazily loaded array before subsetting it turns the subset into
+    # a vectorized indexer over every element, which is very slow (GH12136)
+    data = np.arange(90.0).reshape(5, 6, 3)
+    backend_array = RecordingBackendArray(data)
+    coords = {"x": np.arange(5), "y": np.arange(6)}
+    lazy = xr.DataArray(
+        indexing.LazilyIndexedArray(backend_array), dims=("x", "y", "z"), coords=coords
+    )
+    expected = xr.DataArray(data, dims=("x", "y", "z"), coords=coords).interp(
+        x=[0.5, 1.5], y=[1.5, 2.5], method=method
+    )
+    actual = lazy.interp(x=[0.5, 1.5], y=[1.5, 2.5], method=method)
+    assert_allclose(actual, expected)
+    assert backend_array.keys
+    assert not any(
+        isinstance(key, indexing.VectorizedIndexer) for key in backend_array.keys
+    )

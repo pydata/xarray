@@ -3,12 +3,12 @@ from __future__ import annotations
 import gzip
 import io
 import os
+import stat
 from collections.abc import Iterable, Mapping
 from typing import (
     IO,
     TYPE_CHECKING,
     Any,
-    ClassVar,
     Literal,
     cast,
     overload,
@@ -27,7 +27,14 @@ from xarray.backends.common import (
     _normalize_path,
     _raise_if_zarr_store,
 )
-from xarray.backends.file_manager import CachingFileManager, DummyFileManager
+from xarray.backends.file_manager import (
+    _EVICTED_PINNED,
+    _PIN_LOCK,
+    FILE_CACHE,
+    CachingFileManager,
+    DummyFileManager,
+    _file_identity,
+)
 from xarray.backends.locks import ensure_lock, get_write_lock
 from xarray.backends.netcdf3 import (
     encode_nc3_attr_value,
@@ -142,23 +149,53 @@ class ScipyArrayWrapper(BackendArray):
                     raise
 
 
-# This is a dirty workaround to allow pickling of the flush_only_netcdf_file class.
+# This is a dirty workaround to allow pickling of the netcdf_file subclasses.
 # https://stackoverflow.com/questions/72766345/attributeerror-cant-pickle-local-object-in-multiprocessing
-# TODO: Remove this after upstreaming the fixes to scipy.
+# TODO: Remove this once the minimum scipy version closes netcdf files without
+# these workarounds (https://github.com/scipy/scipy/issues/27292).
 class _PickleWorkaround:
+    safe_close_netcdf_file: type[scipy.io.netcdf_file]
     flush_only_netcdf_file: type[scipy.io.netcdf_file]
-    _initialized: ClassVar[bool] = False
 
     @classmethod
     def add_cls(cls, new_class: type[Any]) -> None:
-        # Only set the class once to ensure pickling stability.
-        # Each call to _open_scipy_netcdf creates a new class, but we only need
-        # the first one. Subsequent calls would overwrite the class definition,
+        # Only set each class once to ensure pickling stability.
+        # Each call to _open_scipy_netcdf creates new classes, but we only need
+        # the first ones. Subsequent calls would overwrite the class definitions,
         # breaking pickle's class-identity check for instances created earlier.
-        if not cls._initialized:
+        if new_class.__name__ not in vars(cls):
             setattr(cls, new_class.__name__, new_class)
             new_class.__qualname__ = cls.__qualname__ + "." + new_class.__name__
-            cls._initialized = True
+
+
+def _unlink_if_mmapped(filename: str) -> None:
+    """Unlink ``filename`` if an open, memory-mapped scipy file reads from it.
+
+    ``netcdf_file(mode="w")`` truncates the file in place, which corrupts open
+    memory-mapped readers or crashes them with SIGBUS. After unlinking, they keep
+    reading the old file and the new file is written to a new inode.
+    """
+    import scipy.io
+
+    identity = _file_identity(filename)
+    if identity is None:
+        return
+    with _PIN_LOCK:
+        open_files = [*FILE_CACHE.values(), *_EVICTED_PINNED.values()]
+    for file in open_files:
+        if isinstance(file, scipy.io.netcdf_file) and file.use_mmap:
+            file_stat = os.fstat(file.fp.fileno())
+            if (file_stat.st_dev, file_stat.st_ino) == identity:
+                # unlink the target of a symlink, so that writing through the
+                # symlink still creates the new file at the target
+                path = os.path.realpath(filename)
+                permissions = stat.S_IMODE(file_stat.st_mode)
+                os.unlink(path)
+                # recreate the file with its permissions, which netcdf_file then
+                # truncates, instead of creating it with the default permissions
+                os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+                os.chmod(path, permissions)
+                return
 
 
 def _open_scipy_netcdf(
@@ -170,11 +207,29 @@ def _open_scipy_netcdf(
 ) -> scipy.io.netcdf_file:
     import scipy.io
 
-    # TODO: Remove this after upstreaming these fixes.
-    class flush_only_netcdf_file(scipy.io.netcdf_file):
+    # TODO: Remove these subclasses once the minimum scipy version contains the
+    # fixes for https://github.com/scipy/scipy/issues/27292.
+    class safe_close_netcdf_file(scipy.io.netcdf_file):
+        def close(self) -> None:
+            try:
+                super().close()
+            except BufferError:
+                # Without the GIL, the memory-mapped buffer of a file opened in
+                # another thread may still be in the middle of being freed by that
+                # thread, so the mmap cannot be closed yet. Leave it to be closed
+                # once the buffer is freed and close the file itself.
+                self._mm = None
+                self.fp.close()
+
+        # scipy aliases __del__ to its close()
+        __del__ = close
+
+    _PickleWorkaround.add_cls(safe_close_netcdf_file)
+
+    class flush_only_netcdf_file(safe_close_netcdf_file):
         # scipy.io.netcdf_file.close() incorrectly closes file objects that
         # were passed in as constructor arguments:
-        # https://github.com/scipy/scipy/issues/13905
+        # https://github.com/scipy/scipy/issues/27292
 
         # Instead of closing such files, only call flush(), which is
         # equivalent as long as the netcdf_file object is not mmapped.
@@ -195,7 +250,9 @@ def _open_scipy_netcdf(
     _PickleWorkaround.add_cls(flush_only_netcdf_file)
 
     netcdf_file = (
-        _PickleWorkaround.flush_only_netcdf_file if flush_only else scipy.io.netcdf_file
+        _PickleWorkaround.flush_only_netcdf_file
+        if flush_only
+        else _PickleWorkaround.safe_close_netcdf_file
     )
 
     # if the string ends with .gz, then gunzip and open as netcdf file
@@ -216,6 +273,9 @@ def _open_scipy_netcdf(
                 ) from e
             else:
                 raise
+
+    if mode == "w" and isinstance(filename, str):
+        _unlink_if_mmapped(filename)
 
     try:
         return netcdf_file(filename, mode=mode, mmap=mmap, version=version)
@@ -266,6 +326,9 @@ class ScipyDataStore(WritableCFDataStore):
         else:
             raise ValueError(f"invalid format for scipy.io.netcdf backend: {format!r}")
 
+        # a relative path made absolute, like by open_dataset, so that reopening
+        # the file doesn't depend on the working directory
+        filename_or_obj = _normalize_path(filename_or_obj)
         if lock is None and mode != "r" and isinstance(filename_or_obj, str):
             lock = get_write_lock(filename_or_obj)
 
@@ -303,6 +366,17 @@ class ScipyDataStore(WritableCFDataStore):
             )
 
         self._manager = manager
+
+    def __dask_tokenize__(self) -> object:
+        """Token for dask, identifying the data by the type and file manager.
+
+        dask would otherwise pickle the store, including the random id of its
+        file manager, and so give every store a different token (GH11814).
+        Subclasses with state that changes the data need to add it.
+        """
+        from dask.base import normalize_token
+
+        return normalize_token((type(self), self._manager))
 
     @property
     def ds(self) -> scipy.io.netcdf_file:

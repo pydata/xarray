@@ -24,8 +24,9 @@ from typing import TYPE_CHECKING, Any
 
 from xarray.core import duck_array_ops
 from xarray.core.options import OPTIONS
-from xarray.core.types import Dims, Self
+from xarray.core.types import Self
 from xarray.core.utils import contains_only_chunked_or_numpy, module_available
+from xarray.namedarray._typing import DimsLike
 
 if TYPE_CHECKING:
     from xarray.core.coordinates import DatasetCoordinates
@@ -42,10 +43,9 @@ NAMED_ARRAY_MODULE_PREAMBLE = '''\
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from typing import Any, Generic
+from typing import Any, Generic, Self
 
 from xarray.core import duck_array_ops
-from xarray.core.types import Self
 from xarray.namedarray._typing import DimsLike, DimType_co
 '''
 
@@ -57,7 +57,7 @@ class {obj}{cls}Aggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -74,7 +74,7 @@ class {obj}{cls}Aggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -119,7 +119,7 @@ class {obj}{cls}Aggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -130,14 +130,14 @@ class {obj}{cls}Aggregations:
 
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         **kwargs: Any,
     ) -> {obj}:
         raise NotImplementedError()
 
     def _flox_scan(
         self,
-        dim: Dims,
+        dim: DimsLike,
         *,
         func: str,
         skipna: bool | None = None,
@@ -154,7 +154,7 @@ class {obj}{cls}Aggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -165,14 +165,14 @@ class {obj}{cls}Aggregations:
 
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         **kwargs: Any,
     ) -> {obj}:
         raise NotImplementedError()
 
     def _flox_scan(
         self,
-        dim: Dims,
+        dim: DimsLike,
         *,
         func: str,
         skipna: bool | None = None,
@@ -316,6 +316,8 @@ class DataStructure:
     example_var_name: str
     numeric_only: bool = False
     see_also_modules: tuple[str, ...] = tuple
+    # Only DataArray and Dataset have a ``cumulative`` method to link to.
+    has_cumulative: bool = False
 
 
 class Method:
@@ -372,7 +374,7 @@ class AggregationGenerator:
     definition_preamble: str
     has_keep_attrs: bool = True
     notes: str = ""
-    dim_type: str = "Dims"
+    dim_type: str = "DimsLike"
     preamble: str = field(init=False)
 
     def __post_init__(self):
@@ -439,6 +441,7 @@ class AggregationGenerator:
         see_also_methods_from_methods = (
             " " * 8 + f"{self.datastructure.name}.{method}"
             for method in method.see_also_methods
+            if method != "cumulative" or self.datastructure.has_cumulative
         )
         see_also_methods = "\n".join(
             [*see_also_methods_from_modules, *see_also_methods_from_methods]
@@ -671,6 +674,7 @@ DATASET_OBJECT = DataStructure(
     example_var_name="ds",
     numeric_only=True,
     see_also_modules=("DataArray",),
+    has_cumulative=True,
 )
 DATAARRAY_OBJECT = DataStructure(
     name="DataArray",
@@ -686,6 +690,7 @@ DATAARRAY_OBJECT = DataStructure(
     example_var_name="da",
     numeric_only=False,
     see_also_modules=("Dataset",),
+    has_cumulative=True,
 )
 DATATREE_GENERATOR = GenericAggregationGenerator(
     cls="",

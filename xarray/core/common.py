@@ -11,8 +11,6 @@ from typing import (
     Any,
     Concatenate,
     Generic,
-    ParamSpec,
-    TypeVar,
     Union,
     overload,
     override,
@@ -38,8 +36,10 @@ from xarray.namedarray.pycompat import is_chunked_array
 
 try:
     import cftime
+
+    cftime_available = True
 except ImportError:
-    cftime = None
+    cftime_available = False
 
 # Used as a sentinel value to indicate all dimensions
 ALL_DIMS = ...
@@ -57,22 +57,17 @@ if TYPE_CHECKING:
         DatetimeLike,
         DTypeLikeSave,
         ScalarOrArray,
-        Self,
         SideOptions,
-        T_Chunks,
         T_DataWithCoords,
         T_Variable,
     )
     from xarray.core.variable import Variable
     from xarray.groupers import Resampler
+    from xarray.namedarray._typing import ChunksLike
 
     DTypeMaybeMapping = Union[DTypeLikeSave, Mapping[Any, DTypeLikeSave]]
 
-
-T_Resample = TypeVar("T_Resample", bound="Resample")
-C = TypeVar("C")
-T = TypeVar("T")
-P = ParamSpec("P")
+    from typing import Self
 
 
 class ImplementsArrayReduce:
@@ -443,6 +438,18 @@ class DataWithCoords(AttrAccessMixin):
         See Also
         --------
         numpy.squeeze
+
+        Examples
+        --------
+        >>> temperatures = xr.DataArray([[32, 29, 35]], dims=("day", "city"))
+        >>> temperatures
+        <xarray.DataArray (day: 1, city: 3)> Size: 24B
+        array([[32, 29, 35]])
+        Dimensions without coordinates: day, city
+        >>> temperatures.squeeze()
+        <xarray.DataArray (city: 3)> Size: 24B
+        array([32, 29, 35])
+        Dimensions without coordinates: city
         """
         dims = get_squeeze_dims(self, dim, axis)
         return self.isel(dict.fromkeys(dims, 0), drop=drop)
@@ -500,8 +507,8 @@ class DataWithCoords(AttrAccessMixin):
         except KeyError:
             return pd.Index(range(self.sizes[key]), name=key)
 
-    def _calc_assign_results(
-        self: C, kwargs: Mapping[Any, T | Callable[[C], T]]
+    def _calc_assign_results[T](
+        self, kwargs: Mapping[Any, T | Callable[[Self], T]]
     ) -> dict[Hashable, T]:
         return {k: v(self) if callable(v) else v for k, v in kwargs.items()}
 
@@ -708,7 +715,7 @@ class DataWithCoords(AttrAccessMixin):
         return out
 
     @overload
-    def pipe(
+    def pipe[T, **P](
         self,
         func: Callable[Concatenate[Self, P], T],
         *args: P.args,
@@ -716,14 +723,14 @@ class DataWithCoords(AttrAccessMixin):
     ) -> T: ...
 
     @overload
-    def pipe(
+    def pipe[T](
         self,
         func: tuple[Callable[..., T], str],
         *args: Any,
         **kwargs: Any,
     ) -> T: ...
 
-    def pipe(
+    def pipe[T, **P](
         self,
         func: Callable[Concatenate[Self, P], T] | tuple[Callable[P, T], str],
         *args: P.args,
@@ -885,7 +892,7 @@ class DataWithCoords(AttrAccessMixin):
 
         See Also
         --------
-        core.rolling_exp.RollingExp
+        xarray.computation.rolling_exp.RollingExp
         """
         if "keep_attrs" in window_kwargs:
             emit_user_level_warning(
@@ -900,7 +907,7 @@ class DataWithCoords(AttrAccessMixin):
 
         return RollingExp(self, window, window_type)
 
-    def _resample(
+    def _resample[T_Resample: "Resample"](
         self,
         resample_cls: type[T_Resample],
         indexer: Mapping[Hashable, ResampleCompatible | Resampler] | None,
@@ -1456,6 +1463,22 @@ class DataWithCoords(AttrAccessMixin):
         different than ``None`` is supplied.
         Make sure to only supply these arguments if the underlying array class
         supports them.
+
+        Examples
+        --------
+        Only the dtype of the data changes, the coordinates keep their dtype:
+
+        >>> da = xr.DataArray([1, 2, 3], dims="x", coords={"x": [10, 20, 30]})
+        >>> da
+        <xarray.DataArray (x: 3)> Size: 24B
+        array([1, 2, 3])
+        Coordinates:
+          * x        (x) int64 24B 10 20 30
+        >>> da.astype("float32")
+        <xarray.DataArray (x: 3)> Size: 12B
+        array([1., 2., 3.], dtype=float32)
+        Coordinates:
+          * x        (x) int64 24B 10 20 30
         """
         from xarray.computation.apply_ufunc import apply_ufunc
 
@@ -1488,7 +1511,7 @@ def full_like(
     fill_value: Any,
     dtype: DTypeLikeSave | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> DataArray: ...
@@ -1500,7 +1523,7 @@ def full_like(
     fill_value: Any,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset: ...
@@ -1512,7 +1535,7 @@ def full_like(
     fill_value: Any,
     dtype: DTypeLikeSave | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Variable: ...
@@ -1524,7 +1547,7 @@ def full_like(
     fill_value: Any,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks = {},  # noqa: B006
+    chunks: ChunksLike = {},  # noqa: B006
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray: ...
@@ -1536,7 +1559,7 @@ def full_like(
     fill_value: Any,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray | Variable: ...
@@ -1547,7 +1570,7 @@ def full_like(
     fill_value: Any,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray | Variable:
@@ -1732,7 +1755,7 @@ def _full_like_variable(
     other: Variable,
     fill_value: Any,
     dtype: DTypeLike | None = None,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Variable:
@@ -1776,7 +1799,7 @@ def zeros_like(
     other: DataArray,
     dtype: DTypeLikeSave | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> DataArray: ...
@@ -1787,7 +1810,7 @@ def zeros_like(
     other: Dataset,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset: ...
@@ -1798,7 +1821,7 @@ def zeros_like(
     other: Variable,
     dtype: DTypeLikeSave | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Variable: ...
@@ -1809,7 +1832,7 @@ def zeros_like(
     other: Dataset | DataArray,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray: ...
@@ -1820,7 +1843,7 @@ def zeros_like(
     other: Dataset | DataArray | Variable,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray | Variable: ...
@@ -1830,7 +1853,7 @@ def zeros_like(
     other: Dataset | DataArray | Variable,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray | Variable:
@@ -1914,7 +1937,7 @@ def ones_like(
     other: DataArray,
     dtype: DTypeLikeSave | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> DataArray: ...
@@ -1925,7 +1948,7 @@ def ones_like(
     other: Dataset,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset: ...
@@ -1936,7 +1959,7 @@ def ones_like(
     other: Variable,
     dtype: DTypeLikeSave | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Variable: ...
@@ -1947,7 +1970,7 @@ def ones_like(
     other: Dataset | DataArray,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray: ...
@@ -1958,7 +1981,7 @@ def ones_like(
     other: Dataset | DataArray | Variable,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray | Variable: ...
@@ -1968,7 +1991,7 @@ def ones_like(
     other: Dataset | DataArray | Variable,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray | Variable:
@@ -2067,7 +2090,7 @@ def is_np_timedelta_like(dtype: DTypeLike | None) -> bool:
 
 def _contains_cftime_datetimes(array: Any) -> bool:
     """Check if an array inside a Variable contains cftime.datetime objects."""
-    if cftime is None:
+    if not cftime_available:
         return False
 
     if array.dtype == np.dtype("O") and array.size > 0:
