@@ -320,7 +320,7 @@ class Coordinates(AbstractCoordinates):
         else:
             variables = {}
             for name, data in coords.items():
-                var = as_variable(data, name=name, auto_convert=False)
+                var = as_variable(data, name=name)
                 if var.dims == (name,) and indexes is None:
                     index, index_vars = create_default_index_implicit(var, list(coords))
                     default_indexes.update(dict.fromkeys(index_vars, index))
@@ -1312,7 +1312,7 @@ def create_coords_with_default_indexes(
         if isinstance(obj, DataArray):
             dataarray_coords.append(obj.coords)
 
-        variable = as_variable(obj, name=name, auto_convert=False)
+        variable = as_variable(obj, name=name)
 
         if variable.dims == (name,):
             # still needed to convert to IndexVariable first due to some

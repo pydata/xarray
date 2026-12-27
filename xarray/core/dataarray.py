@@ -154,9 +154,7 @@ def _infer_coords_and_dims(
                 dims = list(coords.keys())
             else:
                 for n, (dim, coord) in enumerate(zip(dims, coords, strict=True)):
-                    coord = as_variable(
-                        coord, name=dim, auto_convert=False
-                    ).to_index_variable()
+                    coord = as_variable(coord, name=dim).to_index_variable()
                     dims[n] = coord.name
     dims_tuple = tuple(dims)
     if len(dims_tuple) != len(shape):
@@ -191,12 +189,12 @@ def _infer_coords_and_dims(
         new_coords = {}
         if utils.is_dict_like(coords):
             for k, v in coords.items():
-                new_coords[k] = as_variable(v, name=k, auto_convert=False)
+                new_coords[k] = as_variable(v, name=k)
                 if new_coords[k].dims == (k,):
                     new_coords[k] = new_coords[k].to_index_variable()
         elif coords is not None:
             for dim, coord in zip(dims_tuple, coords, strict=True):
-                var = as_variable(coord, name=dim, auto_convert=False)
+                var = as_variable(coord, name=dim)
                 var.dims = (dim,)
                 new_coords[dim] = var.to_index_variable()
 
@@ -222,17 +220,11 @@ def _check_data_shape(
                 return data
             else:
                 data_shape = tuple(
-                    (
-                        as_variable(coords[k], k, auto_convert=False).size
-                        if k in coords.keys()
-                        else 1
-                    )
+                    (as_variable(coords[k], k).size if k in coords.keys() else 1)
                     for k in dims
                 )
         else:
-            data_shape = tuple(
-                as_variable(coord, "foo", auto_convert=False).size for coord in coords
-            )
+            data_shape = tuple(as_variable(coord, "foo").size for coord in coords)
         data = np.full(data_shape, data)
     return data
 
