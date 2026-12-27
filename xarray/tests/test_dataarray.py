@@ -118,13 +118,14 @@ class TestDataArray:
 
     def test_repr_multiindex(self) -> None:
         obj_size = np.dtype("O").itemsize
+        level_1 = self.mda["level_1"]
         expected = dedent(
             f"""\
             <xarray.DataArray (x: 4)> Size: 32B
             array([0, 1, 2, 3], dtype=uint64)
             Coordinates:
               * x        (x) object {4 * obj_size}B MultiIndex
-              * level_1  (x) object {4 * obj_size}B 'a' 'a' 'b' 'b'
+              * level_1  (x) {level_1.dtype} {level_1.nbytes}B 'a' 'a' 'b' 'b'
               * level_2  (x) int64 32B 1 2 1 2"""
         )
         assert expected == repr(self.mda)
@@ -138,6 +139,11 @@ class TestDataArray:
             list(range(32)), coords={"x": mindex_long}, dims="x"
         ).astype(np.uint64)
         obj_size = np.dtype("O").itemsize
+        level_1 = mda_long["level_1"]
+        if isinstance(level_1.dtype, np.dtypes.StringDType):
+            labels = "'a' 'a' 'a' 'a' ... 'd' 'd' 'd'"
+        else:
+            labels = "'a' 'a' 'a' 'a' 'a' 'a' ... 'd' 'd' 'd' 'd' 'd' 'd'"
         expected = dedent(
             f"""\
             <xarray.DataArray (x: 32)> Size: 256B
@@ -146,7 +152,7 @@ class TestDataArray:
                   dtype=uint64)
             Coordinates:
               * x        (x) object {32 * obj_size}B MultiIndex
-              * level_1  (x) object {32 * obj_size}B 'a' 'a' 'a' 'a' 'a' 'a' ... 'd' 'd' 'd' 'd' 'd' 'd'
+              * level_1  (x) {level_1.dtype} {level_1.nbytes}B {labels}
               * level_2  (x) int64 256B 1 2 3 4 5 6 7 8 1 2 3 4 ... 5 6 7 8 1 2 3 4 5 6 7 8"""
         )
         assert expected == repr(mda_long)
@@ -1035,6 +1041,11 @@ class TestDataArray:
         with pytest.raises(TypeError, match=r"chunks=None is not supported"):
             DataArray(np.ones((3, 4))).chunk(None)  # type: ignore[arg-type]
 
+    @pytest.mark.parametrize("chunks", [(3, 3), [3, 3], ((2, 1), (2, 2))])
+    def test_chunk_sequence_raises(self, chunks: tuple | list) -> None:
+        with pytest.raises(TypeError, match=r"dimension-ordered tuple or list"):
+            DataArray(np.ones((3, 4))).chunk(chunks)  # type: ignore[arg-type]
+
     @requires_dask
     def test_chunk(self) -> None:
         unblocked = DataArray(np.ones((3, 4)))
@@ -1044,18 +1055,13 @@ class TestDataArray:
         assert blocked.chunks == ((3,), (4,))
         first_dask_name = blocked.data.name
 
-        with pytest.warns(FutureWarning):
-            blocked = unblocked.chunk(chunks=((2, 1), (2, 2)))  # type: ignore[arg-type]
+        blocked = unblocked.chunk(chunks={"dim_0": (2, 1), "dim_1": (2, 2)})
         assert blocked.chunks == ((2, 1), (2, 2))
         assert blocked.data.name != first_dask_name
 
-        with pytest.warns(FutureWarning):
-            blocked = unblocked.chunk(chunks=(3, 3))  # type: ignore[arg-type]
+        blocked = unblocked.chunk(chunks={"dim_0": 3, "dim_1": 3})
         assert blocked.chunks == ((3,), (3, 1))
         assert blocked.data.name != first_dask_name
-
-        with pytest.raises(ValueError), pytest.warns(FutureWarning):
-            blocked.chunk(chunks=(3, 3, 3))  # type: ignore[arg-type]
 
         # name doesn't change when rechunking by same amount
         # this fails if ReprObject doesn't have __dask_tokenize__ defined

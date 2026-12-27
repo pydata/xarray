@@ -1414,7 +1414,11 @@ class Dataset(
 
         indexes = filter_indexes_from_coords(self._indexes, set(coords))
 
-        return DataArray(variable, coords, name=name, indexes=indexes, fastpath=True)
+        data_array = DataArray(
+            variable, coords, name=name, indexes=indexes, fastpath=True
+        )
+        data_array.set_close(self._close)
+        return data_array
 
     @override
     @property
@@ -2675,10 +2679,13 @@ class Dataset(
 
         Parameters
         ----------
-        chunks : int, tuple of int, "auto" or mapping of hashable to int or a Resampler, optional
+        chunks : int, "auto", "preserve" or mapping of hashable to int or a Resampler, optional
             Chunk sizes along each dimension, e.g., ``5``, ``"auto"``, or
             ``{"x": 5, "y": 5}`` or ``{"x": 5, "time": TimeResampler(freq="YE")}`` or
             ``{"time": SeasonResampler(["DJF", "MAM", "JJA", "SON"])}``.
+            ``"preserve"`` never splits existing chunks, but combines them into larger
+            chunks close to the target size (dask's ``array.chunk-size``). Data that is
+            not chunked yet becomes a single chunk.
         name_prefix : str, default: "xarray-"
             Prefix for the name of any new dask arrays.
         token : str, optional
@@ -2736,19 +2743,25 @@ class Dataset(
         """
         from xarray.groupers import Resampler
 
-        if chunks is None and not chunks_kwargs:
-            raise TypeError("chunks=None is not supported. Use chunks={} instead.")
         chunks_mapping: Mapping[Any, Any]
-        if not isinstance(chunks, Mapping) and chunks is not None:
-            if isinstance(chunks, tuple | list):
-                utils.emit_user_level_warning(
-                    "Supplying chunks as dimension-order tuples is deprecated. "
-                    "It will raise an error in the future. Instead use a dict with dimensions as keys.",
-                    category=FutureWarning,
-                )
-            chunks_mapping = dict.fromkeys(self.dims, chunks)
-        else:
+        if isinstance(chunks, Mapping):
             chunks_mapping = either_dict_or_kwargs(chunks, chunks_kwargs, "chunk")
+        elif isinstance(chunks, str | Number | Resampler):
+            chunks_mapping = dict.fromkeys(self.dims, chunks)
+        elif chunks is None:
+            raise TypeError("chunks=None is not supported. Use chunks={} instead.")
+        elif isinstance(chunks, tuple | list):
+            raise TypeError(
+                "Supplying chunks as a dimension-ordered tuple or list is not "
+                "supported. Use a dict with dimension names as keys instead, "
+                "e.g. chunks={'x': 5, 'y': 5}."
+            )
+        else:
+            raise TypeError(
+                f"invalid type for chunks: {type(chunks)}. Only mappings and "
+                'single chunk specifications (e.g. 5 or "auto") to be applied '
+                "to every dimension are supported."
+            )
 
         bad_dims = chunks_mapping.keys() - self.sizes.keys()
         if bad_dims:
@@ -2793,11 +2806,11 @@ class Dataset(
                 k,
                 v,
                 chunks_mapping_ints,
+                chunkmanager,
                 token,
                 lock,
                 name_prefix,
                 inline_array=inline_array,
-                chunked_array_type=chunkmanager,
                 from_array_kwargs=from_array_kwargs.copy(),
             )
             for k, v in self.variables.items()
@@ -7838,6 +7851,21 @@ class Dataset(
                 self._variables[k].set_dims(ordered_dims).values.reshape(-1)
                 for k in non_extension_array_columns
             ]
+            # NumPy StringDType arrays are otherwise converted to object
+            # columns by pandas; preserve the missing-value convention.
+            for i, k in enumerate(non_extension_array_columns):
+                dtype = self._variables[k].dtype
+                if isinstance(dtype, np.dtypes.StringDType):
+                    na_value = dtype.na_object
+                    # pandas StringDtype rejects custom markers, including
+                    # NumPy float32 NaN, but accepts Python/float64 NaN.
+                    if na_value is pd.NA or (
+                        isinstance(na_value, float) and np.isnan(na_value)
+                    ):
+                        # pandas-stubs versions differ on the na_value
+                        # constructor and the pd.array overloads.
+                        string_dtype = cast(Any, pd.StringDtype)(na_value=na_value)
+                        data[i] = cast(Any, pd.array)(data[i], dtype=string_dtype)
             index = self.coords.to_index([*ordered_dims])
         broadcasted_df = pd.DataFrame(
             {
@@ -9170,7 +9198,12 @@ class Dataset(
             result = result._integrate_one(c, datetime_unit=datetime_unit)
         return result
 
-    def _integrate_one(self, coord, datetime_unit=None, cumulative=False):
+    def _integrate_one(
+        self,
+        coord: Hashable,
+        datetime_unit: DatetimeUnitOptions | None = None,
+        cumulative: bool = False,
+    ) -> Self:
         if coord not in self.variables and coord not in self.dims:
             variables_and_dims = tuple(set(self.variables.keys()).union(self.dims))
             raise ValueError(
@@ -9187,7 +9220,9 @@ class Dataset(
         dim = coord_var.dims[0]
         if _contains_datetime_like_objects(coord_var):
             if coord_var.dtype.kind in "mM" and datetime_unit is None:
-                datetime_unit, _ = np.datetime_data(coord_var.dtype)
+                datetime_unit = cast(
+                    "DatetimeUnitOptions", np.datetime_data(coord_var.dtype)[0]
+                )
             elif datetime_unit is None:
                 datetime_unit = "s"  # Default to seconds for cftime objects
             coord_var = coord_var._replace(
@@ -9204,7 +9239,21 @@ class Dataset(
             elif k in self.data_vars and dim in v.dims:
                 coord_data = to_like_array(coord_var.data, like=v.data)
                 if _contains_datetime_like_objects(v):
-                    v = datetime_to_numeric(v, datetime_unit=datetime_unit)
+                    if v.dtype.kind == "m":
+                        # Convert timedelta data to numeric values without
+                        # subtracting an offset, which would change the
+                        # integral (unlike a derivative).
+                        v = v._to_numeric(
+                            offset=np.zeros((), dtype=v.dtype),
+                            datetime_unit=datetime_unit,
+                        )
+                    else:
+                        raise TypeError(
+                            f"Cannot integrate variable {k!r} with dtype "
+                            f"{v.dtype}: the integral of absolute times is "
+                            "not meaningful. Convert the data to timedelta64 "
+                            "first, e.g. by subtracting a reference time."
+                        )
                 elif v.dtype.kind in "biu":
                     # adding neighbouring samples would overflow, or act as
                     # logical or for bool (GH12031)
@@ -9213,7 +9262,7 @@ class Dataset(
                     integ = duck_array_ops.cumulative_trapezoid(
                         v.data, coord_data, axis=v.get_axis_num(dim)
                     )
-                    v_dims = v.dims
+                    v_dims: list[Hashable] = list(v.dims)
                 else:
                     integ = duck_array_ops.trapz(
                         v.data, coord_data, axis=v.get_axis_num(dim)
@@ -10901,10 +10950,10 @@ class Dataset(
         Execute a reduction
 
         >>> ds.groupby("letters").sum()
-        <xarray.Dataset> Size: 64B
+        <xarray.Dataset> Size: 80B
         Dimensions:  (letters: 2, y: 3)
         Coordinates:
-          * letters  (letters) object 16B 'a' 'b'
+          * letters  (letters) StringDType(na_object=nan) 32B 'a' 'b'
         Dimensions without coordinates: y
         Data variables:
             foo      (letters, y) int64 48B 9 11 13 9 11 13
@@ -10921,11 +10970,11 @@ class Dataset(
         >>> from xarray.groupers import BinGrouper, UniqueGrouper
         >>>
         >>> ds.groupby(x=BinGrouper(bins=[5, 15, 25]), letters=UniqueGrouper()).sum()
-        <xarray.Dataset> Size: 144B
+        <xarray.Dataset> Size: 160B
         Dimensions:  (y: 3, x_bins: 2, letters: 2)
         Coordinates:
           * x_bins   (x_bins) interval[int64, right] 32B (5, 15] (15, 25]
-          * letters  (letters) object 16B 'a' 'b'
+          * letters  (letters) StringDType(na_object=nan) 32B 'a' 'b'
         Dimensions without coordinates: y
         Data variables:
             foo      (y, x_bins, letters) float64 96B 0.0 nan nan 3.0 ... nan nan 5.0
