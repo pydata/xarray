@@ -120,11 +120,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- :py:meth:`Dataset.drop_duplicates` and :py:meth:`DataArray.drop_duplicates` now
-  use the indexed coordinates along a dimension without a dimension coordinate,
-  e.g. one set with :py:meth:`Dataset.set_xindex`, instead of dropping nothing
-  (:issue:`8499`, :pull:`12076`).
-  By `Yagnik Trivedi <https://github.com/Yagnik-Trivedi>`_.
 - Defer NetCDF3 integer narrowing checks until data is written for both chunked
   and in-memory arrays, and avoid computing narrower integer arrays with
   time-like units while preparing the write (:issue:`10826`, :pull:`11669`).
@@ -291,6 +286,11 @@ Bug Fixes
   specified positions when coordinate labels are duplicated (:issue:`6605`,
   :pull:`12055`).
   By `Xiaosheng Han <https://github.com/speakershaha>`_.
+- :py:meth:`Dataset.drop_duplicates` and :py:meth:`DataArray.drop_duplicates` now
+  use the indexed coordinates along a dimension without a dimension coordinate,
+  e.g. one set with :py:meth:`Dataset.set_xindex`, instead of dropping nothing
+  (:issue:`8499`, :pull:`12076`).
+  By `Yagnik Trivedi <https://github.com/Yagnik-Trivedi>`_.
 - Weighted quantiles now preserve length-one dimensions that are not being
   reduced. Passing a sequence such as ``q=[0.5]`` also keeps the ``quantile``
   dimension, consistent with :py:meth:`DataArray.quantile` (:pull:`12058`).
