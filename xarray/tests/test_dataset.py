@@ -2968,6 +2968,36 @@ class TestDataset:
         with pytest.warns(FutureWarning, match=r"signature.*deprecated"):
             xr.align(ds, ds.copy(), join="exact")
 
+    def test_align_preserve_coordinate_order(self) -> None:
+        # regression test for https://github.com/pydata/xarray/issues/9777
+        ds1 = Dataset(
+            {"v": (("date", "c", "d"), np.arange(4).reshape(1, 2, 2))},
+            coords={"date": [1], "c": [1, 2], "d": [3, 4]},
+        )
+        ds2 = Dataset(
+            {"v": (("date", "c", "d"), np.arange(4).reshape(1, 2, 2))},
+            coords={"d": [3, 4], "c": [1, 3], "date": [2]},
+        )
+
+        aligned1, aligned2 = xr.align(ds1, ds2, join="outer", exclude="date")
+        assert list(aligned1.coords) == ["date", "c", "d"]
+        assert list(aligned1.dims) == ["date", "c", "d"]
+        assert list(aligned2.coords) == ["d", "c", "date"]
+        assert list(aligned2.dims) == ["date", "c", "d"]
+
+        reindexed = ds1.reindex(c=[1, 2, 3])
+        assert list(reindexed.coords) == ["date", "c", "d"]
+        assert list(reindexed.dims) == ["date", "c", "d"]
+
+        # Unindexed dimension gaining an index coordinate appends the new coordinate
+        ds_unindexed = Dataset({"v": (("date", "c"), [[1, 2]])}, coords={"date": [1]})
+        ds_indexed = Dataset(
+            {"v": (("date", "c"), [[3, 4]])}, coords={"date": [2], "c": [10, 20]}
+        )
+        aligned_u, _ = xr.align(ds_unindexed, ds_indexed, join="outer", exclude="date")
+        assert list(aligned_u.coords) == ["date", "c"]
+        assert list(aligned_u.variables) == ["v", "date", "c"]
+
     def test_broadcast(self) -> None:
         ds = Dataset(
             {"foo": 0, "bar": ("x", [1]), "baz": ("y", [2, 3])}, {"c": ("x", [4])}

@@ -3676,6 +3676,23 @@ class TestDataArray:
         assert_identical(expected_b, actual_b)
         assert expected_b.x.dtype == actual_b.x.dtype
 
+    def test_align_preserve_coordinate_order(self) -> None:
+        # regression test for https://github.com/pydata/xarray/issues/9777
+        da1 = DataArray(
+            np.arange(4).reshape(1, 2, 2),
+            dims=("date", "c", "d"),
+            coords={"date": [1], "c": [1, 2], "d": [3, 4]},
+        )
+        da2 = DataArray(
+            np.arange(4).reshape(1, 2, 2),
+            dims=("date", "c", "d"),
+            coords={"d": [3, 4], "c": [1, 3], "date": [2]},
+        )
+
+        aligned1, aligned2 = align(da1, da2, join="outer", exclude="date")
+        assert list(aligned1.coords) == ["date", "c", "d"]
+        assert list(aligned2.coords) == ["d", "c", "date"]
+
     def test_broadcast_on_vs_off_global_option_different_dims(self) -> None:
         xda_1 = xr.DataArray([1], dims="x1")
         xda_2 = xr.DataArray([1], dims="x2")
