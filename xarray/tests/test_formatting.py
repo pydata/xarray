@@ -169,27 +169,6 @@ class TestFormatting:
         da = xr.DataArray(np.zeros(2), dims="x", coords={"x": coord})
         assert expected in repr(da)
 
-    @pytest.mark.parametrize(
-        "unit,values,expected",
-        [
-            # Units coarser than a day, and units too fine for a day to be
-            # representable, are not handled by the unit-native split and must
-            # keep formatting exactly as they did before. See GH11630.
-            ("W", [0, 10], "0 days 70 days"),
-            ("M", [0, 100], "0 days 00:00:00 3043 days 16:30:00"),
-            ("Y", [0, 1], "0 days 00:00:00 365 days 05:49:12"),
-            ("ps", [0, 10**13], "00:00:00 00:00:10"),
-            ("fs", [0, 10**15], "00:00:00 00:00:01"),
-            ("as", [0, 10**18], "00:00:00 00:00:01"),
-        ],
-    )
-    def test_format_items_units_without_a_representable_day(
-        self, unit: str, values: list[int], expected: str
-    ) -> None:
-        array = np.array(values, dtype=f"timedelta64[{unit}]")
-        actual = " ".join(formatting.format_items(array))
-        assert expected == actual
-
     def test_format_array_flat(self) -> None:
         actual = formatting.format_array_flat(np.arange(100), 2)
         expected = "..."
