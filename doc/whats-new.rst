@@ -440,6 +440,10 @@ Performance
   that is lazily loaded from a file (not loaded into memory nor chunked) much
   slower and use much more memory (:issue:`12136`, :pull:`12140`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Selecting from lazily loaded data with a multi-dimensional indexer, e.g.
+  ``ds.isel(time=indexer_2d)``, no longer creates index arrays as large as the
+  selected data, which uses much less memory and is faster (:issue:`10311`).
+  By `Aditya Savarkar <https://github.com/asavarkar>`_.
 
 
 Internal Changes
