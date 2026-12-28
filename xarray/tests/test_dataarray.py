@@ -7,17 +7,14 @@ import warnings
 from collections.abc import Hashable
 from copy import deepcopy
 from textwrap import dedent
+from types import EllipsisType
 from typing import Any, Final, Literal, cast
 
 import numpy as np
 import pandas as pd
 import pytest
-
-# remove once numpy 2.0 is the oldest supported version
-try:
-    from numpy.exceptions import RankWarning
-except ImportError:
-    from numpy import RankWarning  # type: ignore[no-redef,attr-defined,unused-ignore]
+from numpy.exceptions import RankWarning
+from pandas.errors import UndefinedVariableError
 
 import xarray as xr
 import xarray.core.missing
@@ -50,13 +47,12 @@ from xarray.tests import (
     assert_no_warnings,
     dask_array_api,
     dask_array_type,
-    has_dask_ge_2025_1_0,
     has_pyarrow,
     raise_if_dask_computes,
     requires_bottleneck,
+    requires_cftime,
     requires_cupy,
     requires_dask,
-    requires_dask_expr,
     requires_iris,
     requires_numexpr,
     requires_pint,
@@ -67,13 +63,6 @@ from xarray.tests import (
     source_ndarray,
 )
 from xarray.tests.indexes import XYIndex
-
-try:
-    from pandas.errors import UndefinedVariableError
-except ImportError:
-    # TODO: remove once we stop supporting pandas<1.4.3
-    from pandas.core.computation.ops import UndefinedVariableError
-
 
 pytestmark = [
     pytest.mark.filterwarnings("error:Mean of empty slice"),
@@ -98,6 +87,16 @@ class TestDataArray:
             np.uint64
         )
 
+    def test_bool_pandas_extension_array(self) -> None:
+        false_value = DataArray(pd.array([False], dtype="boolean"), dims="x")
+        true_value = DataArray(pd.array([True], dtype="boolean"), dims="x")
+        missing_value = DataArray(pd.array([pd.NA], dtype="boolean"), dims="x")
+
+        assert not bool(false_value)
+        assert bool(true_value)
+        with pytest.raises(TypeError, match="boolean value of NA is ambiguous"):
+            bool(missing_value)
+
     def test_repr(self) -> None:
         v = Variable(["time", "x"], [[1, 2, 3], [4, 5, 6]], {"foo": "bar"})
         v = v.astype(np.uint64)
@@ -119,13 +118,14 @@ class TestDataArray:
 
     def test_repr_multiindex(self) -> None:
         obj_size = np.dtype("O").itemsize
+        level_1 = self.mda["level_1"]
         expected = dedent(
             f"""\
             <xarray.DataArray (x: 4)> Size: 32B
             array([0, 1, 2, 3], dtype=uint64)
             Coordinates:
               * x        (x) object {4 * obj_size}B MultiIndex
-              * level_1  (x) object {4 * obj_size}B 'a' 'a' 'b' 'b'
+              * level_1  (x) {level_1.dtype} {level_1.nbytes}B 'a' 'a' 'b' 'b'
               * level_2  (x) int64 32B 1 2 1 2"""
         )
         assert expected == repr(self.mda)
@@ -139,6 +139,11 @@ class TestDataArray:
             list(range(32)), coords={"x": mindex_long}, dims="x"
         ).astype(np.uint64)
         obj_size = np.dtype("O").itemsize
+        level_1 = mda_long["level_1"]
+        if isinstance(level_1.dtype, np.dtypes.StringDType):
+            labels = "'a' 'a' 'a' 'a' ... 'd' 'd' 'd'"
+        else:
+            labels = "'a' 'a' 'a' 'a' 'a' 'a' ... 'd' 'd' 'd' 'd' 'd' 'd'"
         expected = dedent(
             f"""\
             <xarray.DataArray (x: 32)> Size: 256B
@@ -147,7 +152,7 @@ class TestDataArray:
                   dtype=uint64)
             Coordinates:
               * x        (x) object {32 * obj_size}B MultiIndex
-              * level_1  (x) object {32 * obj_size}B 'a' 'a' 'a' 'a' 'a' 'a' ... 'd' 'd' 'd' 'd' 'd' 'd'
+              * level_1  (x) {level_1.dtype} {level_1.nbytes}B {labels}
               * level_2  (x) int64 256B 1 2 3 4 5 6 7 8 1 2 3 4 ... 5 6 7 8 1 2 3 4 5 6 7 8"""
         )
         assert expected == repr(mda_long)
@@ -208,10 +213,7 @@ class TestDataArray:
         assert actual.dtype == expected.dtype
 
     def test_struct_array_dims(self) -> None:
-        """
-        This test checks subtraction of two DataArrays for the case
-        when dimension is a structured array.
-        """
+        """Test subtraction of two DataArrays when a dimension is a structured array."""
         # GH837, GH861
         # checking array subtraction when dims are the same
         p_data = np.array(
@@ -514,6 +516,28 @@ class TestDataArray:
 
         actual = DataArray(IndexVariable("foo", ["a", "b"]))
         assert_identical(expected, actual)
+
+    def test_assign_coords_from_named_pandas_series(self) -> None:
+        # GH9284: assigning a pandas Series (with a named index) as a
+        # coordinate should use the Series' index name as the dimension,
+        # not the keyword/dict key used in assign_coords.
+        da = DataArray(
+            np.random.rand(3, 4),
+            dims=("lat", "lon"),
+            coords={"lat": [10.0, 20.0, 30.0], "lon": [100.0, 101.0, 102.0, 103.0]},
+        )
+        series = pd.Series(
+            [1.0, 2.0, 3.0], index=pd.Index([10.0, 20.0, 30.0], name="lat")
+        )
+        actual = da.assign_coords(new_coord=series)
+        assert actual["new_coord"].dims == ("lat",)
+        assert_equal(actual["new_coord"].variable, Variable(("lat",), [1.0, 2.0, 3.0]))
+
+        # a Series with an unnamed index should fall back to using the
+        # assign_coords keyword as the dimension name, as before
+        unnamed_series = pd.Series([4.0, 5.0, 6.0])
+        actual2 = da.assign_coords(other_coord=("lat", unnamed_series))
+        assert actual2["other_coord"].dims == ("lat",)
 
     @requires_dask
     def test_constructor_from_self_described_chunked(self) -> None:
@@ -969,6 +993,19 @@ class TestDataArray:
         )
         da[dict(x=ind)] = value  # should not raise
 
+    def test_setitem_tuple_indexer(self) -> None:
+        # regression test for GH10387: (dims, data) tuples work in __getitem__
+        # and should work the same way in __setitem__
+        indexer = np.array([0, 1, 0])
+        actual = DataArray(np.zeros((2, 3)), dims=("a", "b"))
+        actual[("b", indexer),] += 1
+
+        expected = DataArray(np.zeros((2, 3)), dims=("a", "b"))
+        expected[Variable("b", indexer),] += 1
+
+        assert_identical(actual, expected)
+        np.testing.assert_array_equal(actual.values, [[1, 0, 1], [0, 1, 0]])
+
     def test_setitem_vectorized(self) -> None:
         # Regression test for GH:7030
         # Positional indexing
@@ -1000,6 +1037,15 @@ class TestDataArray:
         roundtripped = pickle.loads(pickle.dumps(data))
         assert_identical(data, roundtripped)
 
+    def test_chunk_none_raises(self) -> None:
+        with pytest.raises(TypeError, match=r"chunks=None is not supported"):
+            DataArray(np.ones((3, 4))).chunk(None)  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("chunks", [(3, 3), [3, 3], ((2, 1), (2, 2))])
+    def test_chunk_sequence_raises(self, chunks: tuple | list) -> None:
+        with pytest.raises(TypeError, match=r"dimension-ordered tuple or list"):
+            DataArray(np.ones((3, 4))).chunk(chunks)  # type: ignore[arg-type]
+
     @requires_dask
     def test_chunk(self) -> None:
         unblocked = DataArray(np.ones((3, 4)))
@@ -1009,18 +1055,13 @@ class TestDataArray:
         assert blocked.chunks == ((3,), (4,))
         first_dask_name = blocked.data.name
 
-        with pytest.warns(FutureWarning):
-            blocked = unblocked.chunk(chunks=((2, 1), (2, 2)))  # type: ignore[arg-type]
+        blocked = unblocked.chunk(chunks={"dim_0": (2, 1), "dim_1": (2, 2)})
         assert blocked.chunks == ((2, 1), (2, 2))
         assert blocked.data.name != first_dask_name
 
-        with pytest.warns(FutureWarning):
-            blocked = unblocked.chunk(chunks=(3, 3))
+        blocked = unblocked.chunk(chunks={"dim_0": 3, "dim_1": 3})
         assert blocked.chunks == ((3,), (3, 1))
         assert blocked.data.name != first_dask_name
-
-        with pytest.raises(ValueError), pytest.warns(FutureWarning):
-            blocked.chunk(chunks=(3, 3, 3))
 
         # name doesn't change when rechunking by same amount
         # this fails if ReprObject doesn't have __dask_tokenize__ defined
@@ -1851,6 +1892,16 @@ class TestDataArray:
         expected = DataArray(2, coords={1: 2}, name=1)
         assert_identical(actual, expected)
 
+    def test_indexed_coords_non_string(self) -> None:
+        arr = DataArray(
+            [[0, 1], [2, 3]],
+            dims=(10, ("a", "b")),
+            coords={10: [5, 6], ("a", "b"): ["x", "y"]},
+        )
+        assert list(arr.xindexes) == [10, ("a", "b")]
+        assert arr.sel({10: 6, ("a", "b"): "y"}).item() == 3
+        assert list(arr.rename({10: 11}).xindexes) == [11, ("a", "b")]
+
     def test_coords_delitem_delete_indexes(self) -> None:
         # regression test for GH3746
         arr = DataArray(np.ones((2,)), dims="x", coords={"x": [0, 1]})
@@ -2560,6 +2611,40 @@ class TestDataArray:
         assert np.issubdtype(original.dtype, np.integer)
         assert np.issubdtype(converted.dtype, np.floating)
 
+    @requires_dask
+    @pytest.mark.parametrize(
+        "dtype", ["M8[Y]", "M8[M]", "M8[D]", "M8[s]", "M8[ps]", "m8[D]", "m8[ps]"]
+    )
+    def test_astype_time_unit_matches_dask(self, dtype: str) -> None:
+        # GH10673
+        if dtype.startswith("M"):
+            values = np.array(["1970-01-15", "1970-03-15"], dtype="M8[s]")
+        else:
+            values = np.array([14, 70], dtype="m8[D]").astype("m8[s]")
+        eager = DataArray(values, dims="time").astype(dtype)
+        lazy = DataArray(values, dims="time").chunk({"time": 1}).astype(dtype)
+
+        assert isinstance(lazy.data, dask_array_type)
+        assert lazy.dtype == eager.dtype
+        assert_identical(lazy.compute(), eager)
+        assert_identical(lazy.astype(int).compute(), eager.astype(int))
+
+    @requires_dask
+    @pytest.mark.parametrize(
+        "dtype", ["M8[Y]", "M8[M]", "M8[D]", "M8[s]", "M8[ps]", "m8[D]", "m8[ps]"]
+    )
+    def test_dask_time_input_unit_matches_numpy(self, dtype: str) -> None:
+        # GH10673
+        values = np.array([1, 2], dtype=dtype)
+        eager = DataArray(values, dims="time", name="test")
+        lazy = DataArray(
+            dask_array_api.from_array(values, chunks=1), dims="time", name="test"
+        )
+
+        assert isinstance(lazy.data, dask_array_type)
+        assert lazy.dtype == eager.dtype
+        assert_identical(lazy.compute(), eager)
+
     def test_astype_order(self) -> None:
         original = DataArray([[1, 2], [3, 4]])
         converted = original.astype("d", order="F")
@@ -2871,6 +2956,42 @@ class TestDataArray:
         stacked = orig.stack(allpoints=["y", "x"])
         actual = stacked.unstack("allpoints")
         assert_identical(orig, actual)
+
+    @pytest.mark.parametrize(
+        "x",
+        [
+            pytest.param([0, 1, 2], id="increasing"),
+            pytest.param([2, 1, 0], id="decreasing"),
+        ],
+    )
+    def test_stack_sel_tuple_slice(self, x: list[int]) -> None:
+        # the stacked index claimed not to be lexsorted, so slicing it with tuples
+        # raised an UnsortedIndexError
+        orig = DataArray(
+            np.arange(6).reshape(3, 2),
+            coords={"x": x, "y": ["a", "b"]},
+            dims=["x", "y"],
+        )
+        stacked = orig.stack(z=["x", "y"])
+        actual = stacked.sel(z=slice((x[0], "b"), (x[1], "a")))
+        assert_identical(actual, stacked.isel(z=slice(1, 3)))
+
+    def test_unstack_coords_follow_multiindex_levels(self) -> None:
+        # pandas sorts MultiIndex levels, xarray's stack keeps the original order
+        arrays: list[np.ndarray] = [np.array(["c", "a", "b"]), np.array([1, 0, 0])]
+        midx = pd.MultiIndex.from_arrays(arrays, names=["x", "y"])
+        s = pd.Series([10, 20, 30], index=midx)
+        unstacked = DataArray(s, dims="z").unstack("z")
+        assert unstacked["x"].values.tolist() == ["a", "b", "c"]
+        assert unstacked["y"].values.tolist() == [0, 1]
+
+        orig = DataArray(
+            np.arange(6).reshape(3, 2),
+            coords={"x": ["c", "a", "b"], "y": [1, 0]},
+            dims=["x", "y"],
+        )
+        roundtripped = orig.stack(z=["x", "y"]).unstack("z")
+        assert_identical(orig, roundtripped)
 
     def test_unstack_pandas_consistency(self) -> None:
         df = pd.DataFrame({"foo": range(3), "x": ["a", "b", "b"], "y": [0, 0, 1]})
@@ -3291,28 +3412,6 @@ class TestDataArray:
 
         np.testing.assert_allclose(actual.values, expected)
 
-    @pytest.mark.filterwarnings(
-        "default:The `interpolation` argument to quantile was renamed to `method`:FutureWarning"
-    )
-    @pytest.mark.parametrize("method", ["midpoint", "lower"])
-    def test_quantile_interpolation_deprecated(self, method) -> None:
-        da = DataArray(self.va)
-        q = [0.25, 0.5, 0.75]
-
-        with pytest.warns(
-            FutureWarning,
-            match="`interpolation` argument to quantile was renamed to `method`",
-        ):
-            actual = da.quantile(q, interpolation=method)
-
-        expected = da.quantile(q, method=method)
-
-        np.testing.assert_allclose(actual.values, expected.values)
-
-        with warnings.catch_warnings(record=True):
-            with pytest.raises(TypeError, match="interpolation and method keywords"):
-                da.quantile(q, method=method, interpolation=method)
-
     def test_reduce_keep_attrs(self) -> None:
         # Test default behavior (keeps attrs for reduction operations)
         vm = self.va.mean()
@@ -3724,6 +3823,19 @@ class TestDataArray:
         assert_identical(exp_x, x_bc)
         assert_identical(exp_y, y_bc)
 
+    @pytest.mark.parametrize("other", [1, np.array([1, 2]), "a"])
+    def test_broadcast_non_xarray_input_raises(self, other) -> None:
+        # regression test for GH7459
+        da = DataArray([5, 4], dims="x")
+        with pytest.raises(
+            ValueError, match=r"all input must be Dataset or DataArray objects"
+        ):
+            broadcast(da, other)
+        with pytest.raises(
+            ValueError, match=r"all input must be Dataset or DataArray objects"
+        ):
+            broadcast(other)
+
     def test_to_pandas(self) -> None:
         # 0d
         actual_xr = DataArray(42).to_pandas()
@@ -3862,9 +3974,8 @@ class TestDataArray:
             f"v data: expected {v_dtype}, got {df['v'].dtype}"
         )
 
-    @requires_dask_expr
     @requires_dask
-    @pytest.mark.xfail(not has_dask_ge_2025_1_0, reason="dask-expr is broken")
+    @requires_pyarrow
     def test_to_dask_dataframe(self) -> None:
         arr_np = np.arange(3 * 4).reshape(3, 4)
         arr = DataArray(arr_np, [("B", [1, 2, 3]), ("A", list("cdef"))], name="foo")
@@ -4450,9 +4561,12 @@ class TestDataArray:
         ],
     )
     def test_copy_coords(self, deep, expected_orig) -> None:
-        """The test fails for the shallow copy, and apparently only on Windows
+        """Test that copying a DataArray copies its coords.
+
+        The test fails for the shallow copy, and apparently only on Windows
         for some reason. In windows coords seem to be immutable unless it's one
-        dataarray deep copied from another."""
+        dataarray deep copied from another.
+        """
         da = xr.DataArray(
             np.ones([2, 2, 2]),
             coords={"a": [1, 2], "b": ["x", "y"], "c": [0, 1]},
@@ -4967,7 +5081,6 @@ class TestDataArray:
         self, use_dask: bool, engine: QueryEngineOptions, parser: QueryParserOptions
     ) -> None:
         """Test querying a dataset."""
-
         # setup test data
         np.random.seed(42)
         a = np.arange(0, 10, 1)
@@ -5060,6 +5173,46 @@ class TestDataArray:
         fit = da.curvefit(coords="t", func=np.power, reduce_dims="x", param_names=["a"])
         assert "a" in fit.param
         assert "x" not in fit.dims
+
+    @requires_scipy
+    @pytest.mark.parametrize("unit", ["ns", "us", "s"])
+    def test_curvefit_datetime(
+        self, use_dask: bool, unit: Literal["ns", "us", "s"]
+    ) -> None:
+        # datetime coords are converted to ns since 1970, as in polyfit,
+        # whatever the resolution of the coordinate
+        def linear(x: np.ndarray, a: float, b: float) -> np.ndarray:
+            return a * x + b
+
+        time = pd.date_range("2000-01-01", periods=10, freq="h").as_unit(unit)
+        da = DataArray(2 * np.arange(10.0) + 1, dims="time", coords={"time": time})
+        if use_dask:
+            da = da.chunk()
+
+        fit = da.curvefit("time", linear).curvefit_coefficients
+        expected = da.polyfit("time", 1).polyfit_coefficients
+        np.testing.assert_allclose(fit.values, expected.values, rtol=1e-6)
+
+    @requires_scipy
+    def test_curvefit_datetime_data(self) -> None:
+        da = DataArray(pd.date_range("2000-01-01", periods=3), dims="x")
+        with pytest.raises(TypeError, match="datetime64 data variables"):
+            da.curvefit("x", lambda x, a: a * x)
+
+    @requires_scipy
+    @requires_cftime
+    def test_curvefit_cftime(self) -> None:
+        def linear(x: np.ndarray, a: float, b: float) -> np.ndarray:
+            return a * x + b
+
+        time = xr.date_range(
+            "2000-01-01", periods=10, freq="h", calendar="noleap", use_cftime=True
+        )
+        da = DataArray(2 * np.arange(10.0) + 1, dims="time", coords={"time": time})
+
+        fit = da.curvefit("time", linear).curvefit_coefficients
+        expected = da.polyfit("time", 1).polyfit_coefficients
+        np.testing.assert_allclose(fit.values, expected.values, rtol=1e-6)
 
     def test_curvefit_helpers(self) -> None:
         def exp_decay(t, n0, tau=1):
@@ -5243,6 +5396,7 @@ class TestReduce:
     @pytest.fixture(autouse=True)
     def setup(self):
         self.attrs = {"attr1": "value1", "attr2": 2929}
+        self.coord_attrs = {"units": "m"}
 
 
 @pytest.mark.parametrize(
@@ -5442,6 +5596,9 @@ class TestReduce1D(TestReduce):
         ar0_raw = xr.DataArray(
             x, dims=["x"], coords={"x": np.arange(x.size) * 4}, attrs=self.attrs
         )
+        ar0_raw = ar0_raw.assign_coords(
+            {d: ar0_raw[d].assign_attrs(self.coord_attrs) for d in ar0_raw.dims}
+        )
         if use_dask:
             ar0 = ar0_raw.chunk()
         else:
@@ -5474,7 +5631,9 @@ class TestReduce1D(TestReduce):
             (coordarr1 * fill_value_0).isel(x=minindex, drop=True).astype("float")
         )
         expected0.name = "x"
-        expected0.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected0.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         # Default fill value (NaN)
         result0 = ar0.idxmin()
@@ -5487,14 +5646,17 @@ class TestReduce1D(TestReduce):
         # keep_attrs
         result2 = ar0.idxmin(keep_attrs=True)
         expected2 = expected0.copy()
-        expected2.attrs = self.attrs
+        expected2.attrs = self.coord_attrs
         assert_identical(result2, expected2)
+        assert ar0.idxmin("x", keep_attrs=False).attrs == {}
 
         # skipna=False
         if nanindex is not None and ar0.dtype.kind != "O":
             expected3 = coordarr0.isel(x=nanindex, drop=True).astype("float")
             expected3.name = "x"
-            expected3.attrs = self.attrs  # Default keeps attrs for reduction operations
+            expected3.attrs = (
+                self.coord_attrs
+            )  # Default keeps attrs for reduction operations
         else:
             expected3 = expected0.copy()
 
@@ -5513,7 +5675,9 @@ class TestReduce1D(TestReduce):
 
         expected5 = (coordarr1 * fill_value_5).isel(x=minindex, drop=True)
         expected5.name = "x"
-        expected5.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected5.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         result5 = ar0.idxmin(fill_value=-1.1)
         assert_identical(result5, expected5)
@@ -5526,7 +5690,9 @@ class TestReduce1D(TestReduce):
 
         expected6 = (coordarr1 * fill_value_6).isel(x=minindex, drop=True)
         expected6.name = "x"
-        expected6.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected6.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         result6 = ar0.idxmin(fill_value=-1)
         assert_identical(result6, expected6)
@@ -5539,7 +5705,9 @@ class TestReduce1D(TestReduce):
 
         expected7 = (coordarr1 * fill_value_7).isel(x=minindex, drop=True)
         expected7.name = "x"
-        expected7.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected7.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         result7 = ar0.idxmin(fill_value=-1j)
         assert_identical(result7, expected7)
@@ -5556,6 +5724,9 @@ class TestReduce1D(TestReduce):
             pytest.xfail("dask operation 'argmax' breaks when dtype is datetime64 (M)")
         ar0_raw = xr.DataArray(
             x, dims=["x"], coords={"x": np.arange(x.size) * 4}, attrs=self.attrs
+        )
+        ar0_raw = ar0_raw.assign_coords(
+            {d: ar0_raw[d].assign_attrs(self.coord_attrs) for d in ar0_raw.dims}
         )
 
         if use_dask:
@@ -5590,7 +5761,9 @@ class TestReduce1D(TestReduce):
             (coordarr1 * fill_value_0).isel(x=maxindex, drop=True).astype("float")
         )
         expected0.name = "x"
-        expected0.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected0.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         # Default fill value (NaN)
         result0 = ar0.idxmax()
@@ -5603,14 +5776,17 @@ class TestReduce1D(TestReduce):
         # keep_attrs
         result2 = ar0.idxmax(keep_attrs=True)
         expected2 = expected0.copy()
-        expected2.attrs = self.attrs
+        expected2.attrs = self.coord_attrs
         assert_identical(result2, expected2)
+        assert ar0.idxmax("x", keep_attrs=False).attrs == {}
 
         # skipna=False
         if nanindex is not None and ar0.dtype.kind != "O":
             expected3 = coordarr0.isel(x=nanindex, drop=True).astype("float")
             expected3.name = "x"
-            expected3.attrs = self.attrs  # Default keeps attrs for reduction operations
+            expected3.attrs = (
+                self.coord_attrs
+            )  # Default keeps attrs for reduction operations
         else:
             expected3 = expected0.copy()
 
@@ -5629,7 +5805,9 @@ class TestReduce1D(TestReduce):
 
         expected5 = (coordarr1 * fill_value_5).isel(x=maxindex, drop=True)
         expected5.name = "x"
-        expected5.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected5.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         result5 = ar0.idxmax(fill_value=-1.1)
         assert_identical(result5, expected5)
@@ -5642,7 +5820,9 @@ class TestReduce1D(TestReduce):
 
         expected6 = (coordarr1 * fill_value_6).isel(x=maxindex, drop=True)
         expected6.name = "x"
-        expected6.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected6.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         result6 = ar0.idxmax(fill_value=-1)
         assert_identical(result6, expected6)
@@ -5655,7 +5835,9 @@ class TestReduce1D(TestReduce):
 
         expected7 = (coordarr1 * fill_value_7).isel(x=maxindex, drop=True)
         expected7.name = "x"
-        expected7.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected7.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         result7 = ar0.idxmax(fill_value=-1j)
         assert_identical(result7, expected7)
@@ -5751,6 +5933,31 @@ class TestReduce1D(TestReduce):
 
         for key in expected2:
             assert_identical(result2[key], expected2[key])
+
+
+@pytest.mark.parametrize("func", ["idxmin", "idxmax"])
+@pytest.mark.parametrize(
+    "coord",
+    [
+        pd.IntervalIndex.from_breaks([0, 1, 2, 3]),
+        pd.CategoricalIndex(["a", "b", "c"]),
+        pd.period_range("2020-01", periods=3, freq="M"),
+        pd.Index([1, 2, 3], dtype="Int64"),
+    ],
+    ids=["interval", "categorical", "period", "Int64"],
+)
+def test_idxminmax_extension_array_coord(func: str, coord: pd.Index) -> None:
+    # GH11300: idxmin/idxmax returned a broken array for extension array coordinates
+    array = xr.DataArray([1.0, 3.0, 2.0], dims="x", coords={"x": coord})
+    result = getattr(array, func)()
+    index = 1 if func == "idxmax" else 0
+    expected = array.x.isel(x=index)
+
+    assert result.dims == expected.dims == ()
+    assert result.shape == expected.shape == ()
+    assert result.name == "x"
+    assert result.variable.identical(expected.variable)
+    assert result.item() == coord[index]
 
 
 @pytest.mark.parametrize(
@@ -6044,6 +6251,9 @@ class TestReduce2D(TestReduce):
             coords={"x": np.arange(x.shape[1]) * 4, "y": 1 - np.arange(x.shape[0])},
             attrs=self.attrs,
         )
+        ar0_raw = ar0_raw.assign_coords(
+            {d: ar0_raw[d].assign_attrs(self.coord_attrs) for d in ar0_raw.dims}
+        )
 
         if use_dask:
             ar0 = ar0_raw.chunk({})
@@ -6052,9 +6262,13 @@ class TestReduce2D(TestReduce):
 
         assert_identical(ar0, ar0)
 
-        # No dimension specified
-        with pytest.raises(ValueError):
-            ar0.idxmin()
+        # No dimension specified: all dimensions, like ...
+        result_nodim = ar0.idxmin()
+        assert isinstance(result_nodim, dict)
+        expected_nodim = ar0.idxmin(...)
+        assert result_nodim.keys() == expected_nodim.keys()
+        for key in expected_nodim:
+            assert_identical(result_nodim[key], expected_nodim[key])
 
         # dim doesn't exist
         with pytest.raises(KeyError):
@@ -6078,7 +6292,9 @@ class TestReduce2D(TestReduce):
         ]
         expected0 = xr.concat(expected0list, dim="y")
         expected0.name = "x"
-        expected0.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected0.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         # Default fill value (NaN)
         with raise_if_dask_computes(max_computes=max_computes):
@@ -6094,7 +6310,7 @@ class TestReduce2D(TestReduce):
         with raise_if_dask_computes(max_computes=max_computes):
             result2 = ar0.idxmin(dim="x", keep_attrs=True)
         expected2 = expected0.copy()
-        expected2.attrs = self.attrs
+        expected2.attrs = self.coord_attrs
         assert_identical(result2, expected2)
 
         # skipna=False
@@ -6108,7 +6324,9 @@ class TestReduce2D(TestReduce):
         ]
         expected3 = xr.concat(expected3list, dim="y")
         expected3.name = "x"
-        expected3.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected3.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         with raise_if_dask_computes(max_computes=max_computes):
             result3 = ar0.idxmin(dim="x", skipna=False)
@@ -6127,7 +6345,9 @@ class TestReduce2D(TestReduce):
         ]
         expected5 = xr.concat(expected5list, dim="y")
         expected5.name = "x"
-        expected5.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected5.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         with raise_if_dask_computes(max_computes=max_computes):
             result5 = ar0.idxmin(dim="x", fill_value=-1.1)
@@ -6141,7 +6361,9 @@ class TestReduce2D(TestReduce):
         ]
         expected6 = xr.concat(expected6list, dim="y")
         expected6.name = "x"
-        expected6.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected6.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         with raise_if_dask_computes(max_computes=max_computes):
             result6 = ar0.idxmin(dim="x", fill_value=-1)
@@ -6155,7 +6377,9 @@ class TestReduce2D(TestReduce):
         ]
         expected7 = xr.concat(expected7list, dim="y")
         expected7.name = "x"
-        expected7.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected7.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         with raise_if_dask_computes(max_computes=max_computes):
             result7 = ar0.idxmin(dim="x", fill_value=-5j)
@@ -6184,15 +6408,22 @@ class TestReduce2D(TestReduce):
             coords={"x": np.arange(x.shape[1]) * 4, "y": 1 - np.arange(x.shape[0])},
             attrs=self.attrs,
         )
+        ar0_raw = ar0_raw.assign_coords(
+            {d: ar0_raw[d].assign_attrs(self.coord_attrs) for d in ar0_raw.dims}
+        )
 
         if use_dask:
             ar0 = ar0_raw.chunk({})
         else:
             ar0 = ar0_raw
 
-        # No dimension specified
-        with pytest.raises(ValueError):
-            ar0.idxmax()
+        # No dimension specified: all dimensions, like ...
+        result_nodim = ar0.idxmax()
+        assert isinstance(result_nodim, dict)
+        expected_nodim = ar0.idxmax(...)
+        assert result_nodim.keys() == expected_nodim.keys()
+        for key in expected_nodim:
+            assert_identical(result_nodim[key], expected_nodim[key])
 
         # dim doesn't exist
         with pytest.raises(KeyError):
@@ -6219,7 +6450,9 @@ class TestReduce2D(TestReduce):
         ]
         expected0 = xr.concat(expected0list, dim="y")
         expected0.name = "x"
-        expected0.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected0.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         # Default fill value (NaN)
         with raise_if_dask_computes(max_computes=max_computes):
@@ -6235,7 +6468,7 @@ class TestReduce2D(TestReduce):
         with raise_if_dask_computes(max_computes=max_computes):
             result2 = ar0.idxmax(dim="x", keep_attrs=True)
         expected2 = expected0.copy()
-        expected2.attrs = self.attrs
+        expected2.attrs = self.coord_attrs
         assert_identical(result2, expected2)
 
         # skipna=False
@@ -6249,7 +6482,9 @@ class TestReduce2D(TestReduce):
         ]
         expected3 = xr.concat(expected3list, dim="y")
         expected3.name = "x"
-        expected3.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected3.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         with raise_if_dask_computes(max_computes=max_computes):
             result3 = ar0.idxmax(dim="x", skipna=False)
@@ -6268,7 +6503,9 @@ class TestReduce2D(TestReduce):
         ]
         expected5 = xr.concat(expected5list, dim="y")
         expected5.name = "x"
-        expected5.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected5.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         with raise_if_dask_computes(max_computes=max_computes):
             result5 = ar0.idxmax(dim="x", fill_value=-1.1)
@@ -6282,7 +6519,9 @@ class TestReduce2D(TestReduce):
         ]
         expected6 = xr.concat(expected6list, dim="y")
         expected6.name = "x"
-        expected6.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected6.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         with raise_if_dask_computes(max_computes=max_computes):
             result6 = ar0.idxmax(dim="x", fill_value=-1)
@@ -6296,7 +6535,9 @@ class TestReduce2D(TestReduce):
         ]
         expected7 = xr.concat(expected7list, dim="y")
         expected7.name = "x"
-        expected7.attrs = self.attrs  # Default keeps attrs for reduction operations
+        expected7.attrs = (
+            self.coord_attrs
+        )  # Default keeps attrs for reduction operations
 
         with raise_if_dask_computes(max_computes=max_computes):
             result7 = ar0.idxmax(dim="x", fill_value=-5j)
@@ -6446,6 +6687,136 @@ class TestReduce2D(TestReduce):
         for key in expected3:
             assert_identical(result3[key], expected3[key])
 
+    def test_idxmin_dim(
+        self,
+        x: np.ndarray,
+        minindex: list[int | float],
+        maxindex: list[int | float],
+        nanindex: list[int | None],
+    ) -> None:
+        ar = xr.DataArray(
+            x,
+            dims=["y", "x"],
+            coords={"x": np.arange(x.shape[1]) * 4, "y": 1 - np.arange(x.shape[0])},
+            attrs=self.attrs,
+        )
+        ar = ar.assign_coords(
+            {d: ar[d].assign_attrs(self.coord_attrs) for d in ar.dims}
+        )
+
+        coordarr = xr.DataArray(ar.coords["x"].data, dims=["x"])
+
+        if np.isnan(minindex).any():
+            return
+
+        expected0list = [coordarr.isel(x=indi, drop=True) for indi in minindex]
+        expected0 = {"x": xr.concat(expected0list, dim=ar.coords["y"])}
+        expected0["x"].name = "x"
+        expected0[
+            "x"
+        ].attrs = self.coord_attrs  # Default keeps attrs for reduction operations
+
+        result0 = ar.idxmin(dim=["x"])
+        for key in expected0:
+            assert_identical(result0[key], expected0[key])
+
+        result1 = ar.idxmin(dim=["x"], keep_attrs=True)
+        expected1 = deepcopy(expected0)
+        expected1["x"].attrs = self.coord_attrs
+        for key in expected1:
+            assert_identical(result1[key], expected1[key])
+
+        minindex = [
+            x if y is None or ar.dtype.kind == "O" else y
+            for x, y in zip(minindex, nanindex, strict=True)
+        ]
+        expected2list = [coordarr.isel(x=indi, drop=True) for indi in minindex]
+        expected2 = {"x": xr.concat(expected2list, dim=ar.coords["y"])}
+        expected2["x"].name = "x"
+        expected2["x"].attrs = self.coord_attrs
+
+        result2 = ar.idxmin(dim=["x"], skipna=False)
+
+        for key in expected2:
+            assert_identical(result2[key], expected2[key])
+
+        result3 = ar.idxmin(...)
+        ar_expected0 = ar.sel(expected0)
+        expected3 = {
+            "y": ar_expected0.idxmin(),
+            "x": ar.coords["x"][minindex[ar_expected0.argmin("y").item()]]
+            .reset_coords(drop=True)
+            .assign_attrs(self.coord_attrs),
+        }
+
+        for key in expected3:
+            assert_identical(result3[key], expected3[key])
+
+    def test_idxmax_dim(
+        self,
+        x: np.ndarray,
+        minindex: list[int | float],
+        maxindex: list[int | float],
+        nanindex: list[int | None],
+    ) -> None:
+        ar = xr.DataArray(
+            x,
+            dims=["y", "x"],
+            coords={"x": np.arange(x.shape[1]) * 4, "y": 1 - np.arange(x.shape[0])},
+            attrs=self.attrs,
+        )
+        ar = ar.assign_coords(
+            {d: ar[d].assign_attrs(self.coord_attrs) for d in ar.dims}
+        )
+
+        coordarr = xr.DataArray(ar.coords["x"].data, dims=["x"])
+
+        if np.isnan(maxindex).any():
+            return
+
+        expected0list = [coordarr.isel(x=indi, drop=True) for indi in maxindex]
+        expected0 = {"x": xr.concat(expected0list, dim=ar.coords["y"])}
+        expected0["x"].name = "x"
+        expected0[
+            "x"
+        ].attrs = self.coord_attrs  # Default keeps attrs for reduction operations
+
+        result0 = ar.idxmax(dim=["x"])
+        for key in expected0:
+            assert_identical(result0[key], expected0[key])
+
+        result1 = ar.idxmax(dim=["x"], keep_attrs=True)
+        expected1 = deepcopy(expected0)
+        expected1["x"].attrs = self.coord_attrs
+        for key in expected1:
+            assert_identical(result1[key], expected1[key])
+
+        maxindex = [
+            x if y is None or ar.dtype.kind == "O" else y
+            for x, y in zip(maxindex, nanindex, strict=True)
+        ]
+        expected2list = [coordarr.isel(x=indi, drop=True) for indi in maxindex]
+        expected2 = {"x": xr.concat(expected2list, dim=ar.coords["y"])}
+        expected2["x"].name = "x"
+        expected2["x"].attrs = self.coord_attrs
+
+        result2 = ar.idxmax(dim=["x"], skipna=False)
+
+        for key in expected2:
+            assert_identical(result2[key], expected2[key])
+
+        result3 = ar.idxmax(...)
+        ar_expected0 = ar.sel(expected0)
+        expected3 = {
+            "y": ar_expected0.idxmax(),
+            "x": ar.coords["x"][maxindex[ar_expected0.argmax("y").item()]]
+            .reset_coords(drop=True)
+            .assign_attrs(self.coord_attrs),
+        }
+
+        for key in expected3:
+            assert_identical(result3[key], expected3[key])
+
 
 @pytest.mark.parametrize(
     "x, minindices_x, minindices_y, minindices_z, minindices_xy, "
@@ -6523,7 +6894,7 @@ class TestReduce2D(TestReduce):
             },
             {"z": np.array([[0, 2], [2, 2], [np.nan, np.nan]])},
             {"x": np.array([0, 0, 0, 0]), "y": np.array([0, 0, 0, 0])},
-            {"x": np.array([0, 0]), "z": np.array([2, 2])},
+            {"x": np.array([0, 0]), "z": np.array([0, 2])},
             {"y": np.array([0, 0, np.nan]), "z": np.array([0, 2, np.nan])},
             {"x": np.array(0), "y": np.array(0), "z": np.array(0)},
             {"x": np.array([[2, 1, 2, 1], [2, 2, 2, 2]])},
@@ -6566,7 +6937,7 @@ class TestReduce2D(TestReduce):
             },
             {"z": np.array([[0, 2], [2, 2], [np.nan, np.nan]])},
             {"x": np.array([0, 0, 0, 0]), "y": np.array([0, 0, 0, 0])},
-            {"x": np.array([0, 0]), "z": np.array([2, 2])},
+            {"x": np.array([0, 0]), "z": np.array([0, 2])},
             {"y": np.array([0, 0, np.nan]), "z": np.array([0, 2, np.nan])},
             {"x": np.array(0), "y": np.array(0), "z": np.array(0)},
             {"x": np.array([[2, 1, 2, 1], [2, 2, 2, 2]])},
@@ -7095,6 +7466,86 @@ class TestReduce3D(TestReduce):
         for key in expected13:
             assert_identical(result13[key], expected13[key])
 
+    @pytest.mark.parametrize("op", ["min", "max"])
+    @pytest.mark.parametrize(
+        "dim",
+        [["x"], ["y"], ["z"], ("x", "y"), ("x", "z"), ("y", "z"), ...],
+    )
+    @pytest.mark.parametrize("skipna", [None, False])
+    def test_idxminmax_dim(
+        self,
+        x: np.ndarray,
+        minindices_x: dict[str, np.ndarray],
+        minindices_y: dict[str, np.ndarray],
+        minindices_z: dict[str, np.ndarray],
+        minindices_xy: dict[str, np.ndarray],
+        minindices_xz: dict[str, np.ndarray],
+        minindices_yz: dict[str, np.ndarray],
+        minindices_xyz: dict[str, np.ndarray],
+        maxindices_x: dict[str, np.ndarray],
+        maxindices_y: dict[str, np.ndarray],
+        maxindices_z: dict[str, np.ndarray],
+        maxindices_xy: dict[str, np.ndarray],
+        maxindices_xz: dict[str, np.ndarray],
+        maxindices_yz: dict[str, np.ndarray],
+        maxindices_xyz: dict[str, np.ndarray],
+        nanindices_x: dict[str, np.ndarray],
+        nanindices_y: dict[str, np.ndarray],
+        nanindices_z: dict[str, np.ndarray],
+        nanindices_xy: dict[str, np.ndarray],
+        nanindices_xz: dict[str, np.ndarray],
+        nanindices_yz: dict[str, np.ndarray],
+        nanindices_xyz: dict[str, np.ndarray],
+        op: str,
+        dim: list[str] | tuple[str, ...] | EllipsisType,
+        skipna: bool | None,
+        request: pytest.FixtureRequest,
+    ) -> None:
+        # the expected indices of all dims are class parameters, pick the needed ones
+        ar = xr.DataArray(
+            x,
+            dims=["x", "y", "z"],
+            coords={
+                "x": np.arange(x.shape[0]) * 4,
+                "y": 1 - np.arange(x.shape[1]),
+                "z": 2 + 3 * np.arange(x.shape[2]),
+            },
+            attrs=self.attrs,
+        )
+        ar = ar.assign_coords(
+            {d: ar[d].assign_attrs(self.coord_attrs) for d in ar.dims}
+        )
+        reduced = ar.dims if dim is ... else dim
+        remaining = [d for d in ar.dims if d not in reduced]
+
+        suffix = "".join(str(d) for d in reduced)
+        params = request.node.callspec.params
+        indices = params[f"{op}indices_{suffix}"]
+        if skipna is False and ar.dtype.kind == "O" and ar.isnull().any():
+            pytest.skip("NaN in object arrays has no defined order with skipna=False")
+        if skipna is False:
+            # NaN is the minimum/maximum, like in np.argmin/np.argmax
+            nanindices = params[f"nanindices_{suffix}"]
+            indices = {
+                key: xr.where(nanindices[key] == None, value, nanindices[key])
+                for key, value in indices.items()
+            }
+
+        result = getattr(ar, f"idx{op}")(dim=dim, skipna=skipna)
+
+        assert isinstance(result, dict)
+        assert result.keys() == indices.keys()
+        for key, value in indices.items():
+            # all-NaN slices have no index and are filled with NaN (fill_value)
+            allnan = np.isnan(np.asarray(value, dtype=float))
+            labels = ar.coords[key].values[np.where(allnan, 0, value).astype(int)]
+            if allnan.any():
+                labels = np.where(allnan, np.nan, labels)
+            expected = xr.DataArray(
+                labels, dims=remaining, name=key, attrs=self.coord_attrs
+            )
+            assert_identical(result[key].drop_vars(remaining), expected)
+
 
 class TestReduceND(TestReduce):
     @pytest.mark.parametrize("op", ["idxmin", "idxmax"])
@@ -7130,6 +7581,13 @@ def test_isin(da) -> None:
         coords={"x": list("abc"), "y": list("de")},
     ).astype("bool")
     result = da.isin([2, 3]).sel(y=list("de"), z=0)
+    assert_equal(result, expected)
+
+    # set-like objects give the same answer as the equivalent list, GH10022
+    result = da.isin({2, 3}).sel(y=list("de"), z=0)
+    assert_equal(result, expected)
+
+    result = da.isin({2: "a", 3: "b"}.keys()).sel(y=list("de"), z=0)
     assert_equal(result, expected)
 
 
@@ -7444,12 +7902,7 @@ def test_no_dict() -> None:
 
 
 def test_subclass_slots() -> None:
-    """Test that DataArray subclasses must explicitly define ``__slots__``.
-
-    .. note::
-       As of 0.13.0, this is actually mitigated into a FutureWarning for any class
-       defined outside of the xarray package.
-    """
+    """Test that DataArray subclasses must explicitly define ``__slots__``."""
     with pytest.raises(AttributeError) as e:
 
         class MyArray(DataArray):
@@ -7459,8 +7912,10 @@ def test_subclass_slots() -> None:
 
 
 def test_weakref() -> None:
-    """Classes with __slots__ are incompatible with the weakref module unless they
-    explicitly state __weakref__ among their slots
+    """Test that DataArray supports weak references.
+
+    Classes with __slots__ are incompatible with the weakref module unless they
+    explicitly state __weakref__ among their slots.
     """
     from weakref import ref
 
@@ -7471,6 +7926,7 @@ def test_weakref() -> None:
 
 def test_delete_coords() -> None:
     """Make sure that deleting a coordinate doesn't corrupt the DataArray.
+
     See issue #3899.
 
     Also test that deleting succeeds and produces the expected output.
@@ -7495,7 +7951,7 @@ def test_delete_coords() -> None:
 
 
 def test_deepcopy_nested_attrs() -> None:
-    """Check attrs deep copy, see :issue:`2835`"""
+    """Check attrs deep copy, see :issue:`2835`."""
     da1 = xr.DataArray([[1, 2], [3, 4]], dims=("x", "y"), coords={"x": [10, 20]})
     da1.attrs["flat"] = "0"
     da1.attrs["nested"] = {"level1a": "1", "level1b": "1"}
@@ -8011,3 +8467,29 @@ class TestArrowPyCapsule:
         np.testing.assert_array_equal(
             table["data"].to_pylist(), np.arange(6, dtype=float)
         )
+
+
+@pytest.mark.parametrize("func", ["idxmin", "idxmax"])
+def test_idxminmax_preserves_coord_dtype(func: str) -> None:
+    # GH7527: the labels keep their dtype if no slice has to be filled
+    array = xr.DataArray(
+        [
+            [2.0, 1.0, 2.0, 0.0, -2.0],
+            [-4.0, np.nan, 2.0, np.nan, -2.0],
+            [np.nan, np.nan, 1.0, np.nan, np.nan],
+        ],
+        dims=["y", "x"],
+        coords={"y": [-1, 0, 1], "x": np.arange(5.0) ** 2},
+    )
+    assert getattr(array, func)(dim="y").dtype == np.int64
+    assert getattr(array, func)(dim="x").dtype == np.float64
+
+
+@pytest.mark.parametrize("func", ["idxmin", "idxmax"])
+def test_idxminmax_all_nan_slice_fills_labels(func: str) -> None:
+    array = xr.DataArray(
+        [np.nan, np.nan], dims="x", coords={"x": np.array([1, 2], dtype=np.int64)}
+    )
+    result = getattr(array, func)()
+    assert result.dtype == np.float64
+    assert np.isnan(result)

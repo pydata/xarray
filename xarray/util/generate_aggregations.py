@@ -9,6 +9,7 @@ Usage:
 
 import textwrap
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Literal, NamedTuple
 
 MODULE_PREAMBLE = '''\
@@ -23,8 +24,9 @@ from typing import TYPE_CHECKING, Any
 
 from xarray.core import duck_array_ops
 from xarray.core.options import OPTIONS
-from xarray.core.types import Dims, Self
+from xarray.core.types import Self
 from xarray.core.utils import contains_only_chunked_or_numpy, module_available
+from xarray.namedarray._typing import DimsLike
 
 if TYPE_CHECKING:
     from xarray.core.coordinates import DatasetCoordinates
@@ -41,10 +43,10 @@ NAMED_ARRAY_MODULE_PREAMBLE = '''\
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, Generic, Self
 
 from xarray.core import duck_array_ops
-from xarray.core.types import Dims, Self
+from xarray.namedarray._typing import DimsLike, DimType_co
 '''
 
 AGGREGATIONS_PREAMBLE = """
@@ -55,7 +57,7 @@ class {obj}{cls}Aggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -72,7 +74,7 @@ class {obj}{cls}Aggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -94,13 +96,13 @@ class {obj}{cls}Aggregations:
 
 NAMED_ARRAY_AGGREGATIONS_PREAMBLE = """
 
-class {obj}{cls}Aggregations:
+class {obj}{cls}Aggregations(Generic[DimType_co]):  # noqa: UP046
     __slots__ = ()
 
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike[DimType_co] = None,
         *,
         axis: int | Sequence[int] | None = None,
         keepdims: bool = False,
@@ -117,7 +119,7 @@ class {obj}{cls}Aggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -128,14 +130,14 @@ class {obj}{cls}Aggregations:
 
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         **kwargs: Any,
     ) -> {obj}:
         raise NotImplementedError()
 
     def _flox_scan(
         self,
-        dim: Dims,
+        dim: DimsLike,
         *,
         func: str,
         skipna: bool | None = None,
@@ -152,7 +154,7 @@ class {obj}{cls}Aggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -163,14 +165,14 @@ class {obj}{cls}Aggregations:
 
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         **kwargs: Any,
     ) -> {obj}:
         raise NotImplementedError()
 
     def _flox_scan(
         self,
-        dim: Dims,
+        dim: DimsLike,
         *,
         func: str,
         skipna: bool | None = None,
@@ -182,11 +184,10 @@ class {obj}{cls}Aggregations:
 TEMPLATE_REDUCTION_SIGNATURE = '''
     def {method}(
         self,
-        dim: Dims = None,{kw_only}{extra_kwargs}{keep_attrs}
+        dim: {dim_type} = None,{kw_only}{extra_kwargs}{keep_attrs}
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this {obj}'s data by applying ``{method}`` {clarification}along some dimension(s).
+        """Reduce this {obj}'s data by applying ``{method}`` {clarification}along some dimension(s).
 
         Parameters
         ----------'''
@@ -194,13 +195,12 @@ TEMPLATE_REDUCTION_SIGNATURE = '''
 TEMPLATE_REDUCTION_SIGNATURE_GROUPBY = '''
     def {method}(
         self,
-        dim: Dims = None,
+        dim: {dim_type} = None,
         *,{extra_kwargs}
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> {obj}:
-        """
-        Reduce this {obj}'s data by applying ``{method}`` {clarification}along some dimension(s).
+        """Reduce this {obj}'s data by applying ``{method}`` {clarification}along some dimension(s).
 
         Parameters
         ----------'''
@@ -316,6 +316,8 @@ class DataStructure:
     example_var_name: str
     numeric_only: bool = False
     see_also_modules: tuple[str, ...] = tuple
+    # Only DataArray and Dataset have a ``cumulative`` method to link to.
+    has_cumulative: bool = False
 
 
 class Method:
@@ -372,6 +374,7 @@ class AggregationGenerator:
     definition_preamble: str
     has_keep_attrs: bool = True
     notes: str = ""
+    dim_type: str = "DimsLike"
     preamble: str = field(init=False)
 
     def __post_init__(self):
@@ -397,6 +400,7 @@ class AggregationGenerator:
                 else ""
             ),
             kw_only="\n        *," if has_kw_only else "",
+            dim_type=self.dim_type,
         )
 
         if method.extra_kwargs:
@@ -437,6 +441,7 @@ class AggregationGenerator:
         see_also_methods_from_methods = (
             " " * 8 + f"{self.datastructure.name}.{method}"
             for method in method.see_also_methods
+            if method != "cumulative" or self.datastructure.has_cumulative
         )
         see_also_methods = "\n".join(
             [*see_also_methods_from_modules, *see_also_methods_from_methods]
@@ -614,9 +619,7 @@ AGGREGATION_METHODS = (
         numeric_only=True,
     ),
     Method("var", long_name="variance", extra_kwargs=(skipna, ddof), numeric_only=True),
-    Method(
-        "median", extra_kwargs=(skipna,), numeric_only=True, min_flox_version="0.9.2"
-    ),
+    Method("median", extra_kwargs=(skipna,), numeric_only=True),
     # Scans:
     Method(
         "cumsum",
@@ -671,6 +674,7 @@ DATASET_OBJECT = DataStructure(
     example_var_name="ds",
     numeric_only=True,
     see_also_modules=("DataArray",),
+    has_cumulative=True,
 )
 DATAARRAY_OBJECT = DataStructure(
     name="DataArray",
@@ -686,6 +690,7 @@ DATAARRAY_OBJECT = DataStructure(
     example_var_name="da",
     numeric_only=False,
     see_also_modules=("Dataset",),
+    has_cumulative=True,
 )
 DATATREE_GENERATOR = GenericAggregationGenerator(
     cls="",
@@ -776,6 +781,7 @@ NAMED_ARRAY_GENERATOR = GenericAggregationGenerator(
     example_call_preamble="",
     definition_preamble=NAMED_ARRAY_AGGREGATIONS_PREAMBLE,
     has_keep_attrs=False,
+    dim_type="DimsLike[DimType_co]",
 )
 
 
@@ -788,13 +794,10 @@ def write_methods(filepath, generators, preamble):
 
 
 if __name__ == "__main__":
-    import os
-    from pathlib import Path
+    # the xarray package, independent of the working directory and checkout name
+    p = Path(__file__).resolve().parents[1]
 
-    p = Path(os.getcwd())
-
-    filepath = p.parent / "xarray" / "xarray" / "core" / "_aggregations.py"
-    # filepath = p.parent / "core" / "_aggregations.py"  # Run from script location
+    filepath = p / "core" / "_aggregations.py"
     write_methods(
         filepath=filepath,
         generators=[
@@ -810,8 +813,7 @@ if __name__ == "__main__":
     )
 
     # NamedArray:
-    filepath = p.parent / "xarray" / "xarray" / "namedarray" / "_aggregations.py"
-    # filepath = p.parent / "namedarray" / "_aggregations.py"  # Run from script location
+    filepath = p / "namedarray" / "_aggregations.py"
     write_methods(
         filepath=filepath,
         generators=[NAMED_ARRAY_GENERATOR],

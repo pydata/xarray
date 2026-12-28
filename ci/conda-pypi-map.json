@@ -1,0 +1,7 @@
+{
+  "numpy": "numpy",
+  "pyyaml": "pyyaml",
+  "msgpack-python": "msgpack",
+  "psutil": "psutil",
+  "tornado": "tornado"
+}

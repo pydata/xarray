@@ -15,7 +15,6 @@ from xarray.tests import (
     dask_array_api,
     requires_bottleneck,
     requires_dask,
-    requires_dask_ge_2024_11_0,
     requires_numbagg,
 )
 
@@ -39,6 +38,77 @@ def test_cumulative(d, func, min_periods) -> None:
         d.rolling(z=d["z"].size, x=d["x"].size, min_periods=min_periods),
         func,
     )()
+    assert_identical(result, expected)
+
+
+@pytest.mark.parametrize("func", ["argmin", "argmax"])
+def test_cumulative_argminmax(func) -> None:
+    # GH11336
+    da = DataArray([1, 2, 1.5, 3.5, 4], dims="time")
+    result = getattr(da.cumulative("time"), func)()
+    expected = {"argmin": [0, 0, 0, 0, 0], "argmax": [0, 1, 1, 3, 4]}[func]
+    np.testing.assert_array_equal(result.values, expected)
+
+    result = getattr(da.to_dataset(name="a").cumulative("time"), func)()
+    np.testing.assert_array_equal(result["a"].values, expected)
+
+
+@pytest.mark.parametrize(
+    "func, data",
+    [
+        ("argmin", [True, True, False, True]),
+        ("argmin", [np.inf, np.inf, 0.0, np.inf]),
+        ("argmax", [-np.inf, -np.inf, 0.0, -np.inf]),
+        ("argmin", np.array([2**63 - 1] * 2 + [0, 2**63 - 1], dtype="int64")),
+        ("argmax", np.array([-(2**63)] * 2 + [0, -(2**63)], dtype="int64")),
+    ],
+    ids=["bool-argmin", "float-argmin", "float-argmax", "int-argmin", "int-argmax"],
+)
+@pytest.mark.parametrize("use_numbagg", [True, False])
+def test_rolling_argminmax_ties_with_padding(
+    func: str, data: list | np.ndarray, use_numbagg: bool
+) -> None:
+    # GH11899: real values equal to the padding sentinel must not give negative indices
+    da = DataArray(data, dims="t")
+    with set_options(use_numbagg=use_numbagg, use_bottleneck=False):
+        for obj in (da.rolling(t=3, min_periods=1), da.cumulative("t")):
+            result = getattr(obj, func)()
+            expected = [getattr(window, func)("t").item() for _, window in obj]
+            np.testing.assert_array_equal(result.values, expected)
+
+
+@requires_numbagg
+@pytest.mark.parametrize("center", [True, False])
+@pytest.mark.parametrize("name", ["sum", "mean"])
+@pytest.mark.parametrize("window", [4, 7])
+@pytest.mark.parametrize("min_periods", [None, 1])
+def test_rolling_window_larger_than_array_numbagg(
+    name: str, window: int, center: bool, min_periods: int | None
+) -> None:
+    # numbagg raises "window not in valid range" for windows larger than the array
+    da = DataArray([1.0, 2.0, 3.0], dims="x")
+    rolling = da.rolling(x=window, center=center, min_periods=min_periods)
+    with set_options(use_numbagg=True, use_bottleneck=False):
+        result = getattr(rolling, name)()
+    with set_options(use_numbagg=False, use_bottleneck=False):
+        expected = getattr(rolling, name)()
+    assert_identical(result, expected)
+
+
+@requires_numbagg
+@pytest.mark.parametrize("dim", ["x", "y"])
+@pytest.mark.parametrize("name", ["sum", "mean"])
+@pytest.mark.parametrize("window", [4, 7])
+def test_rolling_window_larger_than_array_numbagg_2d(
+    dim: str, name: str, window: int
+) -> None:
+    # the window is compared with the size of the rolled dimension, not the array size
+    da = DataArray(np.arange(6.0).reshape(2, 3), dims=("y", "x"))
+    rolling = da.rolling({dim: window}, min_periods=1)
+    with set_options(use_numbagg=True, use_bottleneck=False):
+        result = getattr(rolling, name)()
+    with set_options(use_numbagg=False, use_bottleneck=False):
+        expected = getattr(rolling, name)()
     assert_identical(result, expected)
 
 
@@ -68,6 +138,33 @@ class TestDataArrayRolling:
             expected = window_da.mean("time")
 
             np.testing.assert_allclose(actual.values, expected.values)
+
+    @pytest.mark.parametrize("name", ["argmin", "argmax"])
+    @pytest.mark.parametrize("center", [True, False])
+    @pytest.mark.parametrize("size", [1, 2, 3, 4, 10])
+    @pytest.mark.parametrize(
+        "backend",
+        [
+            "numpy",
+            pytest.param("bottleneck", marks=requires_bottleneck),
+            pytest.param("dask", marks=requires_dask),
+        ],
+    )
+    def test_rolling_argminmax_vs_iter(
+        self, name: str, center: bool, size: int, backend: str
+    ) -> None:
+        # GH11336: the index is relative to the part of the window within the array
+        da = DataArray([3.0, 1, 4, 1.5, 5, 9, 2, 6, 5.5, 3.5, 8, 7], dims="time")
+        rolling_obj = da.rolling(time=size, center=center, min_periods=1)
+        expected = [getattr(window, name)("time").item() for _, window in rolling_obj]
+
+        if backend == "dask":
+            rolling_obj = da.chunk(time=6).rolling(
+                time=size, center=center, min_periods=1
+            )
+        with set_options(use_bottleneck=backend != "numpy", use_numbagg=False):
+            actual = getattr(rolling_obj, name)()
+        np.testing.assert_array_equal(actual.values, expected)
 
     @pytest.mark.parametrize("da", (1,), indirect=True)
     def test_rolling_repr(self, da) -> None:
@@ -129,11 +226,11 @@ class TestDataArrayRolling:
         expected = getattr(bn, func_name)(
             da.values, window=window, axis=1, min_count=min_periods
         )
-        # index 0 is at the rightmost edge of the window
-        # need to reverse index here
-        # see GH #8541
+        # bottleneck counts from the rightmost edge of the window, xarray from the
+        # first value of the window within the array (GH #8541, GH #11336)
         if func_name in ["move_argmin", "move_argmax"]:
-            expected = window - 1 - expected
+            i = np.arange(da.sizes["time"])[:, np.newaxis]
+            expected = np.minimum(i, window - 1) - expected
 
         # Using assert_allclose because we get tiny (1e-17) differences in numbagg.
         np.testing.assert_allclose(actual.values, expected)
@@ -146,6 +243,17 @@ class TestDataArrayRolling:
         actual = getattr(rolling_obj, name)()["time"]
         # Using assert_allclose because we get tiny (1e-17) differences in numbagg.
         assert_allclose(actual, da["time"])
+
+    @requires_dask
+    @pytest.mark.parametrize("name", ("sum", "mean", "count"))
+    def test_rolling_dask_keeps_chunks(self, name) -> None:
+        # these reductions don't copy the windows, so dask doesn't need to split
+        # the chunks to limit the memory of the window views
+        da = DataArray(np.ones((40, 20)), dims=("x", "y")).chunk({"x": 10, "y": 10})
+        with set_options(use_bottleneck=False, use_numbagg=False):
+            actual = getattr(da.rolling(x=4), name)()
+        assert actual.chunksizes["y"] == da.chunksizes["y"]
+        assert len(actual.chunksizes["x"]) == len(da.chunksizes["x"])
 
     @requires_dask
     @pytest.mark.parametrize("name", ("mean", "count"))
@@ -323,6 +431,51 @@ class TestDataArrayRolling:
             result = da.to_dataset(name="var1").rolling(**kwarg).count()["var1"]
             assert_equal(result, expected)
 
+    @pytest.mark.parametrize("name", ("std", "var", "median"))
+    @pytest.mark.parametrize("center", (True, False))
+    @pytest.mark.parametrize("min_periods", (None, 1))
+    @pytest.mark.parametrize(
+        "windows, array_ndim",
+        (({"x": 3}, 1), ({"x": 3}, 2), ({"x": 3, "y": 2}, 2)),
+    )
+    def test_rolling_reduce_bool(
+        self,
+        name: str,
+        center: bool,
+        min_periods: int | None,
+        windows: dict[str, int],
+        array_ndim: int,
+        compute_backend: str | None,
+    ) -> None:
+        # booleans were promoted to object without bottleneck; centered
+        # bottleneck std/median also failed on multi-dimensional arrays
+        values = np.array(
+            [
+                [True, False, True, True, False, False],
+                [False, False, True, True, True, False],
+            ]
+        )
+        if array_ndim == 1:
+            da = DataArray(values[0], dims="x", attrs={"foo": "bar"})
+        else:
+            da = DataArray(values, dims=("y", "x"), attrs={"foo": "bar"})
+        kwargs: dict[str, Any] = dict(center=center, min_periods=min_periods)
+
+        actual = getattr(da.rolling(windows, **kwargs), name)(keep_attrs=True)
+        expected = getattr(da.astype(np.float64).rolling(windows, **kwargs), name)(
+            keep_attrs=True
+        )
+        assert actual.dtype == np.float64
+        # bottleneck's move_std is only accurate to about 1e-8 for floats
+        assert_allclose(actual, expected, atol=1e-7)
+        assert actual.attrs == expected.attrs
+
+        ds = da.to_dataset(name="a")
+        actual_ds = getattr(ds.rolling(windows, **kwargs), name)(keep_attrs=True)
+        assert actual_ds["a"].dtype == np.float64
+        assert_allclose(actual_ds["a"], expected, atol=1e-7)
+        assert actual_ds["a"].attrs == expected.attrs
+
     @pytest.mark.parametrize("da", (1,), indirect=True)
     @pytest.mark.parametrize("center", (True, False))
     @pytest.mark.parametrize("min_periods", (None, 1))
@@ -436,35 +589,13 @@ class TestDataArrayRolling:
         assert chunked_result.dtype == unchunked_result.dtype
 
     @requires_bottleneck
-    @requires_dask_ge_2024_11_0
+    @requires_dask
     @pytest.mark.parametrize(
-        "name, center, dtype",
-        [
-            pytest.param(
-                name,
-                center,
-                dtype,
-                marks=pytest.mark.skip(
-                    reason="centered bool bottleneck path fails for numpy-backed arrays"
-                )
-                if center and dtype is bool and name in ("std", "median")
-                else (),
-            )
-            for name in (
-                "sum",
-                "mean",
-                "std",
-                "var",
-                "min",
-                "max",
-                "median",
-                "argmin",
-                "argmax",
-            )
-            for center in (False, True)
-            for dtype in (bool, np.int8, np.int64)
-        ],
+        "name",
+        ("sum", "mean", "std", "var", "min", "max", "median", "argmin", "argmax"),
     )
+    @pytest.mark.parametrize("center", (False, True))
+    @pytest.mark.parametrize("dtype", (bool, np.int8, np.int64))
     def test_rolling_bottleneck_dask_dtype_matches_numpy(
         self, name, center, dtype
     ) -> None:
@@ -491,6 +622,21 @@ class TestDataArrayRolling:
         assert computed.dtype == expected.dtype
         assert_allclose(computed, expected)
 
+    @requires_bottleneck
+    @pytest.mark.parametrize("window", [3, 4, 8])
+    def test_rolling_bottleneck_vs_numpy(self, window: int, use_dask: bool) -> None:
+        # bottleneck failed for windows larger than the array, or with dask than its
+        # first chunk, and named the result after the dask array
+        da = DataArray(np.arange(7.0), dims="x")
+        if use_dask:
+            da = da.chunk(x=3)
+        rolling_obj = da.rolling(x=window, min_periods=1)
+        with set_options(use_bottleneck=False, use_numbagg=False):
+            expected = rolling_obj.max()
+        with set_options(use_bottleneck=True, use_numbagg=False):
+            actual = rolling_obj.max()
+        assert_identical(actual, expected)
+
     def test_rolling_mean_bool(self) -> None:
         bool_raster = DataArray(
             data=[0, 1, 1, 0, 1, 0],
@@ -504,6 +650,55 @@ class TestDataArrayRolling:
 
         result = bool_raster.rolling(x=3, center=True).mean()
         assert_allclose(result, expected)
+
+    @pytest.mark.parametrize(
+        "name", ("sum", "mean", "std", "var", "min", "max", "median")
+    )
+    @pytest.mark.parametrize("dtype", (bool, np.int8, np.int16, np.uint8, np.uint16))
+    @pytest.mark.parametrize("center", (True, False))
+    def test_rolling_reduce_small_dtype_float64(
+        self,
+        name: str,
+        dtype: type[np.generic | bool],
+        center: bool,
+        compute_backend: str | None,
+    ) -> None:
+        # the result was float32 or float64 depending on the compute backend
+        raw = np.array([3, 0, 7, 1, 1, 12, 5, 0, 9, 2])
+        da = DataArray(raw > 2 if dtype is bool else raw.astype(dtype), dims="x")
+
+        actual = getattr(da.rolling(x=5, center=center), name)()
+        expected = getattr(da.astype(np.float64).rolling(x=5, center=center), name)()
+        assert actual.dtype == np.float64
+        # bottleneck's move_std is only accurate to about 1e-8 for floats
+        assert_allclose(actual, expected, atol=1e-7)
+
+        ds = da.to_dataset(name="a")
+        actual_ds = getattr(ds.rolling(x=5, center=center), name)()
+        assert actual_ds["a"].dtype == np.float64
+        assert_allclose(actual_ds["a"], expected, atol=1e-7)
+
+    @pytest.mark.parametrize("center", (True, False))
+    def test_rolling_small_int_precision(
+        self, center: bool, compute_backend: str | None
+    ) -> None:
+        # numbagg reduced int16 as float32, which cannot hold the sum exactly
+        data = np.array([32767, 32767, 32767, 1] * 300, dtype="int16")
+        rolling_obj = DataArray(data, dims="x").rolling(x=1001, center=center)
+        # the last complete window is data[-1001:], whether centered or not
+        actual_sum = rolling_obj.sum().dropna("x")[-1]
+        actual_mean = rolling_obj.mean().dropna("x")[-1]
+        assert actual_sum.dtype == actual_mean.dtype == np.float64
+        assert actual_sum.item() == 24575501
+        assert actual_mean.item() == 24575501 / 1001
+
+        ds_rolling = (
+            DataArray(data, dims="x")
+            .to_dataset(name="a")
+            .rolling(x=1001, center=center)
+        )
+        assert ds_rolling.sum().dropna("x")["a"][-1].item() == 24575501
+        assert ds_rolling.mean().dropna("x")["a"][-1].item() == 24575501 / 1001
 
     @pytest.mark.parametrize("func", ["mean", "sum", "std"])
     def test_rolling_keepdims_warns(self, func) -> None:
@@ -678,7 +873,7 @@ class TestDatasetRolling:
         ):
             ds.rolling(foo=2)
 
-    @requires_dask_ge_2024_11_0
+    @requires_dask
     def test_rolling_construct_automatic_rechunk(self):
         da = dask_array_api
 
@@ -944,12 +1139,12 @@ class TestDatasetRolling:
     @pytest.mark.parametrize("ds", (2,), indirect=True)
     @pytest.mark.parametrize("name", ("mean", "max"))
     def test_raise_no_warning_dask_rolling_assert_close(self, ds, name) -> None:
-        """
+        """Test that no warning is raised by assert_allclose on rolling dask data.
+
         This is a puzzle — I can't easily find the source of the warning. It
         requires `assert_allclose` to be run, for the `ds` param to be 2, and is
         different for `mean` and `max`. `sum` raises no warning.
         """
-
         ds = ds.chunk({"x": 4})
 
         rolling_obj = ds.rolling(time=4, x=3)

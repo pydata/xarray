@@ -4,8 +4,8 @@ kernelspec:
   name: python3
 ---
 
-```{eval-rst}
-.. currentmodule:: xarray
+```{currentmodule} xarray
+
 ```
 
 (groupby)=
@@ -315,6 +315,29 @@ from xarray.groupers import UniqueGrouper
 da.groupby(["lat", "lon"]).sum()
 ```
 
+When grouping by multiple variables, combinations that are not present in the
+data may also be included. To group only by observed combinations, you can
+combine the variables into a `PandasMultiIndex`:
+
+```{code-cell}
+import numpy as np
+import xarray as xr
+from xarray.indexes import PandasMultiIndex
+
+xdata = xr.DataArray(
+    np.ones((4, 2)),
+    coords={
+        "y": [0, 1, 2, 3],
+        "y1": ("y", [1, 1, 2, 2]),
+        "y2": ("y", [1, 1, 2, 2]),
+    },
+    dims=["y", "x"],
+)
+
+xdata = xdata.set_xindex(["y1", "y2"], PandasMultiIndex)
+xdata.groupby("y").mean()
+```
+
 The above is sugar for using `UniqueGrouper` objects directly:
 
 ```{code-cell}
@@ -339,7 +362,7 @@ See {ref}`resampling`.
 
 Shuffling is a generalization of sorting a DataArray or Dataset by another DataArray, named `label` for example, that follows from the idea of grouping by `label`.
 Shuffling reorders the DataArray or the DataArrays in a Dataset such that all members of a group occur sequentially. For example,
-Shuffle the object using either {py:class}`DatasetGroupBy` or {py:class}`DataArrayGroupBy` as appropriate.
+Shuffle the object using either {py:class}`~xarray.core.groupby.DatasetGroupBy` or {py:class}`~xarray.core.groupby.DataArrayGroupBy` as appropriate.
 
 ```{code-cell}
 da = xr.DataArray(
@@ -351,6 +374,6 @@ da.groupby("label").shuffle_to_chunks()
 ```
 
 For chunked array types (e.g. dask or cubed), shuffle may result in a more optimized communication pattern when compared to direct indexing by the appropriate indexer.
-Shuffling also makes GroupBy operations on chunked arrays an embarrassingly parallel problem, and may significantly improve workloads that use {py:meth}`DatasetGroupBy.map` or {py:meth}`DataArrayGroupBy.map`.
+Shuffling also makes GroupBy operations on chunked arrays an embarrassingly parallel problem, and may significantly improve workloads that use {py:meth}`DatasetGroupBy.map <xarray.core.groupby.DatasetGroupBy.map>` or {py:meth}`DataArrayGroupBy.map <xarray.core.groupby.DataArrayGroupBy.map>`.
 
 [grouper design]: https://github.com/pydata/xarray/blob/main/design_notes/grouper_objects.md

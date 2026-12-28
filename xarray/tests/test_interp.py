@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import contextlib
 from itertools import combinations, permutations, product
-from typing import cast, get_args
+from typing import Any, cast, get_args
 
 import numpy as np
 import pandas as pd
 import pytest
 
 import xarray as xr
+from xarray.backends.common import BackendArray
 from xarray.coding.cftimeindex import _parse_array_of_cftime_strings
+from xarray.core import indexing
 from xarray.core.types import (
     Interp1dOptions,
     InterpnOptions,
@@ -25,7 +27,6 @@ from xarray.tests import (
     requires_cftime,
     requires_dask,
     requires_scipy,
-    requires_scipy_ge_1_13,
 )
 from xarray.tests.test_dataset import create_test_data
 
@@ -33,6 +34,33 @@ with contextlib.suppress(ImportError):
     import scipy
 
 ALL_1D = get_args(Interp1dOptions) + get_args(InterpolantOptions)
+
+
+@requires_scipy
+@pytest.mark.parametrize(
+    "indexers",
+    [
+        pytest.param({"z": [0.5]}, id="nan_value"),
+        pytest.param({"z": [-1.0, 0.5]}, id="nan_slice"),
+    ],
+)
+def test_interpn_slinear_nan(indexers: dict[str, Any], use_dask: bool) -> None:
+    # scipy's spline solver for "slinear" rejects any NaN, e.g. from interpolating
+    # out of bounds along an independent dimension first
+    source = xr.DataArray(
+        np.arange(27.0).reshape(3, 3, 3),
+        dims=("z", "x", "y"),
+        coords={dim: np.arange(3.0) for dim in ("z", "x", "y")},
+    )
+    source[0, 0, 0] = np.nan
+    if use_dask:
+        source = source.chunk(z=1)
+    points = xr.DataArray([0.5, 1.5], dims="points")
+    indexers = {**indexers, "x": points, "y": points}
+
+    actual = source.interp(indexers, method="slinear")
+    expected = source.interp(indexers, method="linear")
+    assert_allclose(actual, expected)
 
 
 def get_example_data(case: int) -> xr.DataArray:
@@ -178,11 +206,7 @@ def test_interpolate_1d_methods(method: InterpOptions) -> None:
     (
         (False, "linear"),
         (False, "akima"),
-        pytest.param(
-            False,
-            "makima",
-            marks=requires_scipy_ge_1_13,
-        ),
+        (False, "makima"),
         pytest.param(
             True,
             "linear",
@@ -233,6 +257,7 @@ def test_interpolate_vectorize(use_dask: bool, method: InterpOptions) -> None:
 
     if use_dask:
         da = da.chunk({"y": 5})
+    da_in_memory = da.compute()
 
     # xdest is 1d but has different dimension
     xdest = xr.DataArray(
@@ -241,17 +266,17 @@ def test_interpolate_vectorize(use_dask: bool, method: InterpOptions) -> None:
         coords={"z": np.random.randn(30), "z2": ("z", np.random.randn(30))},
     )
 
-    actual = da.interp(x=xdest, method=method)
+    actual = da.interp(x=xdest, method=method).compute()
 
     expected = xr.DataArray(
-        func(da, "x", xdest, method),
+        func(da_in_memory, "x", xdest, method),
         dims=["z", "y"],
         coords={
             "z": xdest["z"],
             "z2": xdest["z2"],
             "y": da["y"],
             "x": ("z", xdest.values),
-            "x2": ("z", func(da["x2"], "x", xdest, method)),
+            "x2": ("z", func(da_in_memory["x2"], "x", xdest, method)),
         },
     )
     assert_allclose(actual, expected.transpose("z", "y", transpose_coords=True))
@@ -267,18 +292,18 @@ def test_interpolate_vectorize(use_dask: bool, method: InterpOptions) -> None:
         },
     )
 
-    actual = da.interp(x=xdest, method=method)
+    actual = da.interp(x=xdest, method=method).compute()
 
     expected = xr.DataArray(
-        func(da, "x", xdest, method),
+        func(da_in_memory, "x", xdest, method),
         dims=["z", "w", "y"],
         coords={
             "z": xdest["z"],
             "w": xdest["w"],
             "z2": xdest["z2"],
-            "y": da["y"],
+            "y": da_in_memory["y"],
             "x": (("z", "w"), xdest.data),
-            "x2": (("z", "w"), func(da["x2"], "x", xdest, method)),
+            "x2": (("z", "w"), func(da_in_memory["x2"], "x", xdest, method)),
         },
     )
     assert_allclose(actual, expected.transpose("z", "w", "y", transpose_coords=True))
@@ -396,7 +421,6 @@ def test_interpolate_nd_nd(method: InterpnOptions) -> None:
 @pytest.mark.filterwarnings("ignore:All-NaN slice")
 def test_interpolate_nd_with_nan() -> None:
     """Interpolate an array with an nd indexer and `NaN` values."""
-
     # Create indexer into `a` with dimensions (y, x)
     x = [0, 1, 2]
     y = [10, 20]
@@ -505,7 +529,15 @@ def test_errors(use_dask: bool) -> None:
         da = da.chunk()
 
     for method in ["spline"]:
-        with pytest.raises(ValueError), pytest.warns(PendingDeprecationWarning):
+        with (
+            pytest.raises(
+                ValueError, match="spline is not a vectorizeable interpolator"
+            ),
+            pytest.warns(
+                FutureWarning,
+                match="The 1d SplineInterpolator class is performing an incorrect calculation",
+            ),
+        ):
             da.interp(x=[0.5, 1.5], method=method)  # type: ignore[arg-type]
 
     # not sorted
@@ -576,6 +608,54 @@ def test_sorted() -> None:
 
 
 @requires_scipy
+@pytest.mark.parametrize("method", ["linear", "nearest", "cubic"])
+@pytest.mark.parametrize("vectorized", [False, True])
+def test_interp_sorted_coords_skip_sortby(
+    method: InterpOptions, vectorized: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # GH9758: increasing and strictly decreasing coordinates are not sorted
+    # with sortby, the result is the same as interpolating the sorted data
+    x = np.linspace(0, 1, 10)
+    y = np.linspace(0, 2, 8)[::-1]
+    da = xr.DataArray(
+        np.sin(x[:, np.newaxis] * 3) * np.cos(y),
+        dims=["x", "y"],
+        coords={"x": x, "y": y, "x2": ("x", x**2)},
+    )
+    x_new: list[float] | xr.DataArray = [0.05, 0.5, 0.95]
+    y_new: list[float] | xr.DataArray = [0.1, 1.0, 1.9]
+    if vectorized:
+        x_new = xr.DataArray(x_new, dims="p")
+        y_new = xr.DataArray(y_new, dims="p")
+    expected = da.sortby(["x", "y"]).interp(
+        x=x_new, y=y_new, method=method, assume_sorted=True
+    )
+
+    def fail(*args, **kwargs):
+        raise AssertionError("sortby should not be called")
+
+    monkeypatch.setattr(xr.Dataset, "sortby", fail)
+    actual = da.interp(x=x_new, y=y_new, method=method)
+    assert_identical(actual, expected)
+
+
+@requires_scipy
+def test_interp_decreasing_coord_with_ties_uses_sortby() -> None:
+    # GH9758: reversing a decreasing coordinate with ties would put the tied
+    # values in the opposite order to sortby's stable sort, which changes the
+    # result of methods that accept repeated points
+    da = xr.DataArray(
+        [30.0, 21.0, 22.0, 15.0, 10.0],
+        dims="x",
+        coords={"x": [4.0, 3.0, 3.0, 2.0, 1.0]},
+    )
+    x_new = [1.5, 3.0, 3.5]
+    expected = da.sortby("x").interp(x=x_new, method="krogh", assume_sorted=True)
+    actual = da.interp(x=x_new, method="krogh")
+    assert_identical(actual, expected)
+
+
+@requires_scipy
 def test_dimension_wo_coords() -> None:
     da = xr.DataArray(
         np.arange(12).reshape(3, 4), dims=["x", "y"], coords={"y": [0, 1, 2, 3]}
@@ -617,8 +697,7 @@ def test_dataset() -> None:
 @requires_scipy
 @pytest.mark.parametrize("case", [pytest.param(0, id="2D"), pytest.param(3, id="3D")])
 def test_interpolate_dimorder(case: int) -> None:
-    """Make sure the resultant dimension order is consistent with .sel()"""
-
+    """Make sure the resultant dimension order is consistent with .sel()."""
     da = get_example_data(case)
 
     new_x = xr.DataArray([0, 1, 2], dims="x")
@@ -844,6 +923,75 @@ def test_datetime_interp_noerror() -> None:
     a.interp(x=xi, time=xi.time)  # should not raise an error
 
 
+@requires_scipy
+@pytest.mark.parametrize("src_unit", ["s", "ms", "us", "ns"])
+@pytest.mark.parametrize("tgt_unit", ["s", "ms", "us", "ns"])
+def test_datetime_mismatched_units(src_unit, tgt_unit) -> None:
+    # GH#11946
+    src = pd.date_range("2000-01-01", periods=10, freq="6h").as_unit(src_unit)
+    tgt = pd.date_range("2000-01-01T03", periods=3, freq="12h").as_unit(tgt_unit)
+    da = xr.DataArray(np.arange(10.0), coords={"time": src}, dims="time")
+    expected = xr.DataArray([0.5, 2.5, 4.5], coords={"time": tgt}, dims="time")
+
+    actual = da.interp(time=tgt)
+    assert_allclose(actual, expected)
+
+    actual_extrap = da.interp(time=tgt, kwargs={"fill_value": "extrapolate"})
+    assert_allclose(actual_extrap, expected)
+
+
+@requires_scipy
+def test_timedelta_mismatched_units() -> None:
+    # GH#11946
+    src = pd.timedelta_range("0h", periods=10, freq="6h").as_unit("s")
+    tgt = pd.timedelta_range("3h", periods=3, freq="12h").as_unit("ns")
+    da = xr.DataArray(np.arange(10.0), coords={"time": src}, dims="time")
+    expected = xr.DataArray([0.5, 2.5, 4.5], coords={"time": tgt}, dims="time")
+
+    actual = da.interp(time=tgt)
+    assert_allclose(actual, expected)
+
+
+@requires_scipy
+def test_datetime_mismatched_units_nd_and_dataset() -> None:
+    # GH#11946
+    src = pd.date_range("2000-01-01", periods=10, freq="6h").as_unit("us")
+    tgt = pd.date_range("2000-01-01T03", periods=3, freq="12h").as_unit("ns")
+    da = xr.DataArray(
+        np.arange(20.0).reshape(10, 2),
+        coords={"time": src, "x": [0.0, 1.0]},
+        dims=("time", "x"),
+    )
+
+    tgt_da = xr.DataArray(tgt, dims="p")
+    x_da = xr.DataArray([0.5, 0.5, 0.5], dims="p")
+    actual_nd = da.interp(time=tgt_da, x=x_da)
+    expected_nd = xr.DataArray(
+        [1.5, 5.5, 9.5],
+        coords={"p": tgt, "time": ("p", tgt), "x": ("p", [0.5, 0.5, 0.5])},
+        dims="p",
+    )
+    assert_allclose(actual_nd, expected_nd)
+
+    ds = xr.Dataset({"a": da})
+    actual_ds = ds.interp(time=tgt)
+    expected_ds = xr.Dataset(
+        {
+            "a": xr.DataArray(
+                [[1.0, 2.0], [5.0, 6.0], [9.0, 10.0]],
+                coords={"time": tgt, "x": [0.0, 1.0]},
+                dims=("time", "x"),
+            )
+        }
+    )
+    assert_allclose(actual_ds, expected_ds)
+
+    other = xr.DataArray(np.zeros(3), coords={"time": tgt}, dims="time")
+    actual_like = da.isel(x=0, drop=True).interp_like(other)
+    expected_like = xr.DataArray([1.0, 5.0, 9.0], coords={"time": tgt}, dims="time")
+    assert_allclose(actual_like, expected_like)
+
+
 @requires_cftime
 @requires_scipy
 def test_3641() -> None:
@@ -892,11 +1040,10 @@ def test_decompose(method: InterpOptions) -> None:
 def test_interpolate_chunk_1d(
     method: InterpOptions, data_ndim, interp_ndim, nscalar, chunked: bool
 ) -> None:
-    """Interpolate nd array with multiple independent indexers
+    """Interpolate nd array with multiple independent indexers.
 
     It should do a series of 1d interpolation
     """
-
     # 3d non chunked data
     x = np.linspace(0, 1, 6)
     y = np.linspace(2, 4, 7)
@@ -1003,7 +1150,7 @@ def test_interpolate_chunk_advanced(method: InterpOptions) -> None:
 
 @requires_scipy
 def test_interp1d_bounds_error() -> None:
-    """Ensure exception on bounds error is raised if requested"""
+    """Ensure exception on bounds error is raised if requested."""
     da = xr.DataArray(
         np.sin(0.3 * np.arange(4)),
         [("time", np.arange(4))],
@@ -1041,7 +1188,7 @@ def test_coord_attrs(
 
 @requires_scipy
 def test_interp1d_complex_out_of_bounds() -> None:
-    """Ensure complex nans are used by default"""
+    """Ensure complex nans are used by default."""
     da = xr.DataArray(
         np.exp(0.3j * np.arange(4)),
         [("time", np.arange(4))],
@@ -1252,3 +1399,68 @@ def test_dataset_interp_datetime_dask() -> None:
     computed = result.compute()
     expected_time = np.datetime64("2024-01-01") + np.timedelta64(3, "D")
     np.testing.assert_equal(computed["time"].values[0, 0], expected_time)
+
+
+@requires_scipy
+@pytest.mark.parametrize("method", ["linear", "nearest", "cubic"])
+def test_interp_empty_new_coords(method) -> None:
+    da = xr.DataArray(np.arange(5.0), dims="x", coords={"x": np.arange(5)})
+    actual = da.interp(x=np.array([], dtype=float), method=method)
+    expected = xr.DataArray(
+        np.array([], dtype=float), dims="x", coords={"x": np.array([], dtype=float)}
+    )
+    assert_identical(actual, expected)
+
+
+@requires_scipy
+def test_interp_vectorized_empty_dim(use_dask: bool) -> None:
+    # the new coordinates vary along the empty dimension "t"
+    da = xr.DataArray(
+        np.zeros((0, 3, 5)),
+        dims=("t", "r", "z"),
+        coords={"z": np.linspace(0, 1, 5)},
+    )
+    if use_dask:
+        da = da.chunk()
+    new_z = xr.DataArray(np.array([], dtype=float), dims="t")
+    actual = da.interp(z=new_z)
+    expected = xr.DataArray(np.zeros((0, 3)), dims=("t", "r"), coords={"z": new_z})
+    assert_identical(actual.compute(), expected)
+
+
+class RecordingBackendArray(BackendArray):
+    """Backend array that records the indexers it receives."""
+
+    def __init__(self, data: np.ndarray) -> None:
+        self.data = data
+        self.shape = data.shape
+        self.dtype = data.dtype
+        self.keys: list[indexing.ExplicitIndexer] = []
+
+    def __getitem__(self, key: indexing.ExplicitIndexer) -> np.ndarray:
+        self.keys.append(key)
+        return indexing.explicit_indexing_adapter(
+            key, self.shape, indexing.IndexingSupport.BASIC, self.data.__getitem__
+        )
+
+
+@requires_scipy
+@pytest.mark.parametrize("method", ["linear", "cubic"])
+def test_interp_lazy_backend_array(method: InterpOptions) -> None:
+    # transposing a lazily loaded array before subsetting it turns the subset into
+    # a vectorized indexer over every element, which is very slow (GH12136)
+    data = np.arange(90.0).reshape(5, 6, 3)
+    backend_array = RecordingBackendArray(data)
+    coords = {"x": np.arange(5), "y": np.arange(6)}
+    lazy = xr.DataArray(
+        indexing.LazilyIndexedArray(backend_array), dims=("x", "y", "z"), coords=coords
+    )
+    expected = xr.DataArray(data, dims=("x", "y", "z"), coords=coords).interp(
+        x=[0.5, 1.5], y=[1.5, 2.5], method=method
+    )
+    actual = lazy.interp(x=[0.5, 1.5], y=[1.5, 2.5], method=method)
+    assert_allclose(actual, expected)
+    assert backend_array.keys
+    assert not any(
+        isinstance(key, indexing.VectorizedIndexer) for key in backend_array.keys
+    )

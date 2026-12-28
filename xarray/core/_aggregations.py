@@ -9,8 +9,9 @@ from typing import TYPE_CHECKING, Any
 
 from xarray.core import duck_array_ops
 from xarray.core.options import OPTIONS
-from xarray.core.types import Dims, Self
+from xarray.core.types import Self
 from xarray.core.utils import contains_only_chunked_or_numpy, module_available
+from xarray.namedarray._typing import DimsLike
 
 if TYPE_CHECKING:
     from xarray.core.coordinates import DatasetCoordinates
@@ -26,7 +27,7 @@ class DataTreeAggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -37,13 +38,12 @@ class DataTreeAggregations:
 
     def count(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``count`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``count`` along some dimension(s).
 
         Parameters
         ----------
@@ -116,13 +116,12 @@ class DataTreeAggregations:
 
     def all(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``all`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``all`` along some dimension(s).
 
         Parameters
         ----------
@@ -200,13 +199,12 @@ class DataTreeAggregations:
 
     def any(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``any`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``any`` along some dimension(s).
 
         Parameters
         ----------
@@ -284,14 +282,13 @@ class DataTreeAggregations:
 
     def max(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``max`` (i.e., maximum) along some dimension(s).
+        """Reduce this DataTree's data by applying ``max`` (i.e., maximum) along some dimension(s).
 
         Parameters
         ----------
@@ -379,14 +376,13 @@ class DataTreeAggregations:
 
     def min(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``min`` (i.e., minimum) along some dimension(s).
+        """Reduce this DataTree's data by applying ``min`` (i.e., minimum) along some dimension(s).
 
         Parameters
         ----------
@@ -474,14 +470,13 @@ class DataTreeAggregations:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``mean`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``mean`` along some dimension(s).
 
         Parameters
         ----------
@@ -573,15 +568,14 @@ class DataTreeAggregations:
 
     def prod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``prod`` (i.e., product) along some dimension(s).
+        """Reduce this DataTree's data by applying ``prod`` (i.e., product) along some dimension(s).
 
         Parameters
         ----------
@@ -689,15 +683,14 @@ class DataTreeAggregations:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``sum`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``sum`` along some dimension(s).
 
         Parameters
         ----------
@@ -805,15 +798,14 @@ class DataTreeAggregations:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
+        """Reduce this DataTree's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
 
         Parameters
         ----------
@@ -918,15 +910,14 @@ class DataTreeAggregations:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``var`` (i.e., variance) along some dimension(s).
+        """Reduce this DataTree's data by applying ``var`` (i.e., variance) along some dimension(s).
 
         Parameters
         ----------
@@ -1031,14 +1022,13 @@ class DataTreeAggregations:
 
     def median(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``median`` along some dimension(s).
+        """Reduce this DataTree's data by applying ``median`` along some dimension(s).
 
         Parameters
         ----------
@@ -1130,14 +1120,13 @@ class DataTreeAggregations:
 
     def cumsum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
+        """Reduce this DataTree's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
 
         Parameters
         ----------
@@ -1170,7 +1159,6 @@ class DataTreeAggregations:
         dask.array.cumsum
         Dataset.cumsum
         DataArray.cumsum
-        DataTree.cumulative
         :ref:`agg`
             User guide on reduction or aggregation operations.
 
@@ -1240,14 +1228,13 @@ class DataTreeAggregations:
 
     def cumprod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataTree's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
+        """Reduce this DataTree's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
 
         Parameters
         ----------
@@ -1280,7 +1267,6 @@ class DataTreeAggregations:
         dask.array.cumprod
         Dataset.cumprod
         DataArray.cumprod
-        DataTree.cumulative
         :ref:`agg`
             User guide on reduction or aggregation operations.
 
@@ -1355,7 +1341,7 @@ class DatasetAggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -1377,13 +1363,12 @@ class DatasetAggregations:
 
     def count(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``count`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``count`` along some dimension(s).
 
         Parameters
         ----------
@@ -1450,13 +1435,12 @@ class DatasetAggregations:
 
     def all(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``all`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``all`` along some dimension(s).
 
         Parameters
         ----------
@@ -1523,13 +1507,12 @@ class DatasetAggregations:
 
     def any(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``any`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``any`` along some dimension(s).
 
         Parameters
         ----------
@@ -1596,14 +1579,13 @@ class DatasetAggregations:
 
     def max(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``max`` (i.e., maximum) along some dimension(s).
+        """Reduce this Dataset's data by applying ``max`` (i.e., maximum) along some dimension(s).
 
         Parameters
         ----------
@@ -1684,14 +1666,13 @@ class DatasetAggregations:
 
     def min(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``min`` (i.e., minimum) along some dimension(s).
+        """Reduce this Dataset's data by applying ``min`` (i.e., minimum) along some dimension(s).
 
         Parameters
         ----------
@@ -1772,14 +1753,13 @@ class DatasetAggregations:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``mean`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``mean`` along some dimension(s).
 
         Parameters
         ----------
@@ -1864,15 +1844,14 @@ class DatasetAggregations:
 
     def prod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``prod`` (i.e., product) along some dimension(s).
+        """Reduce this Dataset's data by applying ``prod`` (i.e., product) along some dimension(s).
 
         Parameters
         ----------
@@ -1972,15 +1951,14 @@ class DatasetAggregations:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``sum`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``sum`` along some dimension(s).
 
         Parameters
         ----------
@@ -2080,15 +2058,14 @@ class DatasetAggregations:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
+        """Reduce this Dataset's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
 
         Parameters
         ----------
@@ -2185,15 +2162,14 @@ class DatasetAggregations:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``var`` (i.e., variance) along some dimension(s).
+        """Reduce this Dataset's data by applying ``var`` (i.e., variance) along some dimension(s).
 
         Parameters
         ----------
@@ -2290,14 +2266,13 @@ class DatasetAggregations:
 
     def median(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``median`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``median`` along some dimension(s).
 
         Parameters
         ----------
@@ -2382,14 +2357,13 @@ class DatasetAggregations:
 
     def cumsum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
+        """Reduce this Dataset's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
 
         Parameters
         ----------
@@ -2485,14 +2459,13 @@ class DatasetAggregations:
 
     def cumprod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this Dataset's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
+        """Reduce this Dataset's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
 
         Parameters
         ----------
@@ -2593,7 +2566,7 @@ class DataArrayAggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -2604,13 +2577,12 @@ class DataArrayAggregations:
 
     def count(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``count`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``count`` along some dimension(s).
 
         Parameters
         ----------
@@ -2671,13 +2643,12 @@ class DataArrayAggregations:
 
     def all(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``all`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``all`` along some dimension(s).
 
         Parameters
         ----------
@@ -2738,13 +2709,12 @@ class DataArrayAggregations:
 
     def any(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``any`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``any`` along some dimension(s).
 
         Parameters
         ----------
@@ -2805,14 +2775,13 @@ class DataArrayAggregations:
 
     def max(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``max`` (i.e., maximum) along some dimension(s).
+        """Reduce this DataArray's data by applying ``max`` (i.e., maximum) along some dimension(s).
 
         Parameters
         ----------
@@ -2885,14 +2854,13 @@ class DataArrayAggregations:
 
     def min(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``min`` (i.e., minimum) along some dimension(s).
+        """Reduce this DataArray's data by applying ``min`` (i.e., minimum) along some dimension(s).
 
         Parameters
         ----------
@@ -2965,14 +2933,13 @@ class DataArrayAggregations:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``mean`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``mean`` along some dimension(s).
 
         Parameters
         ----------
@@ -3049,15 +3016,14 @@ class DataArrayAggregations:
 
     def prod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``prod`` (i.e., product) along some dimension(s).
+        """Reduce this DataArray's data by applying ``prod`` (i.e., product) along some dimension(s).
 
         Parameters
         ----------
@@ -3147,15 +3113,14 @@ class DataArrayAggregations:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``sum`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``sum`` along some dimension(s).
 
         Parameters
         ----------
@@ -3245,15 +3210,14 @@ class DataArrayAggregations:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
+        """Reduce this DataArray's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
 
         Parameters
         ----------
@@ -3340,15 +3304,14 @@ class DataArrayAggregations:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``var`` (i.e., variance) along some dimension(s).
+        """Reduce this DataArray's data by applying ``var`` (i.e., variance) along some dimension(s).
 
         Parameters
         ----------
@@ -3435,14 +3398,13 @@ class DataArrayAggregations:
 
     def median(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``median`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``median`` along some dimension(s).
 
         Parameters
         ----------
@@ -3519,14 +3481,13 @@ class DataArrayAggregations:
 
     def cumsum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
+        """Reduce this DataArray's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
 
         Parameters
         ----------
@@ -3614,14 +3575,13 @@ class DataArrayAggregations:
 
     def cumprod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Self:
-        """
-        Reduce this DataArray's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
+        """Reduce this DataArray's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
 
         Parameters
         ----------
@@ -3714,7 +3674,7 @@ class DatasetGroupByAggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -3725,14 +3685,14 @@ class DatasetGroupByAggregations:
 
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         **kwargs: Any,
     ) -> Dataset:
         raise NotImplementedError()
 
     def _flox_scan(
         self,
-        dim: Dims,
+        dim: DimsLike,
         *,
         func: str,
         skipna: bool | None = None,
@@ -3743,13 +3703,12 @@ class DatasetGroupByAggregations:
 
     def count(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``count`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``count`` along some dimension(s).
 
         Parameters
         ----------
@@ -3808,10 +3767,10 @@ class DatasetGroupByAggregations:
             da       (time) float64 48B 1.0 2.0 3.0 0.0 2.0 nan
 
         >>> ds.groupby("labels").count()
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) int64 24B 1 2 2
         """
@@ -3840,13 +3799,12 @@ class DatasetGroupByAggregations:
 
     def all(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``all`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``all`` along some dimension(s).
 
         Parameters
         ----------
@@ -3905,10 +3863,10 @@ class DatasetGroupByAggregations:
             da       (time) bool 6B True True True True True False
 
         >>> ds.groupby("labels").all()
-        <xarray.Dataset> Size: 27B
+        <xarray.Dataset> Size: 51B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) bool 3B False True True
         """
@@ -3937,13 +3895,12 @@ class DatasetGroupByAggregations:
 
     def any(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``any`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``any`` along some dimension(s).
 
         Parameters
         ----------
@@ -4002,10 +3959,10 @@ class DatasetGroupByAggregations:
             da       (time) bool 6B True True True True True False
 
         >>> ds.groupby("labels").any()
-        <xarray.Dataset> Size: 27B
+        <xarray.Dataset> Size: 51B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) bool 3B True True True
         """
@@ -4034,14 +3991,13 @@ class DatasetGroupByAggregations:
 
     def max(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``max`` (i.e., maximum) along some dimension(s).
+        """Reduce this Dataset's data by applying ``max`` (i.e., maximum) along some dimension(s).
 
         Parameters
         ----------
@@ -4105,20 +4061,20 @@ class DatasetGroupByAggregations:
             da       (time) float64 48B 1.0 2.0 3.0 0.0 2.0 nan
 
         >>> ds.groupby("labels").max()
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B 1.0 2.0 3.0
 
         Use ``skipna`` to control whether NaNs are ignored.
 
         >>> ds.groupby("labels").max(skipna=False)
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B nan 2.0 3.0
         """
@@ -4149,14 +4105,13 @@ class DatasetGroupByAggregations:
 
     def min(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``min`` (i.e., minimum) along some dimension(s).
+        """Reduce this Dataset's data by applying ``min`` (i.e., minimum) along some dimension(s).
 
         Parameters
         ----------
@@ -4220,20 +4175,20 @@ class DatasetGroupByAggregations:
             da       (time) float64 48B 1.0 2.0 3.0 0.0 2.0 nan
 
         >>> ds.groupby("labels").min()
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B 1.0 2.0 0.0
 
         Use ``skipna`` to control whether NaNs are ignored.
 
         >>> ds.groupby("labels").min(skipna=False)
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B nan 2.0 0.0
         """
@@ -4264,14 +4219,13 @@ class DatasetGroupByAggregations:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``mean`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``mean`` along some dimension(s).
 
         Parameters
         ----------
@@ -4337,20 +4291,20 @@ class DatasetGroupByAggregations:
             da       (time) float64 48B 1.0 2.0 3.0 0.0 2.0 nan
 
         >>> ds.groupby("labels").mean()
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B 1.0 2.0 1.5
 
         Use ``skipna`` to control whether NaNs are ignored.
 
         >>> ds.groupby("labels").mean(skipna=False)
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B nan 2.0 1.5
         """
@@ -4381,15 +4335,14 @@ class DatasetGroupByAggregations:
 
     def prod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``prod`` (i.e., product) along some dimension(s).
+        """Reduce this Dataset's data by applying ``prod`` (i.e., product) along some dimension(s).
 
         Parameters
         ----------
@@ -4461,30 +4414,30 @@ class DatasetGroupByAggregations:
             da       (time) float64 48B 1.0 2.0 3.0 0.0 2.0 nan
 
         >>> ds.groupby("labels").prod()
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B 1.0 4.0 0.0
 
         Use ``skipna`` to control whether NaNs are ignored.
 
         >>> ds.groupby("labels").prod(skipna=False)
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B nan 4.0 0.0
 
         Specify ``min_count`` for finer control over when NaNs are ignored.
 
         >>> ds.groupby("labels").prod(skipna=True, min_count=2)
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B nan 4.0 0.0
         """
@@ -4517,15 +4470,14 @@ class DatasetGroupByAggregations:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``sum`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``sum`` along some dimension(s).
 
         Parameters
         ----------
@@ -4597,30 +4549,30 @@ class DatasetGroupByAggregations:
             da       (time) float64 48B 1.0 2.0 3.0 0.0 2.0 nan
 
         >>> ds.groupby("labels").sum()
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B 1.0 4.0 3.0
 
         Use ``skipna`` to control whether NaNs are ignored.
 
         >>> ds.groupby("labels").sum(skipna=False)
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B nan 4.0 3.0
 
         Specify ``min_count`` for finer control over when NaNs are ignored.
 
         >>> ds.groupby("labels").sum(skipna=True, min_count=2)
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B nan 4.0 3.0
         """
@@ -4653,15 +4605,14 @@ class DatasetGroupByAggregations:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
+        """Reduce this Dataset's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
 
         Parameters
         ----------
@@ -4730,30 +4681,30 @@ class DatasetGroupByAggregations:
             da       (time) float64 48B 1.0 2.0 3.0 0.0 2.0 nan
 
         >>> ds.groupby("labels").std()
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B 0.0 0.0 1.5
 
         Use ``skipna`` to control whether NaNs are ignored.
 
         >>> ds.groupby("labels").std(skipna=False)
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B nan 0.0 1.5
 
         Specify ``ddof=1`` for an unbiased estimate.
 
         >>> ds.groupby("labels").std(skipna=True, ddof=1)
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B nan 0.0 2.121
         """
@@ -4786,15 +4737,14 @@ class DatasetGroupByAggregations:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``var`` (i.e., variance) along some dimension(s).
+        """Reduce this Dataset's data by applying ``var`` (i.e., variance) along some dimension(s).
 
         Parameters
         ----------
@@ -4863,30 +4813,30 @@ class DatasetGroupByAggregations:
             da       (time) float64 48B 1.0 2.0 3.0 0.0 2.0 nan
 
         >>> ds.groupby("labels").var()
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B 0.0 0.0 2.25
 
         Use ``skipna`` to control whether NaNs are ignored.
 
         >>> ds.groupby("labels").var(skipna=False)
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B nan 0.0 2.25
 
         Specify ``ddof=1`` for an unbiased estimate.
 
         >>> ds.groupby("labels").var(skipna=True, ddof=1)
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B nan 0.0 4.5
         """
@@ -4919,14 +4869,13 @@ class DatasetGroupByAggregations:
 
     def median(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``median`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``median`` along some dimension(s).
 
         Parameters
         ----------
@@ -4992,27 +4941,26 @@ class DatasetGroupByAggregations:
             da       (time) float64 48B 1.0 2.0 3.0 0.0 2.0 nan
 
         >>> ds.groupby("labels").median()
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B 1.0 2.0 1.5
 
         Use ``skipna`` to control whether NaNs are ignored.
 
         >>> ds.groupby("labels").median(skipna=False)
-        <xarray.Dataset> Size: 48B
+        <xarray.Dataset> Size: 72B
         Dimensions:  (labels: 3)
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         Data variables:
             da       (labels) float64 24B nan 2.0 1.5
         """
         if (
             flox_available
             and OPTIONS["use_flox"]
-            and module_available("flox", minversion="0.9.2")
             and contains_only_chunked_or_numpy(self._obj)
         ):
             kwargs.setdefault("method", "blockwise")
@@ -5038,14 +4986,13 @@ class DatasetGroupByAggregations:
 
     def cumsum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
+        """Reduce this Dataset's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
 
         Parameters
         ----------
@@ -5163,14 +5110,13 @@ class DatasetGroupByAggregations:
 
     def cumprod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
+        """Reduce this Dataset's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
 
         Parameters
         ----------
@@ -5277,7 +5223,7 @@ class DatasetResampleAggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -5288,14 +5234,14 @@ class DatasetResampleAggregations:
 
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         **kwargs: Any,
     ) -> Dataset:
         raise NotImplementedError()
 
     def _flox_scan(
         self,
-        dim: Dims,
+        dim: DimsLike,
         *,
         func: str,
         skipna: bool | None = None,
@@ -5306,13 +5252,12 @@ class DatasetResampleAggregations:
 
     def count(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``count`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``count`` along some dimension(s).
 
         Parameters
         ----------
@@ -5403,13 +5348,12 @@ class DatasetResampleAggregations:
 
     def all(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``all`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``all`` along some dimension(s).
 
         Parameters
         ----------
@@ -5500,13 +5444,12 @@ class DatasetResampleAggregations:
 
     def any(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``any`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``any`` along some dimension(s).
 
         Parameters
         ----------
@@ -5597,14 +5540,13 @@ class DatasetResampleAggregations:
 
     def max(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``max`` (i.e., maximum) along some dimension(s).
+        """Reduce this Dataset's data by applying ``max`` (i.e., maximum) along some dimension(s).
 
         Parameters
         ----------
@@ -5712,14 +5654,13 @@ class DatasetResampleAggregations:
 
     def min(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``min`` (i.e., minimum) along some dimension(s).
+        """Reduce this Dataset's data by applying ``min`` (i.e., minimum) along some dimension(s).
 
         Parameters
         ----------
@@ -5827,14 +5768,13 @@ class DatasetResampleAggregations:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``mean`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``mean`` along some dimension(s).
 
         Parameters
         ----------
@@ -5944,15 +5884,14 @@ class DatasetResampleAggregations:
 
     def prod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``prod`` (i.e., product) along some dimension(s).
+        """Reduce this Dataset's data by applying ``prod`` (i.e., product) along some dimension(s).
 
         Parameters
         ----------
@@ -6080,15 +6019,14 @@ class DatasetResampleAggregations:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``sum`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``sum`` along some dimension(s).
 
         Parameters
         ----------
@@ -6216,15 +6154,14 @@ class DatasetResampleAggregations:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
+        """Reduce this Dataset's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
 
         Parameters
         ----------
@@ -6349,15 +6286,14 @@ class DatasetResampleAggregations:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``var`` (i.e., variance) along some dimension(s).
+        """Reduce this Dataset's data by applying ``var`` (i.e., variance) along some dimension(s).
 
         Parameters
         ----------
@@ -6482,14 +6418,13 @@ class DatasetResampleAggregations:
 
     def median(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``median`` along some dimension(s).
+        """Reduce this Dataset's data by applying ``median`` along some dimension(s).
 
         Parameters
         ----------
@@ -6575,7 +6510,6 @@ class DatasetResampleAggregations:
         if (
             flox_available
             and OPTIONS["use_flox"]
-            and module_available("flox", minversion="0.9.2")
             and contains_only_chunked_or_numpy(self._obj)
         ):
             kwargs.setdefault("method", "blockwise")
@@ -6601,14 +6535,13 @@ class DatasetResampleAggregations:
 
     def cumsum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
+        """Reduce this Dataset's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
 
         Parameters
         ----------
@@ -6726,14 +6659,13 @@ class DatasetResampleAggregations:
 
     def cumprod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> Dataset:
-        """
-        Reduce this Dataset's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
+        """Reduce this Dataset's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
 
         Parameters
         ----------
@@ -6840,7 +6772,7 @@ class DataArrayGroupByAggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -6851,14 +6783,14 @@ class DataArrayGroupByAggregations:
 
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         **kwargs: Any,
     ) -> DataArray:
         raise NotImplementedError()
 
     def _flox_scan(
         self,
-        dim: Dims,
+        dim: DimsLike,
         *,
         func: str,
         skipna: bool | None = None,
@@ -6869,13 +6801,12 @@ class DataArrayGroupByAggregations:
 
     def count(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``count`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``count`` along some dimension(s).
 
         Parameters
         ----------
@@ -6934,7 +6865,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([1, 2, 2])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         """
         if (
             flox_available
@@ -6959,13 +6890,12 @@ class DataArrayGroupByAggregations:
 
     def all(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``all`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``all`` along some dimension(s).
 
         Parameters
         ----------
@@ -7024,7 +6954,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 3B
         array([False,  True,  True])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         """
         if (
             flox_available
@@ -7049,13 +6979,12 @@ class DataArrayGroupByAggregations:
 
     def any(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``any`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``any`` along some dimension(s).
 
         Parameters
         ----------
@@ -7114,7 +7043,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 3B
         array([ True,  True,  True])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         """
         if (
             flox_available
@@ -7139,14 +7068,13 @@ class DataArrayGroupByAggregations:
 
     def max(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``max`` (i.e., maximum) along some dimension(s).
+        """Reduce this DataArray's data by applying ``max`` (i.e., maximum) along some dimension(s).
 
         Parameters
         ----------
@@ -7210,7 +7138,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([1., 2., 3.])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
 
         Use ``skipna`` to control whether NaNs are ignored.
 
@@ -7218,7 +7146,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([nan,  2.,  3.])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         """
         if (
             flox_available
@@ -7245,14 +7173,13 @@ class DataArrayGroupByAggregations:
 
     def min(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``min`` (i.e., minimum) along some dimension(s).
+        """Reduce this DataArray's data by applying ``min`` (i.e., minimum) along some dimension(s).
 
         Parameters
         ----------
@@ -7316,7 +7243,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([1., 2., 0.])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
 
         Use ``skipna`` to control whether NaNs are ignored.
 
@@ -7324,7 +7251,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([nan,  2.,  0.])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         """
         if (
             flox_available
@@ -7351,14 +7278,13 @@ class DataArrayGroupByAggregations:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``mean`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``mean`` along some dimension(s).
 
         Parameters
         ----------
@@ -7424,7 +7350,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([1. , 2. , 1.5])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
 
         Use ``skipna`` to control whether NaNs are ignored.
 
@@ -7432,7 +7358,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([nan, 2. , 1.5])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         """
         if (
             flox_available
@@ -7459,15 +7385,14 @@ class DataArrayGroupByAggregations:
 
     def prod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``prod`` (i.e., product) along some dimension(s).
+        """Reduce this DataArray's data by applying ``prod`` (i.e., product) along some dimension(s).
 
         Parameters
         ----------
@@ -7539,7 +7464,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([1., 4., 0.])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
 
         Use ``skipna`` to control whether NaNs are ignored.
 
@@ -7547,7 +7472,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([nan,  4.,  0.])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
 
         Specify ``min_count`` for finer control over when NaNs are ignored.
 
@@ -7555,7 +7480,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([nan,  4.,  0.])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         """
         if (
             flox_available
@@ -7584,15 +7509,14 @@ class DataArrayGroupByAggregations:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``sum`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``sum`` along some dimension(s).
 
         Parameters
         ----------
@@ -7664,7 +7588,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([1., 4., 3.])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
 
         Use ``skipna`` to control whether NaNs are ignored.
 
@@ -7672,7 +7596,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([nan,  4.,  3.])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
 
         Specify ``min_count`` for finer control over when NaNs are ignored.
 
@@ -7680,7 +7604,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([nan,  4.,  3.])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         """
         if (
             flox_available
@@ -7709,15 +7633,14 @@ class DataArrayGroupByAggregations:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
+        """Reduce this DataArray's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
 
         Parameters
         ----------
@@ -7786,7 +7709,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([0. , 0. , 1.5])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
 
         Use ``skipna`` to control whether NaNs are ignored.
 
@@ -7794,7 +7717,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([nan, 0. , 1.5])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
 
         Specify ``ddof=1`` for an unbiased estimate.
 
@@ -7802,7 +7725,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([       nan, 0.        , 2.12132034])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         """
         if (
             flox_available
@@ -7831,15 +7754,14 @@ class DataArrayGroupByAggregations:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``var`` (i.e., variance) along some dimension(s).
+        """Reduce this DataArray's data by applying ``var`` (i.e., variance) along some dimension(s).
 
         Parameters
         ----------
@@ -7908,7 +7830,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([0.  , 0.  , 2.25])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
 
         Use ``skipna`` to control whether NaNs are ignored.
 
@@ -7916,7 +7838,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([ nan, 0.  , 2.25])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
 
         Specify ``ddof=1`` for an unbiased estimate.
 
@@ -7924,7 +7846,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([nan, 0. , 4.5])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         """
         if (
             flox_available
@@ -7953,14 +7875,13 @@ class DataArrayGroupByAggregations:
 
     def median(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``median`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``median`` along some dimension(s).
 
         Parameters
         ----------
@@ -8026,7 +7947,7 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([1. , 2. , 1.5])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
 
         Use ``skipna`` to control whether NaNs are ignored.
 
@@ -8034,12 +7955,11 @@ class DataArrayGroupByAggregations:
         <xarray.DataArray (labels: 3)> Size: 24B
         array([nan, 2. , 1.5])
         Coordinates:
-          * labels   (labels) object 24B 'a' 'b' 'c'
+          * labels   (labels) StringDType(na_object=nan) 48B 'a' 'b' 'c'
         """
         if (
             flox_available
             and OPTIONS["use_flox"]
-            and module_available("flox", minversion="0.9.2")
             and contains_only_chunked_or_numpy(self._obj)
         ):
             kwargs.setdefault("method", "blockwise")
@@ -8063,14 +7983,13 @@ class DataArrayGroupByAggregations:
 
     def cumsum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
+        """Reduce this DataArray's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
 
         Parameters
         ----------
@@ -8179,14 +8098,13 @@ class DataArrayGroupByAggregations:
 
     def cumprod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
+        """Reduce this DataArray's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
 
         Parameters
         ----------
@@ -8285,7 +8203,7 @@ class DataArrayResampleAggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -8296,14 +8214,14 @@ class DataArrayResampleAggregations:
 
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         **kwargs: Any,
     ) -> DataArray:
         raise NotImplementedError()
 
     def _flox_scan(
         self,
-        dim: Dims,
+        dim: DimsLike,
         *,
         func: str,
         skipna: bool | None = None,
@@ -8314,13 +8232,12 @@ class DataArrayResampleAggregations:
 
     def count(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``count`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``count`` along some dimension(s).
 
         Parameters
         ----------
@@ -8404,13 +8321,12 @@ class DataArrayResampleAggregations:
 
     def all(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``all`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``all`` along some dimension(s).
 
         Parameters
         ----------
@@ -8494,13 +8410,12 @@ class DataArrayResampleAggregations:
 
     def any(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``any`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``any`` along some dimension(s).
 
         Parameters
         ----------
@@ -8584,14 +8499,13 @@ class DataArrayResampleAggregations:
 
     def max(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``max`` (i.e., maximum) along some dimension(s).
+        """Reduce this DataArray's data by applying ``max`` (i.e., maximum) along some dimension(s).
 
         Parameters
         ----------
@@ -8690,14 +8604,13 @@ class DataArrayResampleAggregations:
 
     def min(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``min`` (i.e., minimum) along some dimension(s).
+        """Reduce this DataArray's data by applying ``min`` (i.e., minimum) along some dimension(s).
 
         Parameters
         ----------
@@ -8796,14 +8709,13 @@ class DataArrayResampleAggregations:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``mean`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``mean`` along some dimension(s).
 
         Parameters
         ----------
@@ -8904,15 +8816,14 @@ class DataArrayResampleAggregations:
 
     def prod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``prod`` (i.e., product) along some dimension(s).
+        """Reduce this DataArray's data by applying ``prod`` (i.e., product) along some dimension(s).
 
         Parameters
         ----------
@@ -9029,15 +8940,14 @@ class DataArrayResampleAggregations:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``sum`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``sum`` along some dimension(s).
 
         Parameters
         ----------
@@ -9154,15 +9064,14 @@ class DataArrayResampleAggregations:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
+        """Reduce this DataArray's data by applying ``std`` (i.e., standard deviation) along some dimension(s).
 
         Parameters
         ----------
@@ -9276,15 +9185,14 @@ class DataArrayResampleAggregations:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``var`` (i.e., variance) along some dimension(s).
+        """Reduce this DataArray's data by applying ``var`` (i.e., variance) along some dimension(s).
 
         Parameters
         ----------
@@ -9398,14 +9306,13 @@ class DataArrayResampleAggregations:
 
     def median(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``median`` along some dimension(s).
+        """Reduce this DataArray's data by applying ``median`` along some dimension(s).
 
         Parameters
         ----------
@@ -9484,7 +9391,6 @@ class DataArrayResampleAggregations:
         if (
             flox_available
             and OPTIONS["use_flox"]
-            and module_available("flox", minversion="0.9.2")
             and contains_only_chunked_or_numpy(self._obj)
         ):
             kwargs.setdefault("method", "blockwise")
@@ -9508,14 +9414,13 @@ class DataArrayResampleAggregations:
 
     def cumsum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
+        """Reduce this DataArray's data by applying ``cumsum`` (i.e., cumulative sum) along some dimension(s).
 
         Parameters
         ----------
@@ -9624,14 +9529,13 @@ class DataArrayResampleAggregations:
 
     def cumprod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """
-        Reduce this DataArray's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
+        """Reduce this DataArray's data by applying ``cumprod`` (i.e., cumulative product) along some dimension(s).
 
         Parameters
         ----------

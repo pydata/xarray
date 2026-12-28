@@ -8,6 +8,7 @@ from xarray.core.treenode import (
     InvalidTreeError,
     NamedNode,
     NodePath,
+    NotFoundInTreeError,
     TreeNode,
     group_subtrees,
     zip_subtrees,
@@ -379,8 +380,9 @@ class TestAncestry:
     def test_lineage(self) -> None:
         _, leaf_f = create_test_tree()
         expected = ["f", "e", "b", "a"]
-        with pytest.warns(FutureWarning):
+        with pytest.warns(FutureWarning) as record:
             assert [node.name for node in leaf_f.lineage] == expected
+        assert len(record) == 1
 
     def test_ancestors(self) -> None:
         _, leaf_f = create_test_tree()
@@ -476,6 +478,32 @@ class TestAncestry:
         assert a.width == 1
         assert f.width == 3
 
+    def test_find_common_ancestor(self) -> None:
+        a, f = create_test_tree()
+        b = a.children["b"]
+        e = b.children["e"]
+        g = e.children["g"]
+        i = a.children["c"].children["h"].children["i"]
+
+        assert f.find_common_ancestor(g) is e
+        assert f.find_common_ancestor(i) is a
+        assert f.find_common_ancestor(f) is f
+
+        # one node is an ancestor of the other, in both argument orders
+        assert e.find_common_ancestor(f) is e
+        assert f.find_common_ancestor(e) is e
+        assert b.find_common_ancestor(f) is b
+        assert f.find_common_ancestor(b) is b
+        assert a.find_common_ancestor(f) is a
+        assert f.find_common_ancestor(a) is a
+
+        # nodes of different trees, even if their paths match
+        other_a, other_f = create_test_tree()
+        with pytest.raises(NotFoundInTreeError):
+            f.find_common_ancestor(other_f)
+        with pytest.raises(NotFoundInTreeError):
+            a.find_common_ancestor(other_a)
+
 
 class TestRenderTree:
     def test_render_nodetree(self) -> None:
@@ -510,3 +538,13 @@ def test_nodepath():
     path = NodePath("/Mary")
     assert path.root == "/"
     assert path.stem == "Mary"
+
+
+@pytest.mark.parametrize(
+    "segments", [("//Mary",), ("//", "Mary"), ("Sue", "//Mary"), ("///Mary",)]
+)
+def test_nodepath_double_leading_slash(segments) -> None:
+    path = NodePath(*segments)
+    assert path.root == "/"
+    assert path == NodePath("/Mary")
+    assert NodePath("Sue") / "//Mary" == NodePath("/Mary")

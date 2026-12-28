@@ -3,11 +3,10 @@ from __future__ import annotations
 import copy
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Generic, cast
+from typing import TYPE_CHECKING, cast, override
 
 import numpy as np
 import pandas as pd
-from packaging.version import Version
 from pandas.api.extensions import ExtensionArray, ExtensionDtype
 from pandas.api.types import is_scalar as pd_is_scalar
 
@@ -238,7 +237,9 @@ def __extension_duck_array__reshape(
 
 
 @dataclass(frozen=True)
-class PandasExtensionArray(NDArrayMixin, Generic[T_ExtensionArray]):
+class PandasExtensionArray[T_ExtensionArray: pd.api.extensions.ExtensionArray](
+    NDArrayMixin
+):
     """NEP-18 compliant wrapper for pandas extension arrays.
 
     Parameters
@@ -274,6 +275,7 @@ class PandasExtensionArray(NDArrayMixin, Generic[T_ExtensionArray]):
     def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
         return ufunc(*inputs, **kwargs)
 
+    @override
     def __getitem__(self, key) -> PandasExtensionArray[T_ExtensionArray]:
         if (
             isinstance(key, tuple) and len(key) == 1
@@ -289,6 +291,7 @@ class PandasExtensionArray(NDArrayMixin, Generic[T_ExtensionArray]):
     def __setitem__(self, key, val):
         self.array[key] = val
 
+    @override
     def __len__(self):
         return len(self.array)
 
@@ -300,6 +303,7 @@ class PandasExtensionArray(NDArrayMixin, Generic[T_ExtensionArray]):
     def __ne__(self, other):
         return ~(self == other)
 
+    @override
     @property
     def ndim(self) -> int:
         return 1
@@ -307,10 +311,7 @@ class PandasExtensionArray(NDArrayMixin, Generic[T_ExtensionArray]):
     def __array__(
         self, dtype: np.typing.DTypeLike | None = None, /, *, copy: bool | None = None
     ) -> np.ndarray:
-        if Version(np.__version__) >= Version("2.0.0"):
-            return np.asarray(self.array, dtype=dtype, copy=copy)
-        else:
-            return np.asarray(self.array, dtype=dtype)
+        return np.asarray(self.array, dtype=dtype, copy=copy)
 
     def __getattr__(self, attr: str) -> Any:
         #  with __deepcopy__ or __copy__, the object is first constructed and then the sub-objects are attached (see https://docs.python.org/3/library/copy.html)

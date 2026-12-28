@@ -3,8 +3,17 @@ from __future__ import annotations
 import gzip
 import io
 import os
+import stat
 from collections.abc import Iterable, Mapping
-from typing import IO, TYPE_CHECKING, Any, Literal, TypeVar, overload
+from typing import (
+    IO,
+    TYPE_CHECKING,
+    Any,
+    Literal,
+    cast,
+    overload,
+    override,
+)
 
 import numpy as np
 
@@ -16,8 +25,16 @@ from xarray.backends.common import (
     T_PathFileOrDataStore,
     WritableCFDataStore,
     _normalize_path,
+    _raise_if_zarr_store,
 )
-from xarray.backends.file_manager import CachingFileManager, DummyFileManager
+from xarray.backends.file_manager import (
+    _EVICTED_PINNED,
+    _PIN_LOCK,
+    FILE_CACHE,
+    CachingFileManager,
+    DummyFileManager,
+    _file_identity,
+)
 from xarray.backends.locks import ensure_lock, get_write_lock
 from xarray.backends.netcdf3 import (
     encode_nc3_attr_value,
@@ -31,7 +48,6 @@ from xarray.core.utils import (
     Frozen,
     FrozenDict,
     close_on_error,
-    module_available,
     try_read_magic_number_from_file_or_path,
 )
 from xarray.core.variable import Variable
@@ -44,31 +60,35 @@ if TYPE_CHECKING:
     from xarray.core.dataset import Dataset
     from xarray.core.types import ReadBuffer
 
-T = TypeVar("T")
-K = TypeVar("K")
-V = TypeVar("V")
-
-HAS_NUMPY_2_0 = module_available("numpy", minversion="2.0.0.dev0")
-
 
 @overload
 def _decode_string(s: bytes) -> str: ...
 
 
 @overload
-def _decode_string(s: T) -> T: ...
+def _decode_string[T](s: T) -> T: ...
 
 
-def _decode_string(s: bytes | T) -> str | T:
+def _decode_string[T](s: bytes | T) -> str | T:
     if isinstance(s, bytes):
         return s.decode("utf-8", "replace")
     return s
 
 
-def _decode_attrs(d: Mapping[K, V]) -> dict[K, V]:
+def _force_native_endianness_attr(value: Any) -> Any:
+    # scipy returns numeric attribute arrays in netCDF3's big-endian byte order
+    if isinstance(value, np.ndarray) and not value.dtype.isnative:
+        value = value.astype(value.dtype.newbyteorder("="))
+    return value
+
+
+def _decode_attrs[K, V](d: Mapping[K, V]) -> dict[K, V]:
     # don't decode _FillValue from bytes -> unicode, because we want to ensure
     # that its type matches the data exactly
-    return {k: v if k == "_FillValue" else _decode_string(v) for (k, v) in d.items()}
+    return {
+        k: _force_native_endianness_attr(v if k == "_FillValue" else _decode_string(v))
+        for (k, v) in d.items()
+    }
 
 
 class ScipyArrayWrapper(BackendArray):
@@ -89,27 +109,32 @@ class ScipyArrayWrapper(BackendArray):
         return ds.variables[self.variable_name]
 
     def _getitem(self, key):
-        with self.datastore.lock:
-            data = self.get_variable(needs_lock=False).data
-            return indexing.NumpyIndexingAdapter(data).oindex[
+        with (
+            self.datastore.lock,
+            self.datastore._manager.acquire_context(needs_lock=False) as ds,
+        ):
+            source = ds.variables[self.variable_name].data
+            data = indexing.NumpyIndexingAdapter(source).oindex[
                 indexing.OuterIndexer(key)
             ]
+            # Copy data if it is a view into a mmapped file. This makes things
+            # consistent with the netCDF4 library by ensuring we can safely read
+            # arrays even after closing associated files. Copy while the file is
+            # pinned, so that another thread evicting it from the file cache
+            # cannot close it while a view into its memory map is still alive.
+            # Advanced indexing already returns a copy, so skip copying twice.
+            if ds.use_mmap and np.may_share_memory(data, source):
+                data = np.array(data, copy=True)
+            # Unpinning may close the file, so drop our view into the memory
+            # map before leaving this block.
+            del source
+            return data
 
     def __getitem__(self, key):
         data = indexing.explicit_indexing_adapter(
             key, self.shape, indexing.IndexingSupport.OUTER_1VECTOR, self._getitem
         )
-        # Copy data if the source file is mmapped. This makes things consistent
-        # with the netCDF4 library by ensuring we can safely read arrays even
-        # after closing associated files.
-        copy: bool | None = self.datastore.ds.use_mmap
-
-        # adapt handling of copy-kwarg to numpy 2.0
-        # see https://github.com/numpy/numpy/issues/25916
-        # and https://github.com/numpy/numpy/pull/25922
-        copy = None if HAS_NUMPY_2_0 and copy is False else copy
-
-        return np.array(data, dtype=self.dtype, copy=copy)
+        return np.asarray(data, dtype=self.dtype)
 
     def __setitem__(self, key, value):
         with self.datastore.lock:
@@ -124,16 +149,53 @@ class ScipyArrayWrapper(BackendArray):
                     raise
 
 
-# This is a dirty workaround to allow pickling of the flush_only_netcdf_file class.
+# This is a dirty workaround to allow pickling of the netcdf_file subclasses.
 # https://stackoverflow.com/questions/72766345/attributeerror-cant-pickle-local-object-in-multiprocessing
-# TODO: Remove this after upstreaming the fixes to scipy.
+# TODO: Remove this once the minimum scipy version closes netcdf files without
+# these workarounds (https://github.com/scipy/scipy/issues/27292).
 class _PickleWorkaround:
+    safe_close_netcdf_file: type[scipy.io.netcdf_file]
     flush_only_netcdf_file: type[scipy.io.netcdf_file]
 
     @classmethod
     def add_cls(cls, new_class: type[Any]) -> None:
-        setattr(cls, new_class.__name__, new_class)
-        new_class.__qualname__ = cls.__qualname__ + "." + new_class.__name__
+        # Only set each class once to ensure pickling stability.
+        # Each call to _open_scipy_netcdf creates new classes, but we only need
+        # the first ones. Subsequent calls would overwrite the class definitions,
+        # breaking pickle's class-identity check for instances created earlier.
+        if new_class.__name__ not in vars(cls):
+            setattr(cls, new_class.__name__, new_class)
+            new_class.__qualname__ = cls.__qualname__ + "." + new_class.__name__
+
+
+def _unlink_if_mmapped(filename: str) -> None:
+    """Unlink ``filename`` if an open, memory-mapped scipy file reads from it.
+
+    ``netcdf_file(mode="w")`` truncates the file in place, which corrupts open
+    memory-mapped readers or crashes them with SIGBUS. After unlinking, they keep
+    reading the old file and the new file is written to a new inode.
+    """
+    import scipy.io
+
+    identity = _file_identity(filename)
+    if identity is None:
+        return
+    with _PIN_LOCK:
+        open_files = [*FILE_CACHE.values(), *_EVICTED_PINNED.values()]
+    for file in open_files:
+        if isinstance(file, scipy.io.netcdf_file) and file.use_mmap:
+            file_stat = os.fstat(file.fp.fileno())
+            if (file_stat.st_dev, file_stat.st_ino) == identity:
+                # unlink the target of a symlink, so that writing through the
+                # symlink still creates the new file at the target
+                path = os.path.realpath(filename)
+                permissions = stat.S_IMODE(file_stat.st_mode)
+                os.unlink(path)
+                # recreate the file with its permissions, which netcdf_file then
+                # truncates, instead of creating it with the default permissions
+                os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+                os.chmod(path, permissions)
+                return
 
 
 def _open_scipy_netcdf(
@@ -145,11 +207,29 @@ def _open_scipy_netcdf(
 ) -> scipy.io.netcdf_file:
     import scipy.io
 
-    # TODO: Remove this after upstreaming these fixes.
-    class flush_only_netcdf_file(scipy.io.netcdf_file):
+    # TODO: Remove these subclasses once the minimum scipy version contains the
+    # fixes for https://github.com/scipy/scipy/issues/27292.
+    class safe_close_netcdf_file(scipy.io.netcdf_file):
+        def close(self) -> None:
+            try:
+                super().close()
+            except BufferError:
+                # Without the GIL, the memory-mapped buffer of a file opened in
+                # another thread may still be in the middle of being freed by that
+                # thread, so the mmap cannot be closed yet. Leave it to be closed
+                # once the buffer is freed and close the file itself.
+                self._mm = None
+                self.fp.close()
+
+        # scipy aliases __del__ to its close()
+        __del__ = close
+
+    _PickleWorkaround.add_cls(safe_close_netcdf_file)
+
+    class flush_only_netcdf_file(safe_close_netcdf_file):
         # scipy.io.netcdf_file.close() incorrectly closes file objects that
         # were passed in as constructor arguments:
-        # https://github.com/scipy/scipy/issues/13905
+        # https://github.com/scipy/scipy/issues/27292
 
         # Instead of closing such files, only call flush(), which is
         # equivalent as long as the netcdf_file object is not mmapped.
@@ -170,7 +250,9 @@ def _open_scipy_netcdf(
     _PickleWorkaround.add_cls(flush_only_netcdf_file)
 
     netcdf_file = (
-        _PickleWorkaround.flush_only_netcdf_file if flush_only else scipy.io.netcdf_file
+        _PickleWorkaround.flush_only_netcdf_file
+        if flush_only
+        else _PickleWorkaround.safe_close_netcdf_file
     )
 
     # if the string ends with .gz, then gunzip and open as netcdf file
@@ -191,6 +273,9 @@ def _open_scipy_netcdf(
                 ) from e
             else:
                 raise
+
+    if mode == "w" and isinstance(filename, str):
+        _unlink_if_mmapped(filename)
 
     try:
         return netcdf_file(filename, mode=mode, mmap=mmap, version=version)
@@ -241,6 +326,9 @@ class ScipyDataStore(WritableCFDataStore):
         else:
             raise ValueError(f"invalid format for scipy.io.netcdf backend: {format!r}")
 
+        # a relative path made absolute, like by open_dataset, so that reopening
+        # the file doesn't depend on the working directory
+        filename_or_obj = _normalize_path(filename_or_obj)
         if lock is None and mode != "r" and isinstance(filename_or_obj, str):
             lock = get_write_lock(filename_or_obj)
 
@@ -279,6 +367,17 @@ class ScipyDataStore(WritableCFDataStore):
 
         self._manager = manager
 
+    def __dask_tokenize__(self) -> object:
+        """Token for dask, identifying the data by the type and file manager.
+
+        dask would otherwise pickle the store, including the random id of its
+        file manager, and so give every store a different token (GH11814).
+        Subclasses with state that changes the data need to add it.
+        """
+        from dask.base import normalize_token
+
+        return normalize_token((type(self), self._manager))
+
     @property
     def ds(self) -> scipy.io.netcdf_file:
         return self._manager.acquire()
@@ -290,22 +389,27 @@ class ScipyDataStore(WritableCFDataStore):
             _decode_attrs(var._attributes),  # type: ignore[attr-defined]  # using private attribute
         )
 
+    @override
     def get_variables(self) -> Frozen[str, Variable]:
         return FrozenDict(
             (k, self.open_store_variable(k, v)) for k, v in self.ds.variables.items()
         )
 
+    @override
     def get_attrs(self) -> Frozen[str, Any]:
         return Frozen(_decode_attrs(self.ds._attributes))  # type: ignore[attr-defined]  # using private attribute
 
+    @override
     def get_dimensions(self) -> Frozen[str, int | None]:
         return Frozen(self.ds.dimensions)
 
+    @override
     def get_encoding(self) -> dict[Literal["unlimited_dims"], set[str]]:
         return {
             "unlimited_dims": {k for k, v in self.ds.dimensions.items() if v is None}
         }
 
+    @override
     def set_dimension(self, name: str, length: int, is_unlimited: bool = False) -> None:
         if name in self.ds.dimensions:
             raise ValueError(
@@ -318,15 +422,18 @@ class ScipyDataStore(WritableCFDataStore):
         if not is_valid_nc3_name(key):
             raise ValueError("Not a valid attribute name")
 
+    @override
     def set_attribute(self, key: str, value: Any) -> None:
         self._validate_attr_key(key)
         value = encode_nc3_attr_value(value)
         setattr(self.ds, key, value)
 
+    @override
     def encode_variable(self, variable: Variable, name: str | None = None) -> Variable:
         variable = encode_nc3_variable(variable, name=name)
         return variable
 
+    @override
     def prepare_variable(
         self,
         name: str,
@@ -358,9 +465,11 @@ class ScipyDataStore(WritableCFDataStore):
 
         return target, data
 
+    @override
     def sync(self) -> None:
         self.ds.sync()
 
+    @override
     def close(self) -> None:
         self._manager.close()
 
@@ -370,13 +479,14 @@ def _normalize_filename_or_obj(
 ) -> str | ReadBuffer | AbstractDataStore:
     if isinstance(filename_or_obj, bytes | memoryview):
         return io.BytesIO(filename_or_obj)
-    else:
-        return _normalize_path(filename_or_obj)
+    _raise_if_zarr_store(filename_or_obj, "scipy")
+    return cast(
+        "str | ReadBuffer | AbstractDataStore", _normalize_path(filename_or_obj)
+    )
 
 
 class ScipyBackendEntrypoint(BackendEntrypoint):
-    """
-    Backend for netCDF files based on the scipy package.
+    """Backend for netCDF files based on the scipy package.
 
     It can open ".nc", ".cdf", and "nc..gz" files but will only be
     selected as the default if the "netcdf4" and "h5netcdf" engines are
@@ -398,6 +508,7 @@ class ScipyBackendEntrypoint(BackendEntrypoint):
     description = "Open netCDF files (.nc, .cdf and .nc.gz) using scipy in Xarray"
     url = "https://docs.xarray.dev/en/stable/generated/xarray.backends.ScipyBackendEntrypoint.html"
 
+    @override
     def guess_can_open(
         self,
         filename_or_obj: T_PathFileOrDataStore,
@@ -425,6 +536,7 @@ class ScipyBackendEntrypoint(BackendEntrypoint):
 
         return False
 
+    @override
     def open_dataset(
         self,
         filename_or_obj: T_PathFileOrDataStore,
