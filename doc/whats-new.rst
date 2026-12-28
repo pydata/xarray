@@ -37,6 +37,10 @@ Bug Fixes
   array returns ``NotImplemented``, e.g. ``~`` on dask arrays with float data,
   instead of a misleading ``ValueError`` about dimensions (:issue:`6427`).
   By `Oke Iyanuoluwa <https://github.com/Iyanuoluwa007>`_.
+- Deep copies of :py:class:`Dataset` and :py:class:`DataArray` now use the copied
+  index for coordinate variables, so changing writable coordinates on the copy
+  no longer changes the original (:issue:`7463`, :pull:`12005`).
+  By `Valexander7 <https://github.com/Valexander7>`_.
 - :py:func:`broadcast` now raises a clear ``ValueError`` when given an object that
   is not a :py:class:`DataArray` or :py:class:`Dataset`, such as an ``int``,
   instead of an ``AttributeError`` about ``xindexes`` (:issue:`7459`).
