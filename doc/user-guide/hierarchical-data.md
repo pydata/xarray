@@ -246,7 +246,7 @@ There are various ways to access the different nodes in a tree.
 We can navigate trees using the {py:class}`~xarray.DataTree.parent` and {py:class}`~xarray.DataTree.children` properties of each node, for example:
 
 ```{code-cell}
-lisa.parent.children["Bart"].name
+abe["Homer/Lisa"].parent.children["Bart"].name
 ```
 
 but there are also more convenient ways to access nodes.
@@ -321,9 +321,9 @@ The root node is referred to by `"/"`, so the path from the root node to its gra
 
 ```{code-cell}
 # access lisa's sibling by a relative path.
-print(lisa["../Bart"])
+print(abe["Homer/Lisa"]["../Bart"])
 # or from absolute path
-print(lisa["/Homer/Bart"])
+print(abe["Homer/Lisa"]["/Homer/Bart"])
 ```
 
 Relative paths between nodes also support the `"../"` syntax to mean the parent of the current node.
@@ -337,7 +337,7 @@ print(vertebrates)
 Given two nodes in a tree, we can also find their relative path:
 
 ```{code-cell}
-bart.relative_to(lisa)
+abe["Homer/Bart"].relative_to(abe["Homer/Lisa"])
 ```
 
 You can use this filepath feature to build a nested tree from a dictionary of filesystem-like paths and corresponding {py:class}`~xarray.Dataset` objects in a single step.
