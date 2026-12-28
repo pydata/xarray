@@ -76,6 +76,19 @@ class TestFamilyTree:
         TreeNode(children={"child": child})
         assert child.parent is None
 
+    def test_dont_modify_children_inplace_on_setter(self) -> None:
+        # GH issue 9489
+        child1: TreeNode = TreeNode()
+        child2: TreeNode = TreeNode()
+        parent: TreeNode = TreeNode()
+        parent.children = {"child1": child1, "child2": child2}
+        assert child1.parent is None
+        assert child2.parent is None
+        assert list(child1.siblings) == []
+        assert parent.children["child1"] is not child1
+        assert parent.children["child2"] is not child2
+        assert list(parent.children["child1"].siblings) == ["child2"]
+
     def test_multi_child_family(self) -> None:
         john: TreeNode = TreeNode(children={"Mary": TreeNode(), "Kate": TreeNode()})
 
@@ -296,13 +309,13 @@ def create_test_tree() -> tuple[NamedNode, NamedNode]:
     h: NamedNode = NamedNode()
     i: NamedNode = NamedNode()
 
-    a.children = {"b": b, "c": c}
-    b.children = {"d": d, "e": e}
-    e.children = {"f": f, "g": g}
-    c.children = {"h": h}
     h.children = {"i": i}
+    c.children = {"h": h}
+    e.children = {"f": f, "g": g}
+    b.children = {"d": d, "e": e}
+    a.children = {"b": b, "c": c}
 
-    return a, f
+    return a, a.children["b"].children["e"].children["f"]
 
 
 class TestGroupSubtrees:

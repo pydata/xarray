@@ -102,7 +102,7 @@ print(homer)
 Let's check that Maggie knows who her Dad is:
 
 ```{code-cell}
-maggie.parent.name
+homer["Maggie"].parent.name
 ```
 
 That's good - updating the properties of our nodes does not break the internal consistency of our tree, as changes of parentage are automatically reflected on both nodes.
@@ -122,7 +122,7 @@ abe.children = {"Homer": homer}
 Abe is now the "root" of this tree, which we can see by examining the {py:class}`~xarray.DataTree.root` property of any node in the tree
 
 ```{code-cell}
-maggie.root.name
+abe["Homer/Maggie"].root.name
 ```
 
 We can see the whole tree by printing Abe's node or just part of the tree by printing Homer's node:
