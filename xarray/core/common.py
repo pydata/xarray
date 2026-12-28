@@ -58,12 +58,12 @@ if TYPE_CHECKING:
         DTypeLikeSave,
         ScalarOrArray,
         SideOptions,
-        T_Chunks,
         T_DataWithCoords,
         T_Variable,
     )
     from xarray.core.variable import Variable
     from xarray.groupers import Resampler
+    from xarray.namedarray._typing import ChunksLike
 
     DTypeMaybeMapping = Union[DTypeLikeSave, Mapping[Any, DTypeLikeSave]]
 
@@ -438,6 +438,18 @@ class DataWithCoords(AttrAccessMixin):
         See Also
         --------
         numpy.squeeze
+
+        Examples
+        --------
+        >>> temperatures = xr.DataArray([[32, 29, 35]], dims=("day", "city"))
+        >>> temperatures
+        <xarray.DataArray (day: 1, city: 3)> Size: 24B
+        array([[32, 29, 35]])
+        Dimensions without coordinates: day, city
+        >>> temperatures.squeeze()
+        <xarray.DataArray (city: 3)> Size: 24B
+        array([32, 29, 35])
+        Dimensions without coordinates: city
         """
         dims = get_squeeze_dims(self, dim, axis)
         return self.isel(dict.fromkeys(dims, 0), drop=drop)
@@ -1451,6 +1463,22 @@ class DataWithCoords(AttrAccessMixin):
         different than ``None`` is supplied.
         Make sure to only supply these arguments if the underlying array class
         supports them.
+
+        Examples
+        --------
+        Only the dtype of the data changes, the coordinates keep their dtype:
+
+        >>> da = xr.DataArray([1, 2, 3], dims="x", coords={"x": [10, 20, 30]})
+        >>> da
+        <xarray.DataArray (x: 3)> Size: 24B
+        array([1, 2, 3])
+        Coordinates:
+          * x        (x) int64 24B 10 20 30
+        >>> da.astype("float32")
+        <xarray.DataArray (x: 3)> Size: 12B
+        array([1., 2., 3.], dtype=float32)
+        Coordinates:
+          * x        (x) int64 24B 10 20 30
         """
         from xarray.computation.apply_ufunc import apply_ufunc
 
@@ -1483,7 +1511,7 @@ def full_like(
     fill_value: Any,
     dtype: DTypeLikeSave | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> DataArray: ...
@@ -1495,7 +1523,7 @@ def full_like(
     fill_value: Any,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset: ...
@@ -1507,7 +1535,7 @@ def full_like(
     fill_value: Any,
     dtype: DTypeLikeSave | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Variable: ...
@@ -1519,7 +1547,7 @@ def full_like(
     fill_value: Any,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks = {},  # noqa: B006
+    chunks: ChunksLike = {},  # noqa: B006
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray: ...
@@ -1531,7 +1559,7 @@ def full_like(
     fill_value: Any,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray | Variable: ...
@@ -1542,7 +1570,7 @@ def full_like(
     fill_value: Any,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray | Variable:
@@ -1727,7 +1755,7 @@ def _full_like_variable(
     other: Variable,
     fill_value: Any,
     dtype: DTypeLike | None = None,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Variable:
@@ -1771,7 +1799,7 @@ def zeros_like(
     other: DataArray,
     dtype: DTypeLikeSave | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> DataArray: ...
@@ -1782,7 +1810,7 @@ def zeros_like(
     other: Dataset,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset: ...
@@ -1793,7 +1821,7 @@ def zeros_like(
     other: Variable,
     dtype: DTypeLikeSave | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Variable: ...
@@ -1804,7 +1832,7 @@ def zeros_like(
     other: Dataset | DataArray,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray: ...
@@ -1815,7 +1843,7 @@ def zeros_like(
     other: Dataset | DataArray | Variable,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray | Variable: ...
@@ -1825,7 +1853,7 @@ def zeros_like(
     other: Dataset | DataArray | Variable,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray | Variable:
@@ -1909,7 +1937,7 @@ def ones_like(
     other: DataArray,
     dtype: DTypeLikeSave | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> DataArray: ...
@@ -1920,7 +1948,7 @@ def ones_like(
     other: Dataset,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset: ...
@@ -1931,7 +1959,7 @@ def ones_like(
     other: Variable,
     dtype: DTypeLikeSave | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Variable: ...
@@ -1942,7 +1970,7 @@ def ones_like(
     other: Dataset | DataArray,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray: ...
@@ -1953,7 +1981,7 @@ def ones_like(
     other: Dataset | DataArray | Variable,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray | Variable: ...
@@ -1963,7 +1991,7 @@ def ones_like(
     other: Dataset | DataArray | Variable,
     dtype: DTypeMaybeMapping | None = None,
     *,
-    chunks: T_Chunks | None = None,
+    chunks: ChunksLike | None = None,
     chunked_array_type: str | None = None,
     from_array_kwargs: dict[str, Any] | None = None,
 ) -> Dataset | DataArray | Variable:
