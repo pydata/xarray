@@ -1,10 +1,15 @@
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Mapping
+from functools import partial
+from typing import Any
 
 import numpy as np
 
 from xarray import coding
+from xarray.backends.common import _attribute_note
+from xarray.coding.common import lazy_elemwise_func
 from xarray.core.variable import Variable
 
 # Special characters that are permitted in netCDF names except in the
@@ -60,7 +65,7 @@ COERCION_VALUE_ERROR = (
 
 
 def coerce_nc3_dtype(arr):
-    """Coerce an array to a data type that can be stored in a netCDF-3 file
+    """Coerce an array to a data type that can be stored in a netCDF-3 file.
 
     This function performs the dtype conversions as specified by the
     ``_nc3_dtype_coercions`` mapping:
@@ -87,6 +92,14 @@ def coerce_nc3_dtype(arr):
     return arr
 
 
+def _coerce_nc3_dtype_with_note(arr, *, note):
+    try:
+        return coerce_nc3_dtype(arr)
+    except ValueError as err:
+        err.add_note(note)
+        raise
+
+
 def encode_nc3_attr_value(value):
     if isinstance(value, bytes):
         pass
@@ -99,8 +112,15 @@ def encode_nc3_attr_value(value):
     return value
 
 
-def encode_nc3_attrs(attrs):
-    return {k: encode_nc3_attr_value(v) for k, v in attrs.items()}
+def encode_nc3_attrs[K](attrs: Mapping[K, Any]) -> dict[K, Any]:
+    encoded: dict[K, Any] = {}
+    for k, v in attrs.items():
+        try:
+            encoded[k] = encode_nc3_attr_value(v)
+        except Exception as e:
+            e.add_note(_attribute_note(k, v))
+            raise
+    return encoded
 
 
 def _maybe_prepare_times(var):
@@ -109,7 +129,9 @@ def _maybe_prepare_times(var):
     # this keeps backwards compatibility
 
     data = var.data
-    if data.dtype.kind in "iu":
+    # Only int64 can contain the sentinel. Checking narrower integer arrays
+    # needlessly computes chunked data with time-like units (e.g. day counts).
+    if data.dtype.kind == "i" and data.dtype.itemsize == 8:
         units = var.attrs.get("units", None)
         if units is not None and coding.variables._is_time_like(units):
             mask = data == np.iinfo(np.int64).min
@@ -119,20 +141,27 @@ def _maybe_prepare_times(var):
 
 
 def encode_nc3_variable(var, name=None):
+    original = var
     for coder in [
         coding.strings.EncodedStringCoder(allows_unicode=False),
         coding.strings.CharacterArrayCoder(),
     ]:
         var = coder.encode(var, name=name)
     data = _maybe_prepare_times(var)
-    data = coerce_nc3_dtype(data)
+    dtype = str(data.dtype)
+    if dtype in _nc3_dtype_coercions:
+        # Keep diagnostic context without capturing the variable in deferred tasks.
+        note = f"Raised while encoding variable {name!r} with value {original!r}"
+        transform = partial(_coerce_nc3_dtype_with_note, note=note)
+        data = lazy_elemwise_func(
+            data, transform, dtype=np.dtype(_nc3_dtype_coercions[dtype])
+        )
     attrs = encode_nc3_attrs(var.attrs)
     return Variable(var.dims, data, attrs, var.encoding)
 
 
 def _isalnumMUTF8(c):
-    """Return True if the given UTF-8 encoded character is alphanumeric
-    or multibyte.
+    """Return True if the given UTF-8 encoded character is alphanumeric or multibyte.
 
     Input is not checked!
     """
@@ -140,8 +169,10 @@ def _isalnumMUTF8(c):
 
 
 def is_valid_nc3_name(s):
-    """Test whether an object can be validly converted to a netCDF-3
-    dimension, variable or attribute name
+    """Test whether an object is a valid netCDF-3 name.
+
+    Test whether an object can be validly converted to a netCDF-3 dimension,
+    variable or attribute name.
 
     Earlier versions of the netCDF C-library reference implementation
     enforced a more restricted set of characters in creating new names,

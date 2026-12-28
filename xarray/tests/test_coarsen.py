@@ -11,7 +11,6 @@ from xarray.tests import (
     assert_allclose,
     assert_equal,
     assert_identical,
-    has_dask,
     raise_if_dask_computes,
     requires_cftime,
 )
@@ -25,10 +24,49 @@ def test_coarsen_absent_dims_error(ds: Dataset) -> None:
         ds.coarsen(foo=2)
 
 
-@pytest.mark.parametrize("dask", [True, False])
+@pytest.mark.parametrize("skipna", [True, False, None])
+def test_coarsen_skipna(skipna):
+    # create data with NaNs in every other element
+    data = np.arange(10, dtype=float)
+    data[::2] = np.nan
+    ds = Dataset({"v": ("x", data)})
+    # window length of 2, so each window will contain one NaN and one non-NaN value
+    actual = ds.coarsen(x=2).mean(skipna=skipna)
+    if skipna is None or skipna is True:
+        # if we are skipping NaNs, mean in each window should just be the non-NaN value
+        expected_data = data[1::2]
+        expected = Dataset({"v": ("x", expected_data)})
+        assert_equal(actual, expected)
+    else:
+        # if we are not skipping NaNs, mean in each window should be NaN
+        expected_data = np.full_like(data[::2], np.nan)
+        expected = Dataset({"v": ("x", expected_data)})
+        assert_equal(actual, expected)
+
+
+@pytest.mark.parametrize("name, last", [("sum", 5.0), ("prod", 6.0)])
+@pytest.mark.parametrize("as_dataset", [False, True])
+def test_coarsen_min_count_with_coords(
+    name: str, last: float, as_dataset: bool
+) -> None:
+    # min_count is an argument of the data reduction, not of coord_func
+    times = pd.date_range("2000-01-01", periods=4)
+    da = DataArray([np.nan, np.nan, 2.0, 3.0], dims="time", coords={"time": times})
+    expected = DataArray(
+        [np.nan, last],
+        dims="time",
+        coords={"time": pd.to_datetime(["2000-01-01T12:00", "2000-01-03T12:00"])},
+    )
+    if as_dataset:
+        actual = getattr(da.to_dataset(name="v").coarsen(time=2), name)(min_count=1)
+        assert_equal(actual, expected.to_dataset(name="v"))
+    else:
+        assert_equal(getattr(da.coarsen(time=2), name)(min_count=1), expected)
+
+
 @pytest.mark.parametrize(("boundary", "side"), [("trim", "left"), ("pad", "right")])
-def test_coarsen_dataset(ds, dask, boundary, side):
-    if dask and has_dask:
+def test_coarsen_dataset(ds, use_dask, boundary, side):
+    if use_dask:
         ds = ds.chunk({"x": 4})
 
     actual = ds.coarsen(time=2, x=3, boundary=boundary, side=side).max()
@@ -41,9 +79,8 @@ def test_coarsen_dataset(ds, dask, boundary, side):
     )
 
 
-@pytest.mark.parametrize("dask", [True, False])
-def test_coarsen_coords(ds, dask):
-    if dask and has_dask:
+def test_coarsen_coords(ds, use_dask):
+    if use_dask:
         ds = ds.chunk({"x": 4})
 
     # check if coord_func works
@@ -63,14 +100,14 @@ def test_coarsen_coords(ds, dask):
         dims="time",
         coords={"time": pd.date_range("1999-12-15", periods=364)},
     )
-    actual = da.coarsen(time=2).mean()  # type: ignore[attr-defined]
+    actual = da.coarsen(time=2).mean()
 
 
 @requires_cftime
 def test_coarsen_coords_cftime():
     times = xr.date_range("2000", periods=6, use_cftime=True)
     da = xr.DataArray(range(6), [("time", times)])
-    actual = da.coarsen(time=3).mean()  # type: ignore[attr-defined]
+    actual = da.coarsen(time=3).mean()
     expected_times = xr.date_range("2000-01-02", freq="3D", periods=2, use_cftime=True)
     np.testing.assert_array_equal(actual.time, expected_times)
 
@@ -94,7 +131,7 @@ def test_coarsen_keep_attrs(funcname, argument) -> None:
     ds = Dataset(
         data_vars={
             "da": ("coord", data, da_attrs),
-            "da_not_coarsend": ("no_coord", data, da_not_coarsend_attrs),
+            "da_not_coarsened": ("no_coord", data, da_not_coarsend_attrs),
         },
         coords={"coord": ("coord", coords, attrs_coords)},
         attrs=global_attrs,
@@ -105,20 +142,20 @@ def test_coarsen_keep_attrs(funcname, argument) -> None:
     result = func(*argument)
     assert result.attrs == global_attrs
     assert result.da.attrs == da_attrs
-    assert result.da_not_coarsend.attrs == da_not_coarsend_attrs
+    assert result.da_not_coarsened.attrs == da_not_coarsend_attrs
     assert result.coord.attrs == attrs_coords
     assert result.da.name == "da"
-    assert result.da_not_coarsend.name == "da_not_coarsend"
+    assert result.da_not_coarsened.name == "da_not_coarsened"
 
     # discard attrs
     func = getattr(ds.coarsen(dim={"coord": 5}), funcname)
     result = func(*argument, keep_attrs=False)
     assert result.attrs == {}
     assert result.da.attrs == {}
-    assert result.da_not_coarsend.attrs == {}
+    assert result.da_not_coarsened.attrs == {}
     assert result.coord.attrs == {}
     assert result.da.name == "da"
-    assert result.da_not_coarsend.name == "da_not_coarsend"
+    assert result.da_not_coarsened.name == "da_not_coarsened"
 
     # test discard attrs using global option
     func = getattr(ds.coarsen(dim={"coord": 5}), funcname)
@@ -127,10 +164,10 @@ def test_coarsen_keep_attrs(funcname, argument) -> None:
 
     assert result.attrs == {}
     assert result.da.attrs == {}
-    assert result.da_not_coarsend.attrs == {}
+    assert result.da_not_coarsened.attrs == {}
     assert result.coord.attrs == {}
     assert result.da.name == "da"
-    assert result.da_not_coarsend.name == "da_not_coarsend"
+    assert result.da_not_coarsened.name == "da_not_coarsened"
 
     # keyword takes precedence over global option
     func = getattr(ds.coarsen(dim={"coord": 5}), funcname)
@@ -139,10 +176,10 @@ def test_coarsen_keep_attrs(funcname, argument) -> None:
 
     assert result.attrs == global_attrs
     assert result.da.attrs == da_attrs
-    assert result.da_not_coarsend.attrs == da_not_coarsend_attrs
+    assert result.da_not_coarsened.attrs == da_not_coarsend_attrs
     assert result.coord.attrs == attrs_coords
     assert result.da.name == "da"
-    assert result.da_not_coarsend.name == "da_not_coarsend"
+    assert result.da_not_coarsened.name == "da_not_coarsened"
 
     func = getattr(ds.coarsen(dim={"coord": 5}), funcname)
     with set_options(keep_attrs=True):
@@ -150,10 +187,10 @@ def test_coarsen_keep_attrs(funcname, argument) -> None:
 
     assert result.attrs == {}
     assert result.da.attrs == {}
-    assert result.da_not_coarsend.attrs == {}
+    assert result.da_not_coarsened.attrs == {}
     assert result.coord.attrs == {}
     assert result.da.name == "da"
-    assert result.da_not_coarsend.name == "da_not_coarsend"
+    assert result.da_not_coarsened.name == "da_not_coarsened"
 
 
 @pytest.mark.slow
@@ -241,13 +278,19 @@ def test_coarsen_da_keep_attrs(funcname, argument) -> None:
     assert result.name == "name"
 
 
-@pytest.mark.parametrize("da", (1, 2), indirect=True)
-@pytest.mark.parametrize("window", (1, 2, 3, 4))
+# da=2 contains NaNs, so window=1 would lead to all-NaN slices
+@pytest.mark.parametrize(
+    "da, window",
+    [
+        (da, window)
+        for da in (1, 2)
+        for window in (1, 2, 3, 4)
+        if (da, window) != (2, 1)
+    ],
+    indirect=["da"],
+)
 @pytest.mark.parametrize("name", ("sum", "mean", "std", "max"))
 def test_coarsen_da_reduce(da, window, name) -> None:
-    if da.isnull().sum() > 1 and window == 1:
-        pytest.skip("These parameters lead to all-NaN slices")
-
     # Use boundary="trim" to accommodate all window sizes used in tests
     coarsen_obj = da.coarsen(time=window, boundary="trim")
 
@@ -258,8 +301,7 @@ def test_coarsen_da_reduce(da, window, name) -> None:
 
 
 class TestCoarsenConstruct:
-    @pytest.mark.parametrize("dask", [True, False])
-    def test_coarsen_construct(self, dask: bool) -> None:
+    def test_coarsen_construct(self, use_dask: bool) -> None:
         ds = Dataset(
             {
                 "vart": ("time", np.arange(48), {"a": "b"}),
@@ -271,7 +313,7 @@ class TestCoarsenConstruct:
             attrs={"foo": "bar"},
         )
 
-        if dask and has_dask:
+        if use_dask:
             ds = ds.chunk({"x": 4, "time": 10})
 
         expected = xr.Dataset(attrs={"foo": "bar"})

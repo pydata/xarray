@@ -1,11 +1,13 @@
 import os
+from typing import Any
 
 import numpy as np
 import pandas as pd
+from asv_runner.benchmarks.mark import parameterize
 
 import xarray as xr
 
-from . import parameterized, randint, randn, requires_dask
+from . import randint, randn, requires_dask
 
 nx = 2000
 ny = 1000
@@ -95,52 +97,52 @@ class Base:
 
 
 class Indexing(Base):
-    @parameterized(["key"], [list(basic_indexes.keys())])
+    @parameterize({"key": [list(basic_indexes.keys())]})
     def time_indexing_basic(self, key):
         self.ds.isel(**basic_indexes[key]).load()
 
-    @parameterized(["key"], [list(outer_indexes.keys())])
+    @parameterize({"key": [list(outer_indexes.keys())]})
     def time_indexing_outer(self, key):
         self.ds.isel(**outer_indexes[key]).load()
 
-    @parameterized(["key"], [list(vectorized_indexes.keys())])
+    @parameterize({"key": [list(vectorized_indexes.keys())]})
     def time_indexing_vectorized(self, key):
         self.ds.isel(**vectorized_indexes[key]).load()
 
-    @parameterized(["key"], [list(basic_indexes.keys())])
+    @parameterize({"key": [list(basic_indexes.keys())]})
     def time_indexing_basic_ds_large(self, key):
         # https://github.com/pydata/xarray/pull/9003
         self.ds_large.isel(**basic_indexes[key]).load()
 
 
 class IndexingOnly(Base):
-    @parameterized(["key"], [list(basic_indexes.keys())])
+    @parameterize({"key": [list(basic_indexes.keys())]})
     def time_indexing_basic(self, key):
         self.ds.isel(**basic_indexes[key])
 
-    @parameterized(["key"], [list(outer_indexes.keys())])
+    @parameterize({"key": [list(outer_indexes.keys())]})
     def time_indexing_outer(self, key):
         self.ds.isel(**outer_indexes[key])
 
-    @parameterized(["key"], [list(big_vectorized_indexes.keys())])
+    @parameterize({"key": [list(big_vectorized_indexes.keys())]})
     def time_indexing_big_vectorized(self, key):
         self.ds.isel(**big_vectorized_indexes[key])
 
 
 class Assignment(Base):
-    @parameterized(["key"], [list(basic_indexes.keys())])
+    @parameterize({"key": [list(basic_indexes.keys())]})
     def time_assignment_basic(self, key):
         ind = basic_indexes[key]
         val = basic_assignment_values[key]
         self.ds["var1"][ind.get("x", slice(None)), ind.get("y", slice(None))] = val
 
-    @parameterized(["key"], [list(outer_indexes.keys())])
+    @parameterize({"key": [list(outer_indexes.keys())]})
     def time_assignment_outer(self, key):
         ind = outer_indexes[key]
         val = outer_assignment_values[key]
         self.ds["var1"][ind.get("x", slice(None)), ind.get("y", slice(None))] = val
 
-    @parameterized(["key"], [list(vectorized_indexes.keys())])
+    @parameterize({"key": [list(vectorized_indexes.keys())]})
     def time_assignment_vectorized(self, key):
         ind = vectorized_indexes[key]
         val = vectorized_assignment_values[key]
@@ -199,3 +201,45 @@ class AssignmentOptimized:
     def time_assign_identical_indexes(self):
         # fastpath index comparison (same index object)
         self.ds.assign(foo=self.ds.x)
+
+
+drop_size = 1_000_000
+
+drop_label_indexers: dict[str, dict[str, Any]] = {
+    "1scalar": {"x": 5},
+    "1array": {"x": np.arange(0, drop_size, 2)},
+    "1scalar-datetime": {"t": "1970-01-02"},
+    "1scalar-multiindex": {"xy": 5},
+}
+
+drop_position_indexers: dict[str, dict[str, Any]] = {
+    "1scalar": {"x": 5},
+    "1array": {"x": np.arange(0, drop_size, 2)},
+}
+
+
+class Drop:
+    def setup(self, *args: object) -> None:
+        mindex = pd.MultiIndex.from_product(
+            [range(drop_size // 1000), range(1000)], names=["i", "j"]
+        )
+        self.ds = xr.Dataset(
+            {
+                "var1": ("x", randn(drop_size)),
+                "var2": ("t", randn(drop_size)),
+                "var3": ("xy", randn(drop_size)),
+            },
+            coords={
+                "x": np.arange(drop_size),
+                "t": pd.date_range("1970-01-01", periods=drop_size, freq="min"),
+                **xr.Coordinates.from_pandas_multiindex(mindex, "xy"),
+            },
+        )
+
+    @parameterize({"key": [list(drop_label_indexers.keys())]})
+    def time_drop_sel(self, key: str) -> None:
+        self.ds.drop_sel(drop_label_indexers[key])
+
+    @parameterize({"key": [list(drop_position_indexers.keys())]})
+    def time_drop_isel(self, key: str) -> None:
+        self.ds.drop_isel(drop_position_indexers[key])

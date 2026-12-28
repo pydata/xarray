@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 import pandas as pd
 
@@ -15,11 +17,11 @@ from xarray.core.common import (
     is_np_datetime_like,
 )
 
-try:
-    import cftime
-except ImportError:
-    cftime = None
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
 
+    from xarray.core.dataarray import DataArray
+    from xarray.core.types import CFTimeDatetime
 
 _CALENDARS_WITHOUT_YEAR_ZERO = [
     "gregorian",
@@ -232,20 +234,25 @@ def convert_calendar(
     return out
 
 
-def _is_leap_year(years, calendar):
+def _is_leap_year(years: ArrayLike, calendar: str) -> np.ndarray:
+    import cftime
+
     func = np.vectorize(cftime.is_leap_year)
     return func(years, calendar=calendar)
 
 
 def _days_in_year(years, calendar):
-    """The number of days in the year according to given calendar."""
+    """Return the number of days in the year according to given calendar."""
     if calendar == "360_day":
         return full_like(years, 360)
     return _is_leap_year(years, calendar).astype(int) + 365
 
 
 def _interpolate_day_of_year(times, target_calendar):
-    """Returns the nearest day in the target calendar of the corresponding "decimal year" in the source calendar."""
+    """Return the nearest day in the target calendar for the source day of year.
+
+    The nearest day corresponds to the "decimal year" in the source calendar.
+    """
     source_calendar = times.dt.calendar
     return np.round(
         _days_in_year(times.dt.year, target_calendar)
@@ -276,14 +283,19 @@ def _random_day_of_year(time, target_calendar, use_cftime):
 
 
 def _convert_to_new_calendar_with_new_day_of_year(
-    date, day_of_year, calendar, use_cftime
-):
+    date: pd.Timestamp | CFTimeDatetime,
+    day_of_year: DataArray,
+    calendar: str,
+    use_cftime: bool,
+) -> pd.Timestamp | CFTimeDatetime | float:
     """Convert a datetime object to another calendar with a new day of year.
 
     Redefines the day of year (and thus ignores the month and day information
     from the source datetime).
     Nanosecond information is lost as cftime.datetime doesn't support it.
     """
+    import cftime
+
     new_date = cftime.num2date(
         day_of_year - 1,
         f"days since {date.year}-01-01",
@@ -311,6 +323,8 @@ def _decimal_year_cftime(time, year, days_in_year, *, date_class):
 
 
 def _decimal_year_numpy(time, year, days_in_year, *, dtype):
+    if np.isnan(year):  # year is NaN for NaT
+        return np.nan
     time = np.asarray(time).astype(dtype)
     year_start = np.datetime64(int(year) - 1970, "Y").astype(dtype)
     delta = time - year_start
@@ -347,7 +361,9 @@ def _decimal_year(times):
 
 
 def interp_calendar(source, target, dim="time"):
-    """Interpolates a DataArray or Dataset indexed by a time coordinate to
+    """Interpolate a DataArray or Dataset to another calendar.
+
+    Interpolates a DataArray or Dataset indexed by a time coordinate to
     another calendar based on decimal year measure.
 
     Each timestamp in `source` and `target` are first converted to their decimal
@@ -369,8 +385,8 @@ def interp_calendar(source, target, dim="time"):
     dim : str
       The time coordinate name.
 
-    Return
-    ------
+    Returns
+    -------
     DataArray or Dataset
       The source interpolated on the decimal years of target,
     """

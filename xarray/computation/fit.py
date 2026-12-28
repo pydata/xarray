@@ -14,24 +14,22 @@ from typing import (
 )
 
 import numpy as np
-
-# remove once numpy 2.0 is the oldest supported version
-try:
-    from numpy.exceptions import RankWarning
-except ImportError:
-    from numpy import RankWarning  # type: ignore[no-redef,attr-defined,unused-ignore]
+from numpy.exceptions import RankWarning
 
 from xarray.computation.apply_ufunc import apply_ufunc
 from xarray.computation.computation import _ensure_numeric, where
 from xarray.core.dataarray import DataArray
 from xarray.core.duck_array_ops import is_duck_dask_array, least_squares
-from xarray.core.types import Dims, ErrorOptions
+from xarray.core.types import ErrorOptions
 from xarray.core.variable import Variable
+from xarray.namedarray._typing import DimsLike
 from xarray.structure.alignment import broadcast
 
 
 def _get_func_args(func, param_names):
-    """Use `inspect.signature` to try accessing `func` args. Otherwise, ensure
+    """Get the arguments of `func`.
+
+    Use `inspect.signature` to try accessing `func` args. Otherwise, ensure
     they are provided by user.
     """
     func_args: Union[dict[str, Parameter], MappingProxyType[str, Parameter]]
@@ -58,6 +56,7 @@ def _get_func_args(func, param_names):
 
 def _initialize_curvefit_params(params, p0, bounds, func_args):
     """Set initial guess and bounds for curvefit.
+
     Priority: 1) passed args 2) func signature 3) scipy defaults
     """
 
@@ -108,8 +107,7 @@ def polyfit(
     full: bool = False,
     cov: bool | Literal["unscaled"] = False,
 ):
-    """
-    Least squares polynomial fit.
+    """Least squares polynomial fit.
 
     This replicates the behaviour of `numpy.polyfit` but differs by skipping
     invalid values when `skipna = True`.
@@ -312,7 +310,7 @@ def curvefit(
     obj,
     coords: str | DataArray | Iterable[str | DataArray],
     func: Callable[..., Any],
-    reduce_dims: Dims = None,
+    reduce_dims: DimsLike = None,
     skipna: bool = True,
     p0: Mapping[str, float | DataArray] | None = None,
     bounds: Mapping[str, tuple[float | DataArray, float | DataArray]] | None = None,
@@ -320,8 +318,7 @@ def curvefit(
     errors: ErrorOptions = "raise",
     kwargs: dict[str, Any] | None = None,
 ):
-    """
-    Curve fitting optimization for arbitrary functions.
+    """Curve fitting optimization for arbitrary functions.
 
     Wraps `scipy.optimize.curve_fit` with `apply_ufunc`.
 
@@ -448,6 +445,8 @@ def curvefit(
     # Broadcast all coords with each other
     coords_ = broadcast(*coords_)
     coords_ = [coord.broadcast_like(obj, exclude=preserved_dims) for coord in coords_]
+    # Convert datetime-like coords to float (ns since 1970), as polyfit does
+    coords_ = [_ensure_numeric(coord) for coord in coords_]
     n_coords = len(coords_)
 
     params, func_args = _get_func_args(func, param_names)
@@ -494,6 +493,11 @@ def curvefit(
 
     result = type(obj)()
     for name, da in obj.data_vars.items():
+        if da.dtype.kind == "M":
+            raise TypeError(
+                "curvefit does not support datetime64 data variables. "
+                "Convert timestamps to numeric values in the desired units before fitting."
+            )
         if name is _THIS_ARRAY:
             # When curvefit is called on a DataArray, ensure the resulting
             # dataset is backwards compatible with previous behavior
