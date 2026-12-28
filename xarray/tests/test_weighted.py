@@ -291,6 +291,22 @@ def test_weighted_quantile_preserves_singleton_dims(q: float | list[float]) -> N
     assert_allclose(actual, da.quantile(q, dim="time"))
 
 
+def test_weighted_quantile_with_inf():
+    # An infinite sample with a zero interpolation weight must not turn the
+    # result into NaN (GH12184).
+    da = DataArray([1.0, 2.0, 3.0, np.inf], dims="x")
+    w = DataArray([1.0, 1.0, 1.0, 1.0], dims="x")
+
+    assert da.weighted(w).quantile(0.5).item() == da.quantile(0.5).item() == 2.5
+
+    da_neg = DataArray([1.0, 2.0, 3.0, -np.inf], dims="x")
+    assert da_neg.weighted(w).quantile(0.5).item() == da_neg.quantile(0.5).item() == 1.5
+
+    # An infinite sample that does carry weight still gives an infinite quantile
+    heavy = DataArray([1.0, 1.0, 1.0, 5.0], dims="x")
+    assert np.isposinf(da.weighted(heavy).quantile(0.5).item())
+
+
 def test_weighted_quantile_simple():
     # Check that weighted quantiles return the same value as numpy quantiles
     da = DataArray([0, 1, 2, 3])
