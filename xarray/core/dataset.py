@@ -7472,6 +7472,8 @@ class Dataset(
         func: Callable,
         keep_attrs: bool | None = None,
         args: Iterable[Any] = (),
+        *,
+        combine_attrs: CombineAttrsOptions = "override",
         **kwargs: Any,
     ) -> Self:
         """Apply a function to each data variable in this dataset.
@@ -7490,6 +7492,11 @@ class Dataset(
             the attributes set by the function.
         args : iterable, optional
             Positional arguments passed on to `func`.
+        combine_attrs : str or callable, default: "override"
+            How to combine attributes of shared coordinates returned by
+            `func`, before applying `keep_attrs`. Accepts the same strategies
+            as :py:func:`xarray.merge`. By default the first result wins.
+            Use ``"drop_conflicts"`` to discard conflicting values.
         **kwargs : Any
             Keyword arguments passed on to `func`.
 
@@ -7531,7 +7538,7 @@ class Dataset(
             for k, v in variables.items()
         }
         coord_vars, indexes = merge_coordinates_without_align(
-            [v.coords for v in variables.values()]
+            [v.coords for v in variables.values()], combine_attrs=combine_attrs
         )
         coords = Coordinates._construct_direct(coords=coord_vars, indexes=indexes)
 
