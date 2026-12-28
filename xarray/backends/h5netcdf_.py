@@ -15,6 +15,8 @@ from xarray.backends.common import (
     T_PathFileOrDataStore,
     WritableCFDataStore,
     _attribute_note,
+    _check_group_filter,
+    _filter_group_paths,
     _normalize_path,
     _open_remote_file,
     _raise_if_zarr_store,
@@ -684,18 +686,12 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         open_kwargs: dict[str, Any] | None = None,
         **kwargs,
     ) -> dict[str, Dataset]:
-        from xarray.backends.common import (
-            _check_group_filter_mutex,
-            _filter_group_paths,
-            _iter_nc_groups,
-        )
+        from xarray.backends.common import _iter_nc_groups
         from xarray.core.treenode import NodePath
         from xarray.core.utils import close_on_error
 
-        _check_group_filter_mutex(group, group_filter)
-
+        _check_group_filter(group, group_filter)
         filename_or_obj = _normalize_filename_or_obj(filename_or_obj)
-
         store = H5NetCDFStore.open(
             filename_or_obj,
             format=format,
@@ -710,7 +706,8 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
             open_kwargs=open_kwargs,
         )
 
-        if group is not None:
+        # Check for a group and make it a parent if it exists
+        if group:
             parent = NodePath("/") / NodePath(group)
         else:
             parent = NodePath("/")
@@ -718,10 +715,9 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         manager = store._manager
         groups_dict = {}
         with manager.acquire_context():
-            group_paths = list(_iter_nc_groups(store.ds, parent=parent))
-            if group_filter is not None:
-                group_paths = _filter_group_paths(group_paths, group_filter)
-            for path_group in group_paths:
+            for path_group in _filter_group_paths(
+                _iter_nc_groups(store.ds, parent=parent), group_filter
+            ):
                 group_store = H5NetCDFStore(manager, group=path_group, **kwargs)
                 store_entrypoint = StoreBackendEntrypoint()
                 with close_on_error(group_store):
@@ -736,7 +732,7 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
                         decode_timedelta=decode_timedelta,
                     )
 
-                if group is not None:
+                if group:
                     group_name = str(NodePath(path_group).relative_to(parent))
                 else:
                     group_name = str(NodePath(path_group))

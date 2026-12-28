@@ -28,6 +28,7 @@ from xarray.coding.variables import SerializationWarning
 from xarray.conventions import cf_encoder
 from xarray.core import indexing
 from xarray.core.datatree import DataTree, Variable
+from xarray.core.treenode import NodePath
 from xarray.core.types import ReadBuffer
 from xarray.core.utils import (
     FrozenDict,
@@ -298,39 +299,33 @@ def _iter_nc_groups(root, parent="/"):
         yield from _iter_nc_groups(group, parent=gpath)
 
 
-def _check_group_filter_mutex(group: str | None, group_filter: str | None) -> None:
-    """Validate ``group`` / ``group_filter`` are not both set, and ``group_filter``
-    is non-empty when provided.
-    """
+def _check_group_filter(group: str | None, group_filter: str | None) -> None:
+    """Raise if ``group_filter`` is empty or combined with ``group``."""
     if group is not None and group_filter is not None:
         raise ValueError(
-            "group and group_filter are mutually exclusive: "
-            "group selects an exact group path while group_filter "
-            "is a glob pattern over all group paths."
+            "group and group_filter are mutually exclusive: group selects an exact "
+            "group path while group_filter is a glob pattern over all group paths."
         )
     if group_filter == "":
         raise ValueError("group_filter must be a non-empty glob pattern")
 
 
-def _filter_group_paths(group_paths: Sequence[str], pattern: str) -> list[str]:
-    """Return the subset of ``group_paths`` whose paths match ``pattern``,
-    plus every ancestor of a match (so the resulting tree stays
-    connected). The root path ``"/"`` is always included.
+def _filter_group_paths(
+    group_paths: Iterable[str], group_filter: str | None
+) -> list[str]:
+    """Return the paths matching ``group_filter``, the root and all ancestors of matches.
 
-    ``pattern`` is matched with :py:meth:`pathlib.PurePath.match` semantics,
-    so it is anchored on the right: ``"*/leaf_0"`` matches a group whose
-    path ends in any single segment followed by ``leaf_0`` at any depth.
+    Patterns match like in ``DataTree.match``. Without a filter, return all paths.
     """
-    from xarray.core.treenode import NodePath
+    group_paths = list(group_paths)
+    if group_filter is None:
+        return group_paths
 
-    matched: set[str] = {"/"}
-    for path in group_paths:
-        np_ = NodePath(path)
-        if np_.match(pattern):
-            matched.add(path)
-            matched.update(str(p) for p in np_.parents)
-
-    return [p for p in group_paths if p in matched]
+    keep = {"/"}
+    for path in map(NodePath, group_paths):
+        if path.match(group_filter):
+            keep.update(map(str, (path, *path.parents)))
+    return [path for path in group_paths if path in keep]
 
 
 def find_root_and_group(ds):

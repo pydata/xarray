@@ -19,6 +19,8 @@ from xarray.backends.common import (
     T_PathFileOrDataStore,
     WritableCFDataStore,
     _attribute_note,
+    _check_group_filter,
+    _filter_group_paths,
     _normalize_path,
     _raise_if_zarr_store,
     collect_ancestor_dimensions,
@@ -1026,17 +1028,11 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
         autoclose=False,
         **kwargs,
     ) -> dict[str, Dataset]:
-        from xarray.backends.common import (
-            _check_group_filter_mutex,
-            _filter_group_paths,
-            _iter_nc_groups,
-        )
+        from xarray.backends.common import _iter_nc_groups
         from xarray.core.treenode import NodePath
 
-        _check_group_filter_mutex(group, group_filter)
-
+        _check_group_filter(group, group_filter)
         filename_or_obj = _normalize_path(filename_or_obj)
-
         store = NetCDF4DataStore.open(
             filename_or_obj,
             group=group,
@@ -1049,7 +1045,8 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
             autoclose=autoclose,
         )
 
-        if group is not None:
+        # Check for a group and make it a parent if it exists
+        if group:
             parent = NodePath("/") / NodePath(group)
         else:
             parent = NodePath("/")
@@ -1059,10 +1056,9 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
         # like in open_dataset, walking the groups and reading them goes
         # through netCDF-C
         with store._metadata_lock(), manager.acquire_context():
-            group_paths = list(_iter_nc_groups(store.ds, parent=parent))
-            if group_filter is not None:
-                group_paths = _filter_group_paths(group_paths, group_filter)
-            for path_group in group_paths:
+            for path_group in _filter_group_paths(
+                _iter_nc_groups(store.ds, parent=parent), group_filter
+            ):
                 group_store = NetCDF4DataStore(manager, group=path_group, **kwargs)
                 store_entrypoint = StoreBackendEntrypoint()
                 with close_on_error(group_store):
@@ -1076,7 +1072,7 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
                         use_cftime=use_cftime,
                         decode_timedelta=decode_timedelta,
                     )
-                if group is not None:
+                if group:
                     group_name = str(NodePath(path_group).relative_to(parent))
                 else:
                     group_name = str(NodePath(path_group))
