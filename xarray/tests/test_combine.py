@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import datetime
-import re
 from itertools import product
 
 import numpy as np
@@ -29,6 +28,7 @@ from xarray.structure.combine import (
     _infer_concat_order_from_positions,
     _new_tile_id,
 )
+from xarray.testing import assert_identical as assert_identical_tree
 from xarray.tests import assert_equal, assert_identical, requires_cftime
 from xarray.tests.test_dataset import create_test_data
 
@@ -1103,7 +1103,7 @@ class TestCombineDatasetsbyCoords:
         # https://github.com/pydata/xarray/issues/508
         datasets = [Dataset({"x": 0}, {"y": 0}), Dataset({"x": 1}, {"y": 1, "z": 1})]
         with pytest.raises(ValueError):
-            combine_by_coords(datasets, "y")  # type: ignore[arg-type]
+            combine_by_coords(datasets, "y")  # type: ignore[call-overload]
 
     def test_combine_by_coords_no_concat(self):
         objs = [Dataset({"x": 0}), Dataset({"y": 1})]
@@ -1244,15 +1244,167 @@ class TestCombineMixedObjectsbyCoords:
         expected = merge([named_da1, named_da2], compat="no_conflicts", join="outer")
         assert_identical(expected, actual)
 
-    def test_combine_by_coords_datatree(self):
-        tree = DataTree.from_dict({"/nested/foo": ("x", [10])}, coords={"x": [1]})
+
+class TestCombineDataTreesByCoords:
+    def test_combine_along_one_dim(self) -> None:
+        tree1 = DataTree.from_dict(
+            {"/a": Dataset({"foo": ("x", [10, 20])})}, coords={"x": [0, 1]}
+        )
+        tree2 = DataTree.from_dict(
+            {"/a": Dataset({"foo": ("x", [30])})}, coords={"x": [2]}
+        )
+        expected = DataTree.from_dict(
+            {"/a": Dataset({"foo": ("x", [10, 20, 30])})}, coords={"x": [0, 1, 2]}
+        )
+
+        # the order is inferred from the root coordinates, not the input order
+        for objs in ([tree1, tree2], [tree2, tree1]):
+            actual = combine_by_coords(objs)
+            assert isinstance(actual, DataTree)
+            assert_identical_tree(expected, actual)
+
+    def test_matches_combining_each_node(self) -> None:
+        tree1 = DataTree.from_dict(
+            {
+                "/": Dataset({"root_var": ("x", [1, 2])}, coords={"x": [0, 1]}),
+                "/a": Dataset({"foo": ("x", [10, 20])}),
+                "/a/b": Dataset({"bar": ("x", [100, 200])}),
+            }
+        )
+        tree2 = DataTree.from_dict(
+            {
+                "/": Dataset({"root_var": ("x", [3])}, coords={"x": [2]}),
+                "/a": Dataset({"foo": ("x", [30])}),
+                "/a/b": Dataset({"bar": ("x", [300])}),
+            }
+        )
+        actual = combine_by_coords([tree2, tree1])
+
+        for path in ["/", "/a", "/a/b"]:
+            expected_node = combine_by_coords(
+                [tree1[path].to_dataset(), tree2[path].to_dataset()]
+            )
+            assert_identical(expected_node, actual[path].to_dataset())
+
+    def test_combine_along_two_dims(self) -> None:
+        def make_tree(x, y):
+            return DataTree.from_dict(
+                {"/a": Dataset({"foo": (("x", "y"), [[x * 10 + y]])})},
+                coords={"x": [x], "y": [y]},
+            )
+
+        trees = [make_tree(1, 1), make_tree(0, 1), make_tree(1, 0), make_tree(0, 0)]
+        expected = DataTree.from_dict(
+            {"/a": Dataset({"foo": (("x", "y"), [[0, 1], [10, 11]])})},
+            coords={"x": [0, 1], "y": [0, 1]},
+        )
+        actual = combine_by_coords(trees)
+        assert_identical_tree(expected, actual)
+
+    def test_trees_with_different_variables_are_merged(self) -> None:
+        # trees holding "foo" are concatenated together, as are trees holding
+        # "bar", and the two results are then merged
+        foo1 = DataTree.from_dict(
+            {"/a": Dataset({"foo": ("x", [10])})}, coords={"x": [0]}
+        )
+        foo2 = DataTree.from_dict(
+            {"/a": Dataset({"foo": ("x", [20])})}, coords={"x": [1]}
+        )
+        bar1 = DataTree.from_dict(
+            {"/b": Dataset({"bar": ("x", [30])})}, coords={"x": [0]}
+        )
+        bar2 = DataTree.from_dict(
+            {"/b": Dataset({"bar": ("x", [40])})}, coords={"x": [1]}
+        )
+        expected = DataTree.from_dict(
+            {
+                "/a": Dataset({"foo": ("x", [10, 20])}),
+                "/b": Dataset({"bar": ("x", [30, 40])}),
+            },
+            coords={"x": [0, 1]},
+        )
+        actual = combine_by_coords([bar2, foo1, bar1, foo2])
+        assert_identical_tree(expected, actual)
+
+    def test_same_variable_name_at_different_paths(self) -> None:
+        # "foo" at "/a" and "foo" at "/b" are different variables, so these
+        # trees must not be concatenated together
+        a1 = DataTree.from_dict({"/a": Dataset({"foo": ("x", [1])})}, coords={"x": [0]})
+        a2 = DataTree.from_dict({"/a": Dataset({"foo": ("x", [2])})}, coords={"x": [1]})
+        b1 = DataTree.from_dict({"/b": Dataset({"foo": ("x", [3])})}, coords={"x": [0]})
+        b2 = DataTree.from_dict({"/b": Dataset({"foo": ("x", [4])})}, coords={"x": [1]})
+        expected = DataTree.from_dict(
+            {
+                "/a": Dataset({"foo": ("x", [1, 2])}),
+                "/b": Dataset({"foo": ("x", [3, 4])}),
+            },
+            coords={"x": [0, 1]},
+        )
+        actual = combine_by_coords([a1, b2, a2, b1])
+        assert_identical_tree(expected, actual)
+
+    def test_single_tree(self) -> None:
+        tree = DataTree.from_dict(
+            {"/a": Dataset({"foo": ("x", [10])})}, coords={"x": [1]}
+        )
+        actual = combine_by_coords([tree])
+        assert_identical_tree(tree, actual)
+
+    def test_incomplete_hypercube(self) -> None:
+        def make_tree(x, y):
+            return DataTree.from_dict(
+                {"/a": Dataset({"foo": (("x", "y"), [[1]])})},
+                coords={"x": [x], "y": [y]},
+            )
+
+        trees = [make_tree(0, 0), make_tree(1, 0), make_tree(0, 1)]
+        actual = combine_by_coords(trees, join="outer")
+        expected = DataTree.from_dict(
+            {"/a": Dataset({"foo": (("x", "y"), [[1, 1], [1, np.nan]])})},
+            coords={"x": [0, 1], "y": [0, 1]},
+        )
+        assert_identical_tree(expected, actual)
+
         with pytest.raises(
-            NotImplementedError,
-            match=re.escape(
-                "combine_by_coords() does not yet support DataTree objects."
-            ),
+            ValueError, match="supplied objects do not form a hypercube"
         ):
-            combine_by_coords([tree])  # type: ignore[list-item]
+            combine_by_coords(trees, join="outer", fill_value=None)
+
+    def test_no_root_dimension_coordinates(self) -> None:
+        # the order can only be inferred from coordinates on the root nodes
+        tree1 = DataTree.from_dict({"/a": Dataset({"foo": ("x", [1])}, {"x": [0]})})
+        tree2 = DataTree.from_dict({"/a": Dataset({"foo": ("x", [2])}, {"x": [1]})})
+        with pytest.raises(
+            ValueError, match="Did not find any dimension coordinates at root nodes"
+        ):
+            combine_by_coords([tree1, tree2])
+
+    def test_non_monotonic_coordinates(self) -> None:
+        tree1 = DataTree.from_dict(
+            {"/a": Dataset({"foo": ("x", [1, 2])})}, coords={"x": [0, 3]}
+        )
+        tree2 = DataTree.from_dict(
+            {"/a": Dataset({"foo": ("x", [3, 4])})}, coords={"x": [1, 2]}
+        )
+        with pytest.raises(ValueError, match="does not have monotonic global indexes"):
+            combine_by_coords([tree1, tree2])
+
+    def test_mixed_datatrees_and_datasets(self) -> None:
+        objs = [DataTree.from_dict({"foo": 0}), Dataset({"foo": 1})]
+        with pytest.raises(
+            ValueError,
+            match=r"Can't combine a mix of DataTree and non-DataTree objects.",
+        ):
+            combine_by_coords(objs)  # type: ignore[arg-type]
+
+    def test_fill_value_not_supported(self) -> None:
+        tree = DataTree.from_dict(
+            {"/a": Dataset({"foo": ("x", [10])})}, coords={"x": [1]}
+        )
+        with pytest.raises(
+            NotImplementedError, match="fill_value is not yet supported"
+        ):
+            combine_by_coords([tree], fill_value=0)
 
 
 class TestNewDefaults:
