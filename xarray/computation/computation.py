@@ -19,9 +19,10 @@ from xarray.core import dtypes, duck_array_ops, utils
 from xarray.core.common import zeros_like
 from xarray.core.duck_array_ops import datetime_to_numeric
 from xarray.core.options import OPTIONS, _get_keep_attrs
-from xarray.core.types import Dims, T_DataArray
+from xarray.core.types import T_DataArray
 from xarray.core.utils import is_scalar, parse_dims_as_set
 from xarray.core.variable import Variable
+from xarray.namedarray._typing import DimsLike
 from xarray.namedarray.parallelcompat import get_chunked_array_type
 from xarray.namedarray.pycompat import is_chunked_array
 from xarray.structure.alignment import align
@@ -40,7 +41,7 @@ _JOINS_WITHOUT_FILL_VALUES = frozenset({"inner", "exact"})
 def cov(
     da_a: T_DataArray,
     da_b: T_DataArray,
-    dim: Dims = None,
+    dim: DimsLike = None,
     ddof: int = 1,
     weights: T_DataArray | None = None,
 ) -> T_DataArray:
@@ -145,7 +146,7 @@ def cov(
 def corr(
     da_a: T_DataArray,
     da_b: T_DataArray,
-    dim: Dims = None,
+    dim: DimsLike = None,
     weights: T_DataArray | None = None,
 ) -> T_DataArray:
     """Compute the Pearson correlation coefficient between two DataArray objects.
@@ -249,7 +250,7 @@ def _cov_corr(
     da_a: T_DataArray,
     da_b: T_DataArray,
     weights: T_DataArray | None = None,
-    dim: Dims = None,
+    dim: DimsLike = None,
     ddof: int = 0,
     method: Literal["cov", "corr"] | None = None,
 ) -> T_DataArray:
@@ -472,7 +473,7 @@ def cross(
 @deprecate_dims
 def dot(
     *arrays,
-    dim: Dims = None,
+    dim: DimsLike = None,
     **kwargs: Any,
 ):
     """Generalized dot product for xarray objects.

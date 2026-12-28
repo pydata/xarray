@@ -47,7 +47,6 @@ from xarray.core.types import (
     Bins,
     DaCompatible,
     NetcdfWriteModes,
-    T_Chunks,
     T_DataArray,
     T_DataArrayOrSet,
     ZarrWriteModes,
@@ -68,6 +67,7 @@ from xarray.core.variable import (
     as_compatible_data,
     as_variable,
 )
+from xarray.namedarray._typing import ChunksLike
 from xarray.namedarray.pycompat import array_type, is_chunked_array
 from xarray.plot.accessor import DataArrayPlotAccessor
 from xarray.plot.utils import _get_units_from_attrs
@@ -97,7 +97,6 @@ if TYPE_CHECKING:
         CoarsenBoundaryOptions,
         DatetimeLike,
         DatetimeUnitOptions,
-        Dims,
         ErrorOptions,
         ErrorOptionsWithWarn,
         GroupIndices,
@@ -118,6 +117,7 @@ if TYPE_CHECKING:
         ZarrStoreLike,
     )
     from xarray.groupers import Grouper, Resampler
+    from xarray.namedarray._typing import DimsLike
     from xarray.namedarray.parallelcompat import ChunkManagerEntrypoint
 
     T_XarrayOther = TypeVar("T_XarrayOther", bound="DataArray" | Dataset)
@@ -1169,7 +1169,7 @@ class DataArray(
     @overload
     def reset_coords(
         self,
-        names: Dims = None,
+        names: DimsLike = None,
         *,
         drop: Literal[False] = False,
     ) -> Dataset: ...
@@ -1177,14 +1177,14 @@ class DataArray(
     @overload
     def reset_coords(
         self,
-        names: Dims = None,
+        names: DimsLike = None,
         *,
         drop: Literal[True],
     ) -> Self: ...
 
     def reset_coords(
         self,
-        names: Dims = None,
+        names: DimsLike = None,
         *,
         drop: bool = False,
     ) -> Self | Dataset:
@@ -1958,7 +1958,7 @@ class DataArray(
         return self._from_temp_dataset(ds)
 
     def _shuffle(
-        self, dim: Hashable, *, indices: GroupIndices, chunks: T_Chunks | None
+        self, dim: Hashable, *, indices: GroupIndices, chunks: ChunksLike | None
     ) -> Self:
         ds = self._to_temp_dataset()._shuffle(dim=dim, indices=indices, chunks=chunks)
         return self._from_temp_dataset(ds)
@@ -3239,7 +3239,7 @@ class DataArray(
 
     def unstack(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         fill_value: Any = dtypes.NA,
         sparse: bool = False,
@@ -4157,7 +4157,7 @@ class DataArray(
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -5485,7 +5485,7 @@ class DataArray(
     def dot(
         self,
         other: T_Xarray,
-        dim: Dims = None,
+        dim: DimsLike = None,
     ) -> T_Xarray:
         """Perform dot product of two DataArrays along their shared dims.
 
@@ -5635,7 +5635,7 @@ class DataArray(
     def quantile(
         self,
         q: ArrayLike,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         method: QuantileMethods = "linear",
         keep_attrs: bool | None = None,
@@ -6623,7 +6623,7 @@ class DataArray(
 
     def argmin(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | None = None,
         keep_attrs: bool | None = None,
@@ -6744,7 +6744,7 @@ class DataArray(
 
     def argmax(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | None = None,
         keep_attrs: bool | None = None,
@@ -6926,7 +6926,7 @@ class DataArray(
         self,
         coords: str | DataArray | Iterable[str | DataArray],
         func: Callable[..., Any],
-        reduce_dims: Dims = None,
+        reduce_dims: DimsLike = None,
         skipna: bool = True,
         p0: Mapping[str, float | DataArray] | None = None,
         bounds: Mapping[str, tuple[float | DataArray, float | DataArray]] | None = None,

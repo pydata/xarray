@@ -9,8 +9,9 @@ from typing import TYPE_CHECKING, Any
 
 from xarray.core import duck_array_ops
 from xarray.core.options import OPTIONS
-from xarray.core.types import Dims, Self
+from xarray.core.types import Self
 from xarray.core.utils import contains_only_chunked_or_numpy, module_available
+from xarray.namedarray._typing import DimsLike
 
 if TYPE_CHECKING:
     from xarray.core.coordinates import DatasetCoordinates
@@ -26,7 +27,7 @@ class DataTreeAggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -37,7 +38,7 @@ class DataTreeAggregations:
 
     def count(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -115,7 +116,7 @@ class DataTreeAggregations:
 
     def all(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -198,7 +199,7 @@ class DataTreeAggregations:
 
     def any(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -281,7 +282,7 @@ class DataTreeAggregations:
 
     def max(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -375,7 +376,7 @@ class DataTreeAggregations:
 
     def min(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -469,7 +470,7 @@ class DataTreeAggregations:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -567,7 +568,7 @@ class DataTreeAggregations:
 
     def prod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
@@ -682,7 +683,7 @@ class DataTreeAggregations:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
@@ -797,7 +798,7 @@ class DataTreeAggregations:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
@@ -909,7 +910,7 @@ class DataTreeAggregations:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
@@ -1021,7 +1022,7 @@ class DataTreeAggregations:
 
     def median(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -1119,7 +1120,7 @@ class DataTreeAggregations:
 
     def cumsum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -1227,7 +1228,7 @@ class DataTreeAggregations:
 
     def cumprod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -1340,7 +1341,7 @@ class DatasetAggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -1362,7 +1363,7 @@ class DatasetAggregations:
 
     def count(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -1434,7 +1435,7 @@ class DatasetAggregations:
 
     def all(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -1506,7 +1507,7 @@ class DatasetAggregations:
 
     def any(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -1578,7 +1579,7 @@ class DatasetAggregations:
 
     def max(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -1665,7 +1666,7 @@ class DatasetAggregations:
 
     def min(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -1752,7 +1753,7 @@ class DatasetAggregations:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -1843,7 +1844,7 @@ class DatasetAggregations:
 
     def prod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
@@ -1950,7 +1951,7 @@ class DatasetAggregations:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
@@ -2057,7 +2058,7 @@ class DatasetAggregations:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
@@ -2161,7 +2162,7 @@ class DatasetAggregations:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
@@ -2265,7 +2266,7 @@ class DatasetAggregations:
 
     def median(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -2356,7 +2357,7 @@ class DatasetAggregations:
 
     def cumsum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -2458,7 +2459,7 @@ class DatasetAggregations:
 
     def cumprod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -2565,7 +2566,7 @@ class DataArrayAggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -2576,7 +2577,7 @@ class DataArrayAggregations:
 
     def count(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -2642,7 +2643,7 @@ class DataArrayAggregations:
 
     def all(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -2708,7 +2709,7 @@ class DataArrayAggregations:
 
     def any(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -2774,7 +2775,7 @@ class DataArrayAggregations:
 
     def max(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -2853,7 +2854,7 @@ class DataArrayAggregations:
 
     def min(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -2932,7 +2933,7 @@ class DataArrayAggregations:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -3015,7 +3016,7 @@ class DataArrayAggregations:
 
     def prod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
@@ -3112,7 +3113,7 @@ class DataArrayAggregations:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
@@ -3209,7 +3210,7 @@ class DataArrayAggregations:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
@@ -3303,7 +3304,7 @@ class DataArrayAggregations:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
@@ -3397,7 +3398,7 @@ class DataArrayAggregations:
 
     def median(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -3480,7 +3481,7 @@ class DataArrayAggregations:
 
     def cumsum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -3574,7 +3575,7 @@ class DataArrayAggregations:
 
     def cumprod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -3673,7 +3674,7 @@ class DatasetGroupByAggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -3684,14 +3685,14 @@ class DatasetGroupByAggregations:
 
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         **kwargs: Any,
     ) -> Dataset:
         raise NotImplementedError()
 
     def _flox_scan(
         self,
-        dim: Dims,
+        dim: DimsLike,
         *,
         func: str,
         skipna: bool | None = None,
@@ -3702,7 +3703,7 @@ class DatasetGroupByAggregations:
 
     def count(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -3798,7 +3799,7 @@ class DatasetGroupByAggregations:
 
     def all(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -3894,7 +3895,7 @@ class DatasetGroupByAggregations:
 
     def any(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -3990,7 +3991,7 @@ class DatasetGroupByAggregations:
 
     def max(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -4104,7 +4105,7 @@ class DatasetGroupByAggregations:
 
     def min(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -4218,7 +4219,7 @@ class DatasetGroupByAggregations:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -4334,7 +4335,7 @@ class DatasetGroupByAggregations:
 
     def prod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
@@ -4469,7 +4470,7 @@ class DatasetGroupByAggregations:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
@@ -4604,7 +4605,7 @@ class DatasetGroupByAggregations:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
@@ -4736,7 +4737,7 @@ class DatasetGroupByAggregations:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
@@ -4868,7 +4869,7 @@ class DatasetGroupByAggregations:
 
     def median(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -4985,7 +4986,7 @@ class DatasetGroupByAggregations:
 
     def cumsum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -5109,7 +5110,7 @@ class DatasetGroupByAggregations:
 
     def cumprod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -5222,7 +5223,7 @@ class DatasetResampleAggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -5233,14 +5234,14 @@ class DatasetResampleAggregations:
 
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         **kwargs: Any,
     ) -> Dataset:
         raise NotImplementedError()
 
     def _flox_scan(
         self,
-        dim: Dims,
+        dim: DimsLike,
         *,
         func: str,
         skipna: bool | None = None,
@@ -5251,7 +5252,7 @@ class DatasetResampleAggregations:
 
     def count(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -5347,7 +5348,7 @@ class DatasetResampleAggregations:
 
     def all(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -5443,7 +5444,7 @@ class DatasetResampleAggregations:
 
     def any(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -5539,7 +5540,7 @@ class DatasetResampleAggregations:
 
     def max(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -5653,7 +5654,7 @@ class DatasetResampleAggregations:
 
     def min(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -5767,7 +5768,7 @@ class DatasetResampleAggregations:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -5883,7 +5884,7 @@ class DatasetResampleAggregations:
 
     def prod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
@@ -6018,7 +6019,7 @@ class DatasetResampleAggregations:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
@@ -6153,7 +6154,7 @@ class DatasetResampleAggregations:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
@@ -6285,7 +6286,7 @@ class DatasetResampleAggregations:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
@@ -6417,7 +6418,7 @@ class DatasetResampleAggregations:
 
     def median(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -6534,7 +6535,7 @@ class DatasetResampleAggregations:
 
     def cumsum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -6658,7 +6659,7 @@ class DatasetResampleAggregations:
 
     def cumprod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -6771,7 +6772,7 @@ class DataArrayGroupByAggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -6782,14 +6783,14 @@ class DataArrayGroupByAggregations:
 
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         **kwargs: Any,
     ) -> DataArray:
         raise NotImplementedError()
 
     def _flox_scan(
         self,
-        dim: Dims,
+        dim: DimsLike,
         *,
         func: str,
         skipna: bool | None = None,
@@ -6800,7 +6801,7 @@ class DataArrayGroupByAggregations:
 
     def count(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -6889,7 +6890,7 @@ class DataArrayGroupByAggregations:
 
     def all(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -6978,7 +6979,7 @@ class DataArrayGroupByAggregations:
 
     def any(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -7067,7 +7068,7 @@ class DataArrayGroupByAggregations:
 
     def max(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -7172,7 +7173,7 @@ class DataArrayGroupByAggregations:
 
     def min(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -7277,7 +7278,7 @@ class DataArrayGroupByAggregations:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -7384,7 +7385,7 @@ class DataArrayGroupByAggregations:
 
     def prod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
@@ -7508,7 +7509,7 @@ class DataArrayGroupByAggregations:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
@@ -7632,7 +7633,7 @@ class DataArrayGroupByAggregations:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
@@ -7753,7 +7754,7 @@ class DataArrayGroupByAggregations:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
@@ -7874,7 +7875,7 @@ class DataArrayGroupByAggregations:
 
     def median(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -7982,7 +7983,7 @@ class DataArrayGroupByAggregations:
 
     def cumsum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -8097,7 +8098,7 @@ class DataArrayGroupByAggregations:
 
     def cumprod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -8202,7 +8203,7 @@ class DataArrayResampleAggregations:
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -8213,14 +8214,14 @@ class DataArrayResampleAggregations:
 
     def _flox_reduce(
         self,
-        dim: Dims,
+        dim: DimsLike,
         **kwargs: Any,
     ) -> DataArray:
         raise NotImplementedError()
 
     def _flox_scan(
         self,
-        dim: Dims,
+        dim: DimsLike,
         *,
         func: str,
         skipna: bool | None = None,
@@ -8231,7 +8232,7 @@ class DataArrayResampleAggregations:
 
     def count(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -8320,7 +8321,7 @@ class DataArrayResampleAggregations:
 
     def all(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -8409,7 +8410,7 @@ class DataArrayResampleAggregations:
 
     def any(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
         **kwargs: Any,
@@ -8498,7 +8499,7 @@ class DataArrayResampleAggregations:
 
     def max(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -8603,7 +8604,7 @@ class DataArrayResampleAggregations:
 
     def min(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -8708,7 +8709,7 @@ class DataArrayResampleAggregations:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -8815,7 +8816,7 @@ class DataArrayResampleAggregations:
 
     def prod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
@@ -8939,7 +8940,7 @@ class DataArrayResampleAggregations:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         min_count: int | None = None,
@@ -9063,7 +9064,7 @@ class DataArrayResampleAggregations:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
@@ -9184,7 +9185,7 @@ class DataArrayResampleAggregations:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         ddof: int = 0,
@@ -9305,7 +9306,7 @@ class DataArrayResampleAggregations:
 
     def median(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -9413,7 +9414,7 @@ class DataArrayResampleAggregations:
 
     def cumsum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -9528,7 +9529,7 @@ class DataArrayResampleAggregations:
 
     def cumprod(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
