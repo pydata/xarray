@@ -300,6 +300,51 @@ ds = xr.open_dataset("https://example.com/data.nc", engine="netcdf4")
 
 ````
 
+(io.backend_kwargs)=
+
+### Passing Backend Options (`backend_kwargs`)
+
+Engine-specific keyword arguments can be passed to {py:func}`~xarray.open_dataset`
+(as well as {py:func}`~xarray.open_dataarray`, {py:func}`~xarray.open_datatree`,
+{py:func}`~xarray.open_groups`, and {py:func}`~xarray.open_mfdataset`) either directly
+via `**kwargs` or bundled as a dictionary in `backend_kwargs`. Passing `backend_kwargs`
+is especially useful when passing options programmatically or avoiding keyword name
+collisions with `open_dataset`:
+
+```python
+ds = xr.open_dataset(
+    "example.nc",
+    engine="h5netcdf",
+    backend_kwargs={"phony_dims": "sort", "decode_vlen_strings": False},
+)
+```
+
+The supported `backend_kwargs` depend on the selected `engine`:
+
+```{list-table}
+:header-rows: 1
+:widths: 20 80
+
+* - Engine
+  - Supported `backend_kwargs`
+* - `netcdf4` ({py:class}`~xarray.backends.NetCDF4BackendEntrypoint`)
+  - `group`, `mode`, `format`, `clobber`, `diskless`, `persist`, `auto_complex`, `lock`, `autoclose`
+* - `h5netcdf` ({py:class}`~xarray.backends.H5netcdfBackendEntrypoint`)
+  - `format`, `group`, `lock`, `invalid_netcdf`, `phony_dims`, `decode_vlen_strings`, `driver`, `driver_kwds`, `storage_options`, `open_kwargs`
+* - `scipy` ({py:class}`~xarray.backends.ScipyBackendEntrypoint`)
+  - `mode`, `format`, `mmap`, `lock`
+* - `pydap` ({py:class}`~xarray.backends.PydapBackendEntrypoint`)
+  - `group`, `application`, `session`, `timeout`, `verify`, `user_charset`, `checksums`
+* - `zarr` ({py:class}`~xarray.backends.ZarrBackendEntrypoint`)
+  - `group`, `mode`, `consolidated`, `storage_options`, `zarr_format`, `store`, `use_zarr_fill_value_as_mask`, `cache_members`, `overwrite_encoded_chunks`
+* - `store` ({py:class}`~xarray.backends.StoreBackendEntrypoint`)
+  - `set_indexes`
+```
+
+For full parameter details or options accepted by external backend plugins, see
+{py:func}`~xarray.open_dataset`, each backend's `BackendEntrypoint` reference, or
+{py:func}`~xarray.backends.list_engines`.
+
 (io.netcdf)=
 
 ## netCDF
