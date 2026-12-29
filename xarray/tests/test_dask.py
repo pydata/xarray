@@ -1636,6 +1636,23 @@ def test_map_blocks_hlg_layers():
     xr.testing.assert_equal(mapped, ds)
 
 
+@requires_scipy_or_netCDF4
+def test_map_blocks_collect_chunked_data_preserves_backend() -> None:
+    from xarray.core.dask_array_expr import collect_dask_array_expr_chunked_data
+
+    source = xr.Dataset({"a": ("x", np.arange(8))})
+    chunked = source.chunk({"x": 4})
+    with create_tmp_file() as tmp_file:
+        source.to_netcdf(tmp_file)
+        with xr.open_dataset(tmp_file) as read:
+            assert not read["a"].variable._in_memory
+            _, arrays = collect_dask_array_expr_chunked_data((chunked, read))
+            assert not read["a"].variable._in_memory
+            assert len(arrays) == 1
+            assert arrays[0] is chunked["a"].data
+            assert_equal(read, source)
+
+
 def test_make_meta(map_ds):
     from xarray.core.parallel import make_meta
 
