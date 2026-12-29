@@ -98,7 +98,7 @@ def test_cftime_functionality() -> None:
 ### Key Points
 
 - CI environments intentionally exclude certain dependencies (e.g.,
-  `test-py314-no-dask`, `test-py312-bare-minimum`)
-- A test failing in `test-py314-no-dask` because it uses dask is a test bug, not a
+  `test-py315-no-dask`, `test-py312-bare-minimum`)
+- A test failing in `test-py315-no-dask` because it uses dask is a test bug, not a
   CI issue
 - Look at similar existing tests for patterns to follow

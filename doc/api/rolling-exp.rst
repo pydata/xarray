@@ -11,3 +11,7 @@ Exponential rolling objects
    RollingExp
    RollingExp.mean
    RollingExp.sum
+   RollingExp.std
+   RollingExp.var
+   RollingExp.cov
+   RollingExp.corr

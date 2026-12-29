@@ -12,7 +12,7 @@ pixi run -e test-py313 -- python -m pytest xarray -n auto  # All tests in parall
 pixi run -e test-py313 -- python -m pytest xarray/tests/test_dataarray.py  # Specific file
 ```
 
-Environments like `test-py314-no-dask` or `test-py312-bare-minimum` run the tests
+Environments like `test-py315-no-dask` or `test-py312-bare-minimum` run the tests
 without some optional dependencies.
 
 See `xarray/tests/AGENTS.md` for guidelines on writing tests.
@@ -21,7 +21,7 @@ See `xarray/tests/AGENTS.md` for guidelines on writing tests.
 
 ```bash
 pixi exec pre-commit run --all-files  # Includes ruff and other checks
-pixi run -e test-py314-with-typing -- python -m mypy  # Type checking with mypy
+pixi run -e test-py315-with-typing -- python -m mypy  # Type checking with mypy
 ```
 
 ## Code Style Guidelines
@@ -43,7 +43,7 @@ pixi run -e test-py314-with-typing -- python -m mypy  # Type checking with mypy
 
 ## CI
 
-- The `test-py314 (flaky)` job runs tests that depend on external services
+- The `test-py315 (flaky)` job runs tests that depend on external services
   (e.g. test.opendap.org) and fails regularly for unrelated reasons. It does not
   block merging, so don't skip or change these tests, ask for reruns, or explain
   these failures in PRs.

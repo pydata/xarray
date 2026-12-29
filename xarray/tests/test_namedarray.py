@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import sys
+import sysconfig
 from abc import abstractmethod
 from collections.abc import Hashable, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Generic, cast, overload
@@ -705,8 +706,15 @@ def test_fake_target_chunksize_cftime() -> None:
 
     faked_chunksize, dtype = fake_target_chunksize(input_array, target_chunksize)  # type: ignore[arg-type,unused-ignore]
 
-    # sys.getsizeof of the object array is smaller on 32-bit platforms
-    assert faked_chunksize == (73 if sys.maxsize > 2**32 else 146)
+    # sys.getsizeof of the object array is smaller on 32-bit platforms and larger on
+    # free-threaded builds, which have a larger object header
+    if sys.maxsize <= 2**32:
+        expected = 146
+    elif sysconfig.get_config_var("Py_GIL_DISABLED"):
+        expected = 64
+    else:
+        expected = 73
+    assert faked_chunksize == expected
     assert dtype == np.float64
 
 
