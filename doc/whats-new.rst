@@ -445,6 +445,12 @@ Performance
   that is lazily loaded from a file (not loaded into memory nor chunked) much
   slower and use much more memory (:issue:`12136`, :pull:`12140`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:func:`open_datatree` and :py:func:`open_groups` with the Zarr backend now
+  list the whole hierarchy at once and open its groups concurrently, which greatly
+  reduces the time to open large hierarchies from object storage. The new
+  ``max_concurrency`` option of the Zarr backend limits how many groups are opened
+  at once (:issue:`10579`, :pull:`10742`).
+  By `Alfonso Ladino <https://github.com/aladinor>`_.
 
 
 Internal Changes
