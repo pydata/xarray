@@ -10,7 +10,8 @@ from numpy.typing import ArrayLike
 from xarray.computation.apply_ufunc import apply_ufunc
 from xarray.computation.computation import dot
 from xarray.core import dtypes, duck_array_ops, utils
-from xarray.core.types import Dims, T_DataArray, T_Xarray
+from xarray.core.types import T_DataArray, T_Xarray
+from xarray.namedarray._typing import DimsLike
 from xarray.namedarray.utils import is_duck_dask_array
 from xarray.structure.alignment import align, broadcast
 
@@ -208,7 +209,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         self.obj: T_Xarray = obj
         self.weights: T_DataArray = weights
 
-    def _check_dim(self, dim: Dims):
+    def _check_dim(self, dim: DimsLike):
         """Raise an error if any dimension is missing."""
         all_dims = set(self.obj.dims).union(set(self.weights.dims))
         dims = utils.parse_dims_as_set(dim, all_dims, check_exists=False)
@@ -223,7 +224,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
     def _reduce(
         da: T_DataArray,
         weights: T_DataArray,
-        dim: Dims = None,
+        dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Reduce using dot; equivalent to (da * weights).sum(dim, skipna).
@@ -252,7 +253,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         # DataArray (if `weights` has additional dimensions)
         return dot(da, weights, dim=dim)
 
-    def _sum_of_weights(self, da: T_DataArray, dim: Dims = None) -> T_DataArray:
+    def _sum_of_weights(self, da: T_DataArray, dim: DimsLike = None) -> T_DataArray:
         """Calculate the sum of weights, accounting for missing values."""
         # we need to mask data values that are nan; else the weights are wrong
         mask = da.notnull()
@@ -277,7 +278,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
     def _sum_of_squares(
         self,
         da: T_DataArray,
-        dim: Dims = None,
+        dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Reduce a DataArray by a weighted ``sum_of_squares`` along some dimension(s)."""
@@ -293,7 +294,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
     def _weighted_sum(
         self,
         da: T_DataArray,
-        dim: Dims = None,
+        dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Reduce a DataArray by a weighted ``sum`` along some dimension(s)."""
@@ -302,7 +303,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
     def _timelike_weighted_mean(
         self,
         da: T_DataArray,
-        dim: Dims = None,
+        dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Reduce datetime64 or timedelta64 data by a weighted mean.
@@ -358,7 +359,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
     def _weighted_mean(
         self,
         da: T_DataArray,
-        dim: Dims = None,
+        dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Reduce a DataArray by a weighted ``mean`` along some dimension(s)."""
@@ -374,7 +375,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
     def _weighted_var(
         self,
         da: T_DataArray,
-        dim: Dims = None,
+        dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Reduce a DataArray by a weighted ``var`` along some dimension(s)."""
@@ -387,7 +388,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
     def _weighted_std(
         self,
         da: T_DataArray,
-        dim: Dims = None,
+        dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Reduce a DataArray by a weighted ``std`` along some dimension(s)."""
@@ -397,7 +398,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         self,
         da: T_DataArray,
         q: ArrayLike,
-        dim: Dims = None,
+        dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Apply a weighted ``quantile`` to a DataArray along some dimension(s)."""
@@ -534,7 +535,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         self,
         func: Callable[..., DataArray],
         dataset: Dataset,
-        dim: Dims,
+        dim: DimsLike,
         **kwargs: Any,
     ) -> Dataset:
         """Apply ``func`` to each data variable of ``dataset``.
@@ -580,7 +581,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
 
     def sum_of_weights(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
     ) -> T_Xarray:
@@ -590,7 +591,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
 
     def sum_of_squares(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -601,7 +602,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -612,7 +613,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -623,7 +624,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -634,7 +635,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -647,7 +648,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         self,
         q: ArrayLike,
         *,
-        dim: Dims = None,
+        dim: DimsLike = None,
         keep_attrs: bool | None = None,
         skipna: bool = True,
     ) -> T_Xarray:
@@ -681,7 +682,7 @@ class DataArrayWeighted(Weighted["DataArray"]):
 
 
 class DatasetWeighted(Weighted["Dataset"]):
-    def _restore_coords(self, dim: Dims, ds: Dataset) -> Dataset:
+    def _restore_coords(self, dim: DimsLike, ds: Dataset) -> Dataset:
         """Restore orphaned coordinates and dimensions.
 
         self.obj.map will drop orphaned coordinates & dims that are not in
@@ -699,7 +700,7 @@ class DatasetWeighted(Weighted["Dataset"]):
 
     @override
     def _implementation(
-        self, func: Callable[..., DataArray], dim: Dims, **kwargs: Any
+        self, func: Callable[..., DataArray], dim: DimsLike, **kwargs: Any
     ) -> Dataset:
         self._check_dim(dim)
         dataset = self.obj

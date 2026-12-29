@@ -9,7 +9,6 @@ from typing import (
     IO,
     TYPE_CHECKING,
     Any,
-    ClassVar,
     Literal,
     cast,
     overload,
@@ -150,23 +149,23 @@ class ScipyArrayWrapper(BackendArray):
                     raise
 
 
-# This is a dirty workaround to allow pickling of the flush_only_netcdf_file class.
+# This is a dirty workaround to allow pickling of the netcdf_file subclasses.
 # https://stackoverflow.com/questions/72766345/attributeerror-cant-pickle-local-object-in-multiprocessing
-# TODO: Remove this after upstreaming the fixes to scipy.
+# TODO: Remove this once the minimum scipy version closes netcdf files without
+# these workarounds (https://github.com/scipy/scipy/issues/27292).
 class _PickleWorkaround:
+    safe_close_netcdf_file: type[scipy.io.netcdf_file]
     flush_only_netcdf_file: type[scipy.io.netcdf_file]
-    _initialized: ClassVar[bool] = False
 
     @classmethod
     def add_cls(cls, new_class: type[Any]) -> None:
-        # Only set the class once to ensure pickling stability.
-        # Each call to _open_scipy_netcdf creates a new class, but we only need
-        # the first one. Subsequent calls would overwrite the class definition,
+        # Only set each class once to ensure pickling stability.
+        # Each call to _open_scipy_netcdf creates new classes, but we only need
+        # the first ones. Subsequent calls would overwrite the class definitions,
         # breaking pickle's class-identity check for instances created earlier.
-        if not cls._initialized:
+        if new_class.__name__ not in vars(cls):
             setattr(cls, new_class.__name__, new_class)
             new_class.__qualname__ = cls.__qualname__ + "." + new_class.__name__
-            cls._initialized = True
 
 
 def _unlink_if_mmapped(filename: str) -> None:
@@ -208,11 +207,29 @@ def _open_scipy_netcdf(
 ) -> scipy.io.netcdf_file:
     import scipy.io
 
-    # TODO: Remove this after upstreaming these fixes.
-    class flush_only_netcdf_file(scipy.io.netcdf_file):
+    # TODO: Remove these subclasses once the minimum scipy version contains the
+    # fixes for https://github.com/scipy/scipy/issues/27292.
+    class safe_close_netcdf_file(scipy.io.netcdf_file):
+        def close(self) -> None:
+            try:
+                super().close()
+            except BufferError:
+                # Without the GIL, the memory-mapped buffer of a file opened in
+                # another thread may still be in the middle of being freed by that
+                # thread, so the mmap cannot be closed yet. Leave it to be closed
+                # once the buffer is freed and close the file itself.
+                self._mm = None
+                self.fp.close()
+
+        # scipy aliases __del__ to its close()
+        __del__ = close
+
+    _PickleWorkaround.add_cls(safe_close_netcdf_file)
+
+    class flush_only_netcdf_file(safe_close_netcdf_file):
         # scipy.io.netcdf_file.close() incorrectly closes file objects that
         # were passed in as constructor arguments:
-        # https://github.com/scipy/scipy/issues/13905
+        # https://github.com/scipy/scipy/issues/27292
 
         # Instead of closing such files, only call flush(), which is
         # equivalent as long as the netcdf_file object is not mmapped.
@@ -233,7 +250,9 @@ def _open_scipy_netcdf(
     _PickleWorkaround.add_cls(flush_only_netcdf_file)
 
     netcdf_file = (
-        _PickleWorkaround.flush_only_netcdf_file if flush_only else scipy.io.netcdf_file
+        _PickleWorkaround.flush_only_netcdf_file
+        if flush_only
+        else _PickleWorkaround.safe_close_netcdf_file
     )
 
     # if the string ends with .gz, then gunzip and open as netcdf file
