@@ -3238,6 +3238,7 @@ class TestDataset:
         assert ds4.coords["x"].size == 0
         assert ds5.coords["x"].size == 0
         assert_array_equal(ds5.coords["y"], [1, 3, 5])
+
     @pytest.mark.parametrize("position", [1, -2, [1]])
     def test_drop_isel_duplicate_labels(self, position: int | list[int]) -> None:
         ds = Dataset({"a": ("x", [10, 20, 30])}, coords={"x": [0, 1, 1]})
