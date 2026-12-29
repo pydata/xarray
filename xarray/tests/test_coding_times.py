@@ -1113,16 +1113,98 @@ def test_encode_cf_datetime_defaults_to_correct_dtype(
         assert encoded.dtype == np.float64
 
 
-def test_encode_cf_datetime_units_finer_than_data() -> None:
-    times = np.array(["2000-01-02T00:00:01", "NaT"], dtype="datetime64[s]")
-    with pytest.raises(ValueError, match="finer than the resolution of the data"):
-        encode_cf_datetime(times, "milliseconds since 2000-01-01")
+@pytest.mark.parametrize(
+    ("data_unit", "encoding_units"),
+    [
+        ("s", "milliseconds"),
+        ("s", "microseconds"),
+        ("s", "nanoseconds"),
+        ("ms", "microseconds"),
+        ("ms", "nanoseconds"),
+        ("us", "nanoseconds"),
+    ],
+)
+@pytest.mark.parametrize("dtype", [None, np.dtype("int64"), np.dtype("float64")])
+def test_encode_cf_datetime_units_finer_than_data(
+    data_unit: PDDatetimeUnitOptions,
+    encoding_units: str,
+    dtype: np.dtype | None,
+) -> None:
+    times = np.array(
+        ["1999-12-31T23:59:59", "2000-01-02T00:00:01", "NaT"],
+        dtype=f"datetime64[{data_unit}]",
+    )
+    units = f"{encoding_units} since 2000-01-01"
+    encoded, actual_units, calendar = encode_cf_datetime(times, units, dtype=dtype)
+    assert actual_units == units
+
+    target_unit = _netcdf_to_numpy_timeunit(encoding_units)
+    units_per_sec = int(np.timedelta64(1, "s") // np.timedelta64(1, target_unit))
+    expected_vals = [-1 * units_per_sec, 86401 * units_per_sec]
+    if dtype is not None and np.issubdtype(dtype, np.floating):
+        assert encoded.dtype == np.float64
+        expected = np.array([*expected_vals, np.nan], dtype=np.float64)
+        assert_array_equal(expected, encoded)
+    else:
+        assert encoded.dtype == np.int64
+        expected = np.array([*expected_vals, np.iinfo(np.int64).min], dtype=np.int64)
+        assert_array_equal(expected, encoded)
+
+    decoded = decode_cf_datetime(
+        encoded, actual_units, calendar=calendar, time_unit=data_unit
+    )
+    assert_array_equal(times, decoded)
+
+
+@pytest.mark.parametrize("dtype", [None, np.dtype("int64")])
+def test_encode_cf_datetime_units_finer_than_data_overflow(
+    dtype: np.dtype | None,
+) -> None:
+    times = np.array(["2500-01-01T00:00:00", "NaT"], dtype="datetime64[s]")
+    with pytest.raises(OutOfBoundsTimedelta, match="without overflow"):
+        encode_cf_datetime(times, "nanoseconds since 2000-01-01", dtype=dtype)
+
+
+def test_encode_cf_datetime_units_finer_than_data_overflow_float() -> None:
+    times = np.array(["2500-01-01T00:00:00", "NaT"], dtype="datetime64[s]")
+    units = "nanoseconds since 2000-01-01"
+    encoded, actual_units, _ = encode_cf_datetime(
+        times, units, dtype=np.dtype("float64")
+    )
+    assert actual_units == units
+    assert encoded.dtype == np.float64
+    expected_seconds = (
+        np.datetime64("2500-01-01T00:00:00", "s")
+        - np.datetime64("2000-01-01T00:00:00", "s")
+    ).astype(np.int64)
+    expected = np.array([float(expected_seconds) * 1e9, np.nan], dtype=np.float64)
+    assert_array_equal(expected, encoded)
 
 
 def test_encode_cf_timedelta_units_finer_than_data() -> None:
-    timedeltas = np.array([86401, "NaT"], dtype="timedelta64[s]")
-    with pytest.raises(ValueError, match="finer than the resolution of the data"):
-        encode_cf_timedelta(timedeltas, "milliseconds")
+    timedeltas = np.array([-1, 86401, "NaT"], dtype="timedelta64[s]")
+    encoded, units = encode_cf_timedelta(timedeltas, "milliseconds")
+    assert units == "milliseconds"
+    assert encoded.dtype == np.int64
+    expected = np.array([-1000, 86401 * 1000, np.iinfo(np.int64).min], dtype=np.int64)
+    assert_array_equal(expected, encoded)
+
+    decoded = decode_cf_timedelta(encoded, units, time_unit="s")
+    assert_array_equal(timedeltas, decoded)
+
+    overflow_tds = np.array([500 * 365 * 86400, "NaT"], dtype="timedelta64[s]")
+    with pytest.raises(OutOfBoundsTimedelta, match="without overflow"):
+        encode_cf_timedelta(overflow_tds, "nanoseconds")
+
+    encoded_float, units_float = encode_cf_timedelta(
+        overflow_tds, "nanoseconds", dtype=np.dtype("float64")
+    )
+    assert units_float == "nanoseconds"
+    assert encoded_float.dtype == np.float64
+    expected_float = np.array(
+        [float(500 * 365 * 86400) * 1e9, np.nan], dtype=np.float64
+    )
+    assert_array_equal(expected_float, encoded_float)
 
 
 def test_encode_cf_times_units_finer_than_data_without_valid_values() -> None:
