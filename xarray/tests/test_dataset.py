@@ -3138,24 +3138,6 @@ class TestDataset:
         actual = data.drop_vars(["time", "not_found_here"], errors="ignore")
         assert_identical(expected, actual)
 
-        # deprecated approach with `drop` works (straight copy paste from above)
-
-        with pytest.warns(FutureWarning):
-            actual = data.drop("not_found_here", errors="ignore")
-        assert_identical(data, actual)
-
-        with pytest.warns(FutureWarning):
-            actual = data.drop(["not_found_here"], errors="ignore")
-        assert_identical(data, actual)
-
-        with pytest.warns(FutureWarning):
-            actual = data.drop(["time", "not_found_here"], errors="ignore")
-        assert_identical(expected, actual)
-
-        with pytest.warns(FutureWarning):
-            actual = data.drop({"time", "not_found_here"}, errors="ignore")
-        assert_identical(expected, actual)
-
     def test_drop_multiindex_level(self) -> None:
         data = create_test_multiindex()
         expected = data.drop_vars(["x", "level_1", "level_2"])
@@ -3181,40 +3163,10 @@ class TestDataset:
     def test_drop_index_labels(self) -> None:
         data = Dataset({"A": (["x", "y"], np.random.randn(2, 3)), "x": ["a", "b"]})
 
-        with pytest.warns(FutureWarning):
-            actual = data.drop(["a"], dim="x")
-        expected = data.isel(x=[1])
-        assert_identical(expected, actual)
-
-        with pytest.warns(FutureWarning):
-            actual = data.drop(["a", "b"], dim="x")
-        expected = data.isel(x=slice(0, 0))
-        assert_identical(expected, actual)
-
-        with pytest.raises(KeyError):
-            # not contained in axis
-            with pytest.warns(FutureWarning):
-                data.drop(["c"], dim="x")
-
-        with pytest.warns(FutureWarning):
-            actual = data.drop(["c"], dim="x", errors="ignore")
-        assert_identical(data, actual)
-
-        with pytest.raises(ValueError):
-            data.drop(["c"], dim="x", errors="wrong_value")  # type: ignore[arg-type]
-
-        with pytest.warns(FutureWarning):
-            actual = data.drop(["a", "b", "c"], "x", errors="ignore")
-        expected = data.isel(x=slice(0, 0))
-        assert_identical(expected, actual)
-
         # DataArrays as labels are a nasty corner case as they are not
         # Iterable[Hashable] - DataArray.__iter__ yields scalar DataArrays.
         actual = data.drop_sel(x=DataArray(["a", "b", "c"]), errors="ignore")
         expected = data.isel(x=slice(0, 0))
-        assert_identical(expected, actual)
-        with pytest.warns(FutureWarning):
-            data.drop(DataArray(["a", "b", "c"]), dim="x", errors="ignore")
         assert_identical(expected, actual)
 
         actual = data.drop_sel(y=[1])
@@ -3276,35 +3228,16 @@ class TestDataset:
         # Basic functionality.
         assert len(data.coords["x"]) == 2
 
-        with pytest.warns(FutureWarning):
-            ds1 = data.drop(["a"], dim="x")
         ds2 = data.drop_sel(x="a")
         ds3 = data.drop_sel(x=["a"])
         ds4 = data.drop_sel(x=["a", "b"])
         ds5 = data.drop_sel(x=["a", "b"], y=range(0, 6, 2))
 
-        arr = DataArray(range(3), dims=["c"])
-        with pytest.warns(FutureWarning):
-            data.drop(arr.coords)
-        with pytest.warns(FutureWarning):
-            data.drop(arr.xindexes)
-
-        assert_array_equal(ds1.coords["x"], ["b"])
         assert_array_equal(ds2.coords["x"], ["b"])
         assert_array_equal(ds3.coords["x"], ["b"])
         assert ds4.coords["x"].size == 0
         assert ds5.coords["x"].size == 0
         assert_array_equal(ds5.coords["y"], [1, 3, 5])
-
-        # Error handling if user tries both approaches.
-        with pytest.raises(ValueError):
-            data.drop(labels=["a"], x="a")
-        with pytest.raises(ValueError):
-            data.drop(labels=["a"], dim="x", x="a")
-        warnings.filterwarnings("ignore", r"\W*drop")
-        with pytest.raises(ValueError):
-            data.drop(dim="x", x="a")
-
     @pytest.mark.parametrize("position", [1, -2, [1]])
     def test_drop_isel_duplicate_labels(self, position: int | list[int]) -> None:
         ds = Dataset({"a": ("x", [10, 20, 30])}, coords={"x": [0, 1, 1]})

@@ -6463,61 +6463,6 @@ class Dataset(
 
         return self._replace(variables=variables, indexes=indexes)
 
-    def drop(
-        self,
-        labels=None,
-        dim=None,
-        *,
-        errors: ErrorOptions = "raise",
-        **labels_kwargs,
-    ) -> Self:
-        """Backward compatible method based on `drop_vars` and `drop_sel`.
-
-        Using either `drop_vars` or `drop_sel` is encouraged
-
-        See Also
-        --------
-        Dataset.drop_vars
-        Dataset.drop_sel
-        """
-        if errors not in ["raise", "ignore"]:
-            raise ValueError('errors must be either "raise" or "ignore"')
-
-        if is_dict_like(labels) and not isinstance(labels, dict):
-            emit_user_level_warning(
-                "dropping coordinates using `drop` is deprecated; use drop_vars.",
-                FutureWarning,
-            )
-            return self.drop_vars(labels, errors=errors)
-
-        if labels_kwargs or isinstance(labels, dict):
-            if dim is not None:
-                raise ValueError("cannot specify dim and dict-like arguments.")
-            labels = either_dict_or_kwargs(labels, labels_kwargs, "drop")
-
-        if dim is None and (is_scalar(labels) or isinstance(labels, Iterable)):
-            emit_user_level_warning(
-                "dropping variables using `drop` is deprecated; use drop_vars.",
-                FutureWarning,
-            )
-            # for mypy
-            if is_scalar(labels):
-                labels = [labels]
-            return self.drop_vars(labels, errors=errors)
-        if dim is not None:
-            emit_user_level_warning(
-                "dropping labels using list-like labels is deprecated; using "
-                "dict-like arguments with `drop_sel`, e.g. `ds.drop_sel(dim=[labels]).",
-                FutureWarning,
-            )
-            return self.drop_sel({dim: labels}, errors=errors, **labels_kwargs)
-
-        emit_user_level_warning(
-            "dropping labels using `drop` is deprecated; use `drop_sel` instead.",
-            FutureWarning,
-        )
-        return self.drop_sel(labels, errors=errors)
-
     def drop_sel(
         self,
         labels: Mapping[Any, Any] | None = None,
