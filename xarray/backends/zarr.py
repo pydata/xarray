@@ -47,7 +47,8 @@ if TYPE_CHECKING:
     from xarray.coders import CFDatetimeCoder, CFTimedeltaCoder
     from xarray.core.dataset import Dataset
     from xarray.core.datatree import DataTree
-    from xarray.core.types import T_Chunks, ZarrArray, ZarrGroup, ZarrStoreLike
+    from xarray.core.types import ZarrArray, ZarrGroup, ZarrStoreLike
+    from xarray.namedarray._typing import ChunksLike
 
 
 def _get_mappers(*, storage_options, store):
@@ -1537,7 +1538,7 @@ class ZarrStore(AbstractWritableDataStore):
 def open_zarr(
     store: ZarrStoreLike,
     group: str | None = None,
-    chunks: T_Chunks | Default | None = _default,
+    chunks: ChunksLike | Default | None = _default,
     decode_cf: bool = True,
     mask_and_scale: bool | Mapping[str, bool] = True,
     decode_times: (

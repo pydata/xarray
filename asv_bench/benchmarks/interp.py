@@ -1,3 +1,5 @@
+import os
+import tempfile
 from typing import Any
 
 import numpy as np
@@ -67,6 +69,20 @@ class InterpolationDask(Interpolation):
         requires_dask()
         super().setup(**kwargs)
         self.ds = self.ds.chunk({"t": 50})
+
+
+class InterpolationLazy(Interpolation):
+    # lazily loaded from a file, not loaded into memory nor chunked (GH12136)
+    def setup(self, *args: Any, **kwargs: Any) -> None:
+        super().setup(**kwargs)
+        self.tmpdir = tempfile.TemporaryDirectory()
+        path = os.path.join(self.tmpdir.name, "interp.nc")
+        self.ds.to_netcdf(path)
+        self.ds = xr.open_dataset(path)
+
+    def teardown(self, *args: Any, **kwargs: Any) -> None:
+        self.ds.close()
+        self.tmpdir.cleanup()
 
 
 class InterpolationVectorized:
