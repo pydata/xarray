@@ -1074,17 +1074,6 @@ def cast_to_int_if_safe(num) -> np.ndarray:
     return num
 
 
-def _units_finer_than_data(
-    time_delta: np.timedelta64, time_deltas: pd.TimedeltaIndex
-) -> bool:
-    """Check if time_delta is truncated to zero in the unit of time_deltas.
-
-    Without valid values nothing is lost in the division, so this is False then.
-    """
-    finer = time_delta < np.timedelta64(1, time_deltas.unit)
-    return bool(finer) and len(time_deltas.dropna()) > 0
-
-
 def _division(deltas, delta, floor):
     if floor:
         # calculate int64 floor division
@@ -1094,6 +1083,35 @@ def _division(deltas, delta, floor):
     else:
         num = deltas / delta
     return num
+
+
+def _encode_timedeltas_to_num(
+    time_deltas: pd.TimedeltaIndex,
+    time_delta: np.timedelta64,
+    floor_division: bool,
+) -> pd.Index:
+    """Convert a TimedeltaIndex to numeric values in units of time_delta.
+
+    When time_delta is finer than time_deltas.unit, convert time_deltas to the
+    target unit first so time_delta does not truncate to zero. If that
+    conversion overflows int64 and floating-point output was requested, scale
+    in floating point instead.
+    """
+    if time_delta < np.timedelta64(1, time_deltas.unit):
+        target_unit = cast(PDDatetimeUnitOptions, np.datetime_data(time_delta)[0])
+        try:
+            time_deltas = time_deltas.as_unit(target_unit)
+        except OutOfBoundsTimedelta:
+            if floor_division:
+                raise
+            unit_delta = np.timedelta64(1, time_deltas.unit)
+            factor = int(unit_delta // time_delta)
+            return (time_deltas / unit_delta) * factor
+    return _division(
+        time_deltas,
+        time_delta.astype(f"=m8[{time_deltas.unit}]"),
+        floor_division,
+    )
 
 
 def encode_cf_datetime(
@@ -1160,7 +1178,7 @@ def _eagerly_encode_cf_datetime(
 
     raise_incompatible_units_error = False
     raise_gregorian_proleptic_gregorian_mismatch_error = False
-    raise_units_finer_than_data_error = False
+    overflow_error: OutOfBoundsTimedelta | None = None
     try:
         if not _is_standard_calendar(calendar) or dates.dtype.kind == "O":
             # parse with cftime instead
@@ -1215,17 +1233,13 @@ def _eagerly_encode_cf_datetime(
                 new_units = f"{needed_units} since {format_timestamp(ref_date)}"
                 raise_incompatible_units_error = True
 
-        # get resolution of TimedeltaIndex and align time_delta
-        # todo: check, if this works in any case
-        if _units_finer_than_data(time_delta, time_deltas):
-            raise_units_finer_than_data_error = True
-            data_resolution = _numpy_to_netcdf_timeunit(time_deltas.unit)
+        # Catch OutOfBoundsTimedelta (a ValueError subclass) here so overflow
+        # on finer units does not fall back to cftime.
+        try:
+            num = _encode_timedeltas_to_num(time_deltas, time_delta, floor_division)
+        except OutOfBoundsTimedelta as err:
+            overflow_error = err
         else:
-            num = _division(
-                time_deltas,
-                time_delta.astype(f"=m8[{time_deltas.unit}]"),
-                floor_division,
-            )
             num = reshape(num.values, dates.shape)
 
     except (OutOfBoundsDatetime, OverflowError, ValueError):
@@ -1266,13 +1280,6 @@ def _eagerly_encode_cf_datetime(
             f"units {units!r}. Consider setting encoding['units'] to {new_units!r} to "
             f"serialize with an integer dtype."
         )
-    if raise_units_finer_than_data_error:
-        raise ValueError(
-            f"Times can't be serialized with requested units {units!r}, because these "
-            f"units are finer than the resolution of the data ({data_resolution!r}). "
-            f"Consider setting encoding['units'] to units of {data_resolution!r} or "
-            f"coarser, or casting the data to a finer resolution."
-        )
     if raise_gregorian_proleptic_gregorian_mismatch_error:
         raise ValueError(
             f"Unable to encode np.datetime64 values with {calendar} "
@@ -1283,6 +1290,8 @@ def _eagerly_encode_cf_datetime(
             f"'standard' or 'gregorian' calendar is only equivalent to the "
             f"'proleptic_gregorian' calendar after the reform date."
         )
+    if overflow_error is not None:
+        raise overflow_error
 
     return num, units, calendar
 
@@ -1365,18 +1374,6 @@ def _eagerly_encode_cf_timedelta(
 
     time_delta = _unit_timedelta_numpy(units)
     time_deltas = pd.TimedeltaIndex(ravel(timedeltas))
-    # get resolution of TimedeltaIndex and align time_delta
-    deltas_unit = time_deltas.unit
-    if _units_finer_than_data(time_delta, time_deltas):
-        data_resolution = _numpy_to_netcdf_timeunit(deltas_unit)
-        raise ValueError(
-            f"Timedeltas can't be serialized with requested units {units!r}, because "
-            f"these units are finer than the resolution of the data "
-            f"({data_resolution!r}). Consider setting encoding['units'] to units of "
-            f"{data_resolution!r} or coarser, or casting the data to a finer "
-            f"resolution."
-        )
-    time_delta = time_delta.astype(f"=m8[{deltas_unit}]")
 
     # retrieve needed units to faithfully encode to int64
     needed_units = data_units
@@ -1405,8 +1402,7 @@ def _eagerly_encode_cf_timedelta(
             )
             units = needed_units
             time_delta = needed_time_delta
-            time_delta = time_delta.astype(f"=m8[{deltas_unit}]")
-            floor_division = True
+                floor_division = True
         elif np.issubdtype(dtype, np.integer) and not allow_units_modification:
             raise ValueError(
                 f"Timedeltas can't be serialized faithfully to int64 with requested units {units!r}. "
@@ -1415,7 +1411,7 @@ def _eagerly_encode_cf_timedelta(
                 f"serialize with an integer dtype."
             )
 
-    num = _division(time_deltas, time_delta, floor_division)
+    num = _encode_timedeltas_to_num(time_deltas, time_delta, floor_division)
     num = reshape(num.values, timedeltas.shape)
 
     return num, units
