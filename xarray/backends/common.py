@@ -28,6 +28,7 @@ from xarray.coding.variables import SerializationWarning
 from xarray.conventions import cf_encoder
 from xarray.core import indexing
 from xarray.core.datatree import DataTree, Variable
+from xarray.core.treenode import NodePath
 from xarray.core.types import ReadBuffer
 from xarray.core.utils import (
     FrozenDict,
@@ -296,6 +297,35 @@ def _iter_nc_groups(root, parent="/"):
     for path, group in root.groups.items():
         gpath = parent / path
         yield from _iter_nc_groups(group, parent=gpath)
+
+
+def _check_group_filter(group: str | None, group_filter: str | None) -> None:
+    """Raise if ``group_filter`` is empty or combined with ``group``."""
+    if group is not None and group_filter is not None:
+        raise ValueError(
+            "group and group_filter are mutually exclusive: group selects an exact "
+            "group path while group_filter is a glob pattern over all group paths."
+        )
+    if group_filter == "":
+        raise ValueError("group_filter must be a non-empty glob pattern")
+
+
+def _filter_group_paths(
+    group_paths: Iterable[str], group_filter: str | None
+) -> list[str]:
+    """Return the paths matching ``group_filter``, the root and all ancestors of matches.
+
+    Patterns match like in ``DataTree.match``. Without a filter, return all paths.
+    """
+    group_paths = list(group_paths)
+    if group_filter is None:
+        return group_paths
+
+    keep = {"/"}
+    for path in map(NodePath, group_paths):
+        if path.match(group_filter):
+            keep.update(map(str, (path, *path.parents)))
+    return [path for path in group_paths if path in keep]
 
 
 def find_root_and_group(ds):

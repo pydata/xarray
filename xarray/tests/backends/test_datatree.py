@@ -13,6 +13,7 @@ from packaging.version import Version
 
 import xarray as xr
 from xarray import DataTree, load_datatree, open_datatree, open_groups
+from xarray.backends.common import _filter_group_paths
 from xarray.testing import assert_equal, assert_identical
 from xarray.tests import (
     dask_array_type,
@@ -40,6 +41,74 @@ with contextlib.suppress(ImportError):
 
 
 ON_WINDOWS = sys.platform == "win32"
+
+
+@pytest.fixture
+def tree_to_filter() -> DataTree:
+    return DataTree.from_dict(
+        {
+            "/": xr.Dataset({"root_var": 1}),
+            "/A": xr.Dataset({"a_var": 2}),
+            "/A/leaf_0": xr.Dataset({"data": ("x", [1, 2])}),
+            "/A/leaf_1": xr.Dataset({"data": ("x", [3, 4])}),
+            "/B": xr.Dataset({"b_var": 3}),
+            "/B/leaf_1": xr.Dataset({"data": ("x", [5, 6])}),
+            # valid group names that look like glob patterns
+            "/C_*": xr.Dataset({"data": ("x", [7, 8])}),
+            "/C_1": xr.Dataset({"data": ("x", [9, 10])}),
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ["pattern", "expected"],
+    [
+        pytest.param(
+            "*/x_0", ["/", "/A", "/A/x_0", "/B", "/B/C", "/B/C/x_0"], id="any depth"
+        ),
+        pytest.param(
+            "x_0", ["/", "/A", "/A/x_0", "/B", "/B/C", "/B/C/x_0", "/x_0"], id="name"
+        ),
+        pytest.param("/A/*", ["/", "/A", "/A/x_0", "/A/x_1"], id="absolute"),
+        pytest.param("?", ["/", "/A", "/B", "/B/C"], id="question mark"),
+        pytest.param("A/x_[1-9]", ["/", "/A", "/A/x_1"], id="character class"),
+        pytest.param("x_[*]", ["/", "/x_*"], id="literal star"),
+        pytest.param("x_[?]", ["/", "/x_?"], id="literal question mark"),
+        pytest.param("missing", ["/"], id="no match"),
+    ],
+)
+def test_filter_group_paths(pattern: str, expected: list[str]) -> None:
+    paths = [
+        "/",
+        "/A",
+        "/A/x_0",
+        "/A/x_1",
+        "/B",
+        "/B/C",
+        "/B/C/x_0",
+        "/x_0",
+        "/x_*",
+        "/x_?",
+    ]
+    assert _filter_group_paths(paths, pattern) == expected
+    assert _filter_group_paths(paths, None) == paths
+
+
+@pytest.mark.parametrize("open_func", [open_datatree, open_groups])
+@pytest.mark.parametrize(
+    "engine",
+    [
+        pytest.param("h5netcdf", marks=requires_h5netcdf),
+        pytest.param("netcdf4", marks=requires_netCDF4),
+        pytest.param("zarr", marks=requires_zarr),
+    ],
+)
+def test_group_filter_invalid(open_func: Callable, engine: str) -> None:
+    # raised before trying to open the file
+    with pytest.raises(ValueError, match="mutually exclusive"):
+        open_func("missing", group="A", group_filter="*", engine=engine)
+    with pytest.raises(ValueError, match="non-empty"):
+        open_func("missing", group_filter="", engine=engine)
 
 
 class TestNetCDF4DataTree(_TestNetCDF4Data):
@@ -418,6 +487,27 @@ class NetCDFIOBase:
         with open_datatree(filepath, group=group, engine=self.engine) as subgroup_tree:
             assert subgroup_tree.root.parent is None
             assert_equal(subgroup_tree, expected_subtree)
+
+    def test_group_filter(self, tmp_path: Path, tree_to_filter: DataTree) -> None:
+        filepath = tmp_path / "test.nc"
+        tree_to_filter.to_netcdf(filepath, engine=self.engine)
+
+        with open_datatree(
+            filepath, group_filter="*/leaf_0", engine=self.engine
+        ) as tree:
+            expected = tree_to_filter.filter(
+                lambda node: node.path in ["/", "/A", "/A/leaf_0"]
+            )
+            assert_identical(tree, expected)
+
+        groups = open_groups(filepath, group_filter="C_[*]", engine=self.engine)
+        assert list(groups) == ["/", "/C_*"]
+        for ds in groups.values():
+            ds.close()
+
+        # ``group`` is an exact path, even if it looks like a pattern
+        with open_datatree(filepath, group="C_*", engine=self.engine) as tree:
+            assert_identical(tree.to_dataset(), tree_to_filter["C_*"].to_dataset())
 
 
 @requires_h5netcdf_or_netCDF4
@@ -1108,6 +1198,30 @@ class TestZarrDatatreeIO:
         with open_datatree(filepath, group=group, engine=self.engine) as subgroup_tree:
             assert subgroup_tree.root.parent is None
             assert_equal(subgroup_tree, expected_subtree)
+
+    def test_group_filter(
+        self, tree_to_filter: DataTree, zarr_format: Literal[2, 3]
+    ) -> None:
+        from zarr.storage import MemoryStore
+
+        # in memory, as Windows does not allow "*" in directory names
+        store = MemoryStore()
+        tree_to_filter.to_zarr(store, zarr_format=zarr_format)
+
+        with open_datatree(store, group_filter="*/leaf_0", engine=self.engine) as tree:
+            expected = tree_to_filter.filter(
+                lambda node: node.path in ["/", "/A", "/A/leaf_0"]
+            )
+            assert_identical(tree, expected)
+
+        groups = open_groups(store, group_filter="C_[*]", engine=self.engine)
+        assert list(groups) == ["/", "/C_*"]
+        for ds in groups.values():
+            ds.close()
+
+        # ``group`` is an exact path, even if it looks like a pattern
+        with open_datatree(store, group="C_*", engine=self.engine) as tree:
+            assert_identical(tree.to_dataset(), tree_to_filter["C_*"].to_dataset())
 
     @requires_dask
     def test_open_groups_chunks(self, tmpdir, zarr_format) -> None:

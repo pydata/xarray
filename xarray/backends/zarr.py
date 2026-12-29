@@ -18,7 +18,9 @@ from xarray.backends.common import (
     BackendArray,
     BackendEntrypoint,
     T_PathFileOrDataStore,
+    _check_group_filter,
     _encode_variable_name,
+    _filter_group_paths,
     _normalize_path,
     datatree_from_dict_with_io_cleanup,
     ensure_dtype_not_object,
@@ -754,6 +756,7 @@ class ZarrStore(AbstractWritableDataStore):
         use_zarr_fill_value_as_mask=None,
         write_empty: bool | None = None,
         cache_members: bool = True,
+        group_filter: str | None = None,
     ):
         (
             zarr_group,
@@ -774,7 +777,10 @@ class ZarrStore(AbstractWritableDataStore):
         from zarr import Group
 
         group_members: dict[str, Group] = {}
-        group_paths = list(_iter_zarr_groups(zarr_group, parent=group))
+        # filter first, as opening each group below reads its metadata
+        group_paths = _filter_group_paths(
+            _iter_zarr_groups(zarr_group, parent=group), group_filter
+        )
         for path in group_paths:
             if path == group:
                 group_members[path] = zarr_group
@@ -1835,6 +1841,7 @@ class ZarrBackendEntrypoint(BackendEntrypoint):
         use_cftime=None,
         decode_timedelta=None,
         group: str | None = None,
+        group_filter: str | None = None,
         mode="r",
         consolidated=None,
         storage_options=None,
@@ -1852,6 +1859,7 @@ class ZarrBackendEntrypoint(BackendEntrypoint):
             use_cftime=use_cftime,
             decode_timedelta=decode_timedelta,
             group=group,
+            group_filter=group_filter,
             mode=mode,
             consolidated=consolidated,
             storage_options=storage_options,
@@ -1874,12 +1882,14 @@ class ZarrBackendEntrypoint(BackendEntrypoint):
         use_cftime=None,
         decode_timedelta=None,
         group: str | None = None,
+        group_filter: str | None = None,
         mode="r",
         consolidated=None,
         storage_options=None,
         zarr_format=None,
         use_zarr_fill_value_as_mask=None,
     ) -> dict[str, Dataset]:
+        _check_group_filter(group, group_filter)
         filename_or_obj = _normalize_path(filename_or_obj)
 
         # Check for a group and make it a parent if it exists
@@ -1891,6 +1901,7 @@ class ZarrBackendEntrypoint(BackendEntrypoint):
         stores = ZarrStore.open_store(
             filename_or_obj,
             group=parent,
+            group_filter=group_filter,
             mode=mode,
             consolidated=consolidated,
             consolidate_on_close=False,

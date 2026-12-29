@@ -15,6 +15,8 @@ from xarray.backends.common import (
     T_PathFileOrDataStore,
     WritableCFDataStore,
     _attribute_note,
+    _check_group_filter,
+    _filter_group_paths,
     _normalize_path,
     _open_remote_file,
     _raise_if_zarr_store,
@@ -627,6 +629,7 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         decode_timedelta=None,
         format="NETCDF4",
         group: str | None = None,
+        group_filter: str | None = None,
         lock=None,
         invalid_netcdf=None,
         phony_dims="access",
@@ -646,6 +649,7 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
             decode_timedelta=decode_timedelta,
             format=format,
             group=group,
+            group_filter=group_filter,
             lock=lock,
             invalid_netcdf=invalid_netcdf,
             phony_dims=phony_dims,
@@ -671,6 +675,7 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         decode_timedelta=None,
         format="NETCDF4",
         group: str | None = None,
+        group_filter: str | None = None,
         lock=None,
         invalid_netcdf=None,
         phony_dims="access",
@@ -685,6 +690,7 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         from xarray.core.treenode import NodePath
         from xarray.core.utils import close_on_error
 
+        _check_group_filter(group, group_filter)
         filename_or_obj = _normalize_filename_or_obj(filename_or_obj)
         store = H5NetCDFStore.open(
             filename_or_obj,
@@ -709,7 +715,9 @@ class H5netcdfBackendEntrypoint(BackendEntrypoint):
         manager = store._manager
         groups_dict = {}
         with manager.acquire_context():
-            for path_group in _iter_nc_groups(store.ds, parent=parent):
+            for path_group in _filter_group_paths(
+                _iter_nc_groups(store.ds, parent=parent), group_filter
+            ):
                 group_store = H5NetCDFStore(manager, group=path_group, **kwargs)
                 store_entrypoint = StoreBackendEntrypoint()
                 with close_on_error(group_store):

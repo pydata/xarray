@@ -1146,7 +1146,14 @@ def open_datatree(
         For example:
 
         - 'group': path to the group in the given file to open as the root group as
-          a str.
+          a str. Mutually exclusive with 'group_filter'.
+        - 'group_filter': glob pattern to select which groups to open, e.g.
+          ``"*/leaf_0"``. Only the groups whose path matches the pattern and
+          their ancestors are opened. If nothing matches, only the root group is
+          opened. Patterns match from the right, like in :py:meth:`DataTree.match`,
+          unless they start with ``/``. Use ``[*]``, ``[?]`` and ``[[]`` to match
+          these characters literally. Mutually exclusive with 'group'. Supported
+          by "netcdf4", "h5netcdf", "zarr".
         - 'lock': resource lock to use when reading data from disk. Only
           relevant when using dask or another form of parallelism. By default,
           appropriate locks are chosen to safely read and write files with the
@@ -1401,7 +1408,14 @@ def open_groups(
         For example:
 
         - 'group': path to the group in the given file to open as the root group as
-          a str.
+          a str. Mutually exclusive with 'group_filter'.
+        - 'group_filter': glob pattern to select which groups to open, e.g.
+          ``"*/leaf_0"``. Only the groups whose path matches the pattern and
+          their ancestors are opened. If nothing matches, only the root group is
+          opened. Patterns match from the right, like in :py:meth:`DataTree.match`,
+          unless they start with ``/``. Use ``[*]``, ``[?]`` and ``[[]`` to match
+          these characters literally. Mutually exclusive with 'group'. Supported
+          by "netcdf4", "h5netcdf", "zarr".
         - 'lock': resource lock to use when reading data from disk. Only
           relevant when using dask or another form of parallelism. By default,
           appropriate locks are chosen to safely read and write files with the

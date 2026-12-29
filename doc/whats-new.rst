@@ -42,6 +42,11 @@ New Features
   arguments to the public ``xarray.typing`` module (:issue:`11086`, :pull:`12146`).
   By `Om Satpute <https://github.com/omsatpute61-afk>`_ and
   `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:func:`open_datatree` and :py:func:`open_groups` accept a new ``group_filter``
+  option to open only the groups whose path matches a glob pattern, e.g.
+  ``group_filter="*/leaf_0"``, and their ancestors. It is supported by the
+  netCDF4, h5netcdf and Zarr backends (:issue:`11196`, :pull:`11302`).
+  By `Alfonso Ladino <https://github.com/aladinor>`_.
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
