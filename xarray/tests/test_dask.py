@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import operator
 import pickle
-import sys
+import threading
 from contextlib import suppress
 from textwrap import dedent
 from typing import Any
@@ -45,9 +45,6 @@ def dask_compute_patch_target():
     if has_dask_array_expr:
         return "dask.compute"
     return "dask.array.compute"
-
-
-ON_WINDOWS = sys.platform == "win32"
 
 
 def test_raise_if_dask_computes():
@@ -1015,19 +1012,23 @@ def test_dask_kwargs_dataset(method):
 
 
 kernel_call_count = 0
+# dask calls the kernels from several threads, which can run at the same time
+# without the GIL
+_kernel_call_count_lock = threading.Lock()
 
 
-def kernel(name):
+def kernel(name: str) -> np.ndarray:
     """Dask kernel to test pickling/unpickling and __repr__.
 
     Must be global to make it pickleable.
     """
     global kernel_call_count
-    kernel_call_count += 1
+    with _kernel_call_count_lock:
+        kernel_call_count += 1
     return np.ones(1, dtype=np.int64)
 
 
-def build_dask_array(name):
+def build_dask_array(name: str) -> Any:
     global kernel_call_count
     kernel_call_count = 0
     return da.from_delayed(
@@ -1260,6 +1261,12 @@ def test_auto_chunk_da_cftime():
     expected = da.data.rechunk({0: 10, 1: 120})
     np.testing.assert_array_equal(actual, expected)
     assert actual.chunks == expected.chunks
+
+
+@pytest.mark.parametrize("obj", [make_ds()])
+def test_preserve_chunks_ds(obj):
+    actual = obj.chunk("preserve")
+    assert actual.chunks == {"x": (10,), "y": (20,), "z": (4,)}
 
 
 @requires_cftime
@@ -1790,7 +1797,7 @@ def test_recursive_token():
 
 @requires_scipy_or_netCDF4
 def test_normalize_token_with_backend(map_ds):
-    with create_tmp_file(allow_cleanup_failure=ON_WINDOWS) as tmp_file:
+    with create_tmp_file() as tmp_file:
         map_ds.to_netcdf(tmp_file)
         read = xr.open_dataset(tmp_file)
         assert dask.base.tokenize(map_ds) != dask.base.tokenize(read)

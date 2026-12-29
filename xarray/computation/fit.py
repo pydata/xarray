@@ -20,8 +20,9 @@ from xarray.computation.apply_ufunc import apply_ufunc
 from xarray.computation.computation import _ensure_numeric, where
 from xarray.core.dataarray import DataArray
 from xarray.core.duck_array_ops import is_duck_dask_array, least_squares
-from xarray.core.types import Dims, ErrorOptions
+from xarray.core.types import ErrorOptions
 from xarray.core.variable import Variable
+from xarray.namedarray._typing import DimsLike
 from xarray.structure.alignment import broadcast
 
 
@@ -309,7 +310,7 @@ def curvefit(
     obj,
     coords: str | DataArray | Iterable[str | DataArray],
     func: Callable[..., Any],
-    reduce_dims: Dims = None,
+    reduce_dims: DimsLike = None,
     skipna: bool = True,
     p0: Mapping[str, float | DataArray] | None = None,
     bounds: Mapping[str, tuple[float | DataArray, float | DataArray]] | None = None,
@@ -492,6 +493,11 @@ def curvefit(
 
     result = type(obj)()
     for name, da in obj.data_vars.items():
+        if da.dtype.kind == "M":
+            raise TypeError(
+                "curvefit does not support datetime64 data variables. "
+                "Convert timestamps to numeric values in the desired units before fitting."
+            )
         if name is _THIS_ARRAY:
             # When curvefit is called on a DataArray, ensure the resulting
             # dataset is backwards compatible with previous behavior
