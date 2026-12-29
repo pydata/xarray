@@ -38,7 +38,10 @@ New Features
   :py:class:`DataArray`, :py:class:`Dataset` and :py:class:`DataTree`, instead
   of raising a ``TypeError`` (:pull:`11985`).
   By `Sam Evans <https://github.com/Sevans711>`_.
-
+- Add the type aliases ``ChunksLike`` and ``DimsLike`` for ``chunks`` and ``dim``
+  arguments to the public ``xarray.typing`` module (:issue:`11086`, :pull:`12146`).
+  By `Om Satpute <https://github.com/omsatpute61-afk>`_ and
+  `Michael Niklas <https://github.com/headtr1ck>`_.
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
@@ -105,6 +108,11 @@ Breaking Changes
   since v2022.11.0, now raises a ``TypeError``. Use keyword arguments instead
   (:issue:`11721`, :pull:`12110`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`CFTimeIndex.to_datetimeindex` now returns a microsecond-resolution
+  :py:class:`pandas.DatetimeIndex` by default instead of a nanosecond-resolution
+  one, as announced in v2025.01.2. Pass ``time_unit="ns"`` to retain the previous
+  behavior (:issue:`11721`).
+  By `Jakub Omylak <https://github.com/jomylak>`_.
 
 
 Deprecations
@@ -117,6 +125,16 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Defer NetCDF3 integer narrowing checks until data is written for both chunked
+  and in-memory arrays, and avoid computing narrower integer arrays with
+  time-like units while preparing the write (:issue:`10826`, :pull:`11669`).
+  Unsafe casts still raise ``ValueError`` (now at write time rather than during
+  encoding).
+  By `Abhisek Behera <https://github.com/abhisek343>`_.
+- Pass variable names when encoding datastore variables, so backend encoding
+  warnings (such as Zarr's object-dtype warning) report the variable name
+  instead of ``None`` (:pull:`11669`).
+  By `Abhisek Behera <https://github.com/abhisek343>`_.
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
@@ -379,6 +397,10 @@ Bug Fixes
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- Fix :py:meth:`~xarray.core.groupby.DataArrayGroupBy.first` and
+  :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
+  when grouping by a chunked array (:issue:`12152`, :pull:`12153`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Performance
@@ -412,6 +434,9 @@ Documentation
   existing dimensions, and fix a docstring example that omitted
   ``combine="nested"`` (:issue:`3158`, :pull:`12059`).
   By `Bhavagna Sai Mallipeddi <https://github.com/MBS-V>`_.
+- Add an example to the docstrings of :py:meth:`DataArray.astype` and
+  :py:meth:`Dataset.astype` (:issue:`5816`, :pull:`12147`).
+  By `Om Satpute <https://github.com/omsatpute61-afk>`_.
 
 
 Performance

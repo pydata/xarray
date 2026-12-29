@@ -18,8 +18,8 @@ from xarray.namedarray.parallelcompat import (
 if TYPE_CHECKING:
     from xarray.core.dataarray import DataArray
     from xarray.core.dataset import Dataset
-    from xarray.core.types import T_ChunkDim
     from xarray.core.variable import Variable
+    from xarray.namedarray._typing import T_ChunkDim
 
     MissingCoreDimOptions = Literal["raise", "copy", "drop"]
 
