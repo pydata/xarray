@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Literal, TypedDict, get_args
 
@@ -114,7 +115,33 @@ _NETCDF_ENGINES = frozenset(["netcdf4", "h5netcdf", "scipy"])
 
 
 def _positive_integer(value: Any) -> bool:
-    return isinstance(value, int) and value > 0
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _is_bool_or_default(value: Any) -> bool:
+    return isinstance(value, bool) or (isinstance(value, str) and value == "default")
+
+
+def _valid_netcdf_engine_order(engines: Any) -> bool:
+    return (
+        isinstance(engines, Sequence)
+        and not isinstance(engines, (str, bytes))
+        and all(isinstance(e, str) and e in _NETCDF_ENGINES for e in engines)
+    )
+
+
+def _valid_facetgrid_figsize(value: Any) -> bool:
+    return (isinstance(value, str) and value in _FACETGRID_FIGSIZE_OPTIONS) or (
+        isinstance(value, tuple)
+        and len(value) == 2
+        and all(
+            isinstance(v, (int, float))
+            and not isinstance(v, bool)
+            and math.isfinite(v)
+            and v > 0
+            for v in value
+        )
+    )
 
 
 _VALIDATORS = {
@@ -128,29 +155,22 @@ _VALIDATORS = {
     "display_values_threshold": _positive_integer,
     "display_style": _DISPLAY_OPTIONS.__contains__,
     "display_width": _positive_integer,
-    "display_expand_attrs": lambda choice: choice in [True, False, "default"],
-    "display_expand_coords": lambda choice: choice in [True, False, "default"],
-    "display_expand_data_vars": lambda choice: choice in [True, False, "default"],
-    "display_expand_data": lambda choice: choice in [True, False, "default"],
-    "display_expand_indexes": lambda choice: choice in [True, False, "default"],
-    "display_default_indexes": lambda choice: choice in [True, False, "default"],
+    "display_expand_attrs": _is_bool_or_default,
+    "display_expand_coords": _is_bool_or_default,
+    "display_expand_data_vars": _is_bool_or_default,
+    "display_expand_data": _is_bool_or_default,
+    "display_expand_indexes": _is_bool_or_default,
+    "display_default_indexes": _is_bool_or_default,
     "file_cache_maxsize": _positive_integer,
-    "keep_attrs": lambda choice: choice in [True, False, "default"],
-    "netcdf_engine_order": lambda engines: set(engines) <= _NETCDF_ENGINES,
+    "keep_attrs": _is_bool_or_default,
+    "netcdf_engine_order": _valid_netcdf_engine_order,
     "use_bottleneck": lambda value: isinstance(value, bool),
     "use_new_combine_kwarg_defaults": lambda value: isinstance(value, bool),
     "use_numbagg": lambda value: isinstance(value, bool),
     "use_opt_einsum": lambda value: isinstance(value, bool),
     "use_flox": lambda value: isinstance(value, bool),
     "warn_for_unclosed_files": lambda value: isinstance(value, bool),
-    "facetgrid_figsize": lambda value: (
-        value in _FACETGRID_FIGSIZE_OPTIONS
-        or (
-            isinstance(value, tuple)
-            and len(value) == 2
-            and all(isinstance(v, (int, float)) for v in value)
-        )
-    ),
+    "facetgrid_figsize": _valid_facetgrid_figsize,
 }
 
 

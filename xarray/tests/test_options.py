@@ -23,6 +23,28 @@ def test_display_width() -> None:
         xarray.set_options(display_width=-10)
     with pytest.raises(ValueError):
         xarray.set_options(display_width=3.5)
+    with pytest.raises(ValueError):
+        xarray.set_options(display_width=True)
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        "display_max_children",
+        "display_max_html_elements",
+        "display_max_rows",
+        "display_max_items",
+        "display_values_threshold",
+        "display_width",
+        "file_cache_maxsize",
+    ],
+)
+@pytest.mark.parametrize("value", [True, False])
+def test_positive_integer_options_reject_bool(option: str, value: bool) -> None:
+    original = xarray.get_options()[option]
+    with pytest.raises(ValueError, match=f"option {option!r} given an invalid value"):
+        xarray.set_options(**{option: value})
+    assert xarray.get_options()[option] == original
 
 
 def test_arithmetic_join() -> None:
@@ -61,6 +83,28 @@ def test_keep_attrs() -> None:
         assert not _get_keep_attrs(default=False)
 
 
+@pytest.mark.parametrize(
+    "option",
+    [
+        "keep_attrs",
+        "display_expand_attrs",
+        "display_expand_coords",
+        "display_expand_data_vars",
+        "display_expand_data",
+        "display_expand_indexes",
+        "display_default_indexes",
+    ],
+)
+@pytest.mark.parametrize("value", [0, 1, 0.0, 1.0])
+def test_bool_or_default_options_reject_numeric(
+    option: str, value: int | float
+) -> None:
+    original = xarray.get_options()[option]
+    with pytest.raises(ValueError, match=f"option {option!r} given an invalid value"):
+        xarray.set_options(**{option: value})
+    assert xarray.get_options()[option] == original
+
+
 def test_nested_options() -> None:
     original = OPTIONS["display_width"]
     with xarray.set_options(display_width=1):
@@ -81,6 +125,9 @@ def test_netcdf_engine_order() -> None:
         ),
     ):
         xarray.set_options(netcdf_engine_order=["invalid"])
+    for invalid in (123, "scipy", [["scipy"]]):
+        with pytest.raises(ValueError, match="option 'netcdf_engine_order'"):
+            xarray.set_options(netcdf_engine_order=invalid)
     assert OPTIONS["netcdf_engine_order"] == original
 
 
@@ -91,6 +138,17 @@ def test_facetgrid_figsize() -> None:
         xarray.set_options(facetgrid_figsize=(1.0,))
     with pytest.raises(ValueError):
         xarray.set_options(facetgrid_figsize=(1.0, 2.0, 3.0))
+    for invalid in (
+        (True, 5.0),
+        (5.0, False),
+        (0, 5),
+        (-1.0, 4.0),
+        (float("nan"), 4.0),
+        (float("inf"), 4.0),
+        ["computed"],
+    ):
+        with pytest.raises(ValueError, match="option 'facetgrid_figsize'"):
+            xarray.set_options(facetgrid_figsize=invalid)
     with xarray.set_options(facetgrid_figsize="rcparams"):
         assert OPTIONS["facetgrid_figsize"] == "rcparams"
     with xarray.set_options(facetgrid_figsize="computed"):
