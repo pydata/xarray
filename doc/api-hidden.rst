@@ -700,6 +700,7 @@
    backends.ScipyBackendEntrypoint.supports_groups
 
    backends.ZarrStore.close
+   backends.ZarrStore.consolidate_metadata
    backends.ZarrStore.encode_attribute
    backends.ZarrStore.encode_variable
    backends.ZarrStore.get_attrs

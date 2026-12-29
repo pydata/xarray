@@ -1226,6 +1226,7 @@ class ZarrStore(AbstractWritableDataStore):
             self.consolidate_metadata()
 
     def consolidate_metadata(self) -> None:
+        """Consolidate metadata for the entire store after all groups are written."""
         import zarr
 
         zarr.consolidate_metadata(
