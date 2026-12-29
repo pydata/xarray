@@ -1535,9 +1535,7 @@ def test_cftime_range_inclusive_with_periods(
     # inclusive to a given start or end, so compare with pandas >= 3 only.
     result = date_range(**kwargs, inclusive=inclusive, use_cftime=True)
     expected = pd.date_range(**kwargs, inclusive=inclusive)
-    assert [date.isoformat() for date in result] == [
-        date.isoformat() for date in expected.to_pydatetime()
-    ]
+    assert result.to_datetimeindex(time_unit="us").equals(expected)
 
 
 def test_cftime_or_date_range_invalid_inclusive_value(use_cftime: bool) -> None:
