@@ -1402,7 +1402,7 @@ def _eagerly_encode_cf_timedelta(
             )
             units = needed_units
             time_delta = needed_time_delta
-                floor_division = True
+            floor_division = True
         elif np.issubdtype(dtype, np.integer) and not allow_units_modification:
             raise ValueError(
                 f"Timedeltas can't be serialized faithfully to int64 with requested units {units!r}. "
