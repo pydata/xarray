@@ -4346,6 +4346,17 @@ class DataArray(
         materialized, which avoids a `.todense()` call that could raise
         MemoryError for large, genuinely sparse data.
 
+        Examples
+        --------
+        Convert a one-dimensional DataArray to a pandas Series:
+
+        >>> da = xr.DataArray([1, 2], dims="x", coords={"x": ["a", "b"]})
+        >>> da.to_series()
+        x
+        a    1
+        b    2
+        dtype: int64
+
         Returns
         -------
         result : Series
