@@ -3,9 +3,11 @@ from __future__ import annotations
 import io
 import subprocess
 import sys
+from collections.abc import Iterator
 from importlib.metadata import EntryPoint, EntryPoints
 from itertools import starmap
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -293,6 +295,71 @@ def test_get_backend_fastpath_skips_list_engines(engine: str) -> None:
     initial_misses = plugins.list_engines.cache_info().misses
     plugins.get_backend(engine)
     assert plugins.list_engines.cache_info().misses == initial_misses
+
+
+@pytest.fixture
+def external_engines() -> Iterator[list[str]]:
+    """Install fake plugins, and record the names of those that are loaded."""
+    module = "xarray.tests.backends.test_plugins"
+    entrypoints = EntryPoints(
+        EntryPoint(name, value, "xarray.backends")
+        for name, value in [
+            ("engine1", f"{module}:DummyBackendEntrypoint1"),
+            ("engine2", f"{module}:DummyBackendEntrypoint2"),
+            ("broken", f"{module}:does_not_exist"),
+        ]
+    )
+    loaded = []
+    load = EntryPoint.load
+
+    def record_load(self: EntryPoint) -> Any:
+        loaded.append(self.name)
+        return load(self)
+
+    with (
+        mock.patch("xarray.backends.plugins.entry_points", entrypoints.select),
+        mock.patch.object(EntryPoint, "load", record_load),
+    ):
+        plugins.refresh_engines()
+        yield loaded
+    plugins.refresh_engines()
+
+
+def test_get_backend_loads_only_requested_plugin(external_engines: list[str]) -> None:
+    backend = plugins.get_backend("engine1")
+    assert isinstance(backend, DummyBackendEntrypoint1)
+    assert backend.open_dataset_parameters == ("filename_or_obj", "decoder")
+    # the second call uses the cache
+    assert plugins.get_backend("engine1") is backend
+    assert external_engines == ["engine1"]
+
+    plugins.refresh_engines()
+    plugins.get_backend("engine1")
+    assert external_engines == ["engine1", "engine1"]
+
+
+def test_get_backend_unknown_engine(external_engines: list[str]) -> None:
+    with (
+        pytest.warns(RuntimeWarning, match="Engine 'broken' loading failed"),
+        pytest.raises(ValueError, match=r"unrecognized engine 'foo'.*engine1.*engine2"),
+    ):
+        plugins.get_backend("foo")
+
+
+def test_get_backend_broken_plugin(external_engines: list[str]) -> None:
+    with (
+        pytest.warns(RuntimeWarning, match="Engine 'broken' loading failed") as record,
+        pytest.raises(ValueError, match="unrecognized engine 'broken'"),
+    ):
+        plugins.get_backend("broken")
+    assert len(record) == 1
+
+
+def test_get_backend_added_to_list_engines(external_engines: list[str]) -> None:
+    backend = DummyBackendEntrypoint1()
+    with pytest.warns(RuntimeWarning, match="Engine 'broken' loading failed"):
+        plugins.list_engines()["added"] = backend
+    assert plugins.get_backend("added") is backend
 
 
 def test_lazy_import() -> None:
