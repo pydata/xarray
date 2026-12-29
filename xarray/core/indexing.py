@@ -17,6 +17,7 @@ from numpy.typing import DTypeLike
 
 from xarray.core import dtypes, duck_array_ops
 from xarray.core.coordinate_transform import CoordinateTransform
+from xarray.core.extension_array import PandasExtensionArray
 from xarray.core.nputils import NumpyVIndexAdapter
 from xarray.core.types import T_Xarray
 from xarray.core.utils import (
@@ -44,7 +45,6 @@ from xarray.namedarray.pycompat import (
 if TYPE_CHECKING:
     from typing import Self
 
-    from xarray.core.extension_array import PandasExtensionArray
     from xarray.core.indexes import Index
     from xarray.core.variable import Variable
     from xarray.namedarray._typing import Shape, duckarray
@@ -1066,6 +1066,8 @@ def as_indexable(array):
         return NumpyIndexingAdapter(array)
     if isinstance(array, pd.Index):
         return PandasIndexingAdapter(array)
+    if isinstance(array, PandasExtensionArray):
+        return PandasExtensionArrayIndexingAdapter(array)
     if is_duck_dask_array(array):
         return DaskIndexingAdapter(array)
     if hasattr(array, "__array_namespace__"):
@@ -1841,6 +1843,87 @@ class NdArrayLikeIndexingAdapter(NumpyIndexingAdapter):
                 "implements the __array_function__ protocol"
             )
         self.array = array
+
+
+class PandasExtensionArrayIndexingAdapter(NdArrayLikeIndexingAdapter):
+    """Wrap a PandasExtensionArray to use explicit indexing.
+
+    Scalar indexing extracts the underlying scalar and wraps it in a 0-D
+    NumPy array, matching PandasIndexingAdapter, because PandasExtensionArray
+    is strictly 1-D.
+    """
+
+    __slots__ = ("array",)
+
+    def __init__(self, array: PandasExtensionArray):
+        self.array = array
+
+    def transpose(self, order) -> PandasExtensionArray:
+        return self.array
+
+    def _convert_scalar(self, item):
+        if item is pd.NaT:
+            dtype = self.array.array.dtype
+            if isinstance(dtype, pd.ArrowDtype):
+                import pyarrow as pa
+
+                pyarrow_dtype = dtype.pyarrow_dtype
+                if pa.types.is_timestamp(pyarrow_dtype):
+                    return np.asarray(np.datetime64("NaT", pyarrow_dtype.unit))
+                if pa.types.is_duration(pyarrow_dtype):
+                    return np.asarray(np.timedelta64("NaT", pyarrow_dtype.unit))
+            return to_0d_array(np.datetime64("NaT", "ns"))
+        if item is pd.NA and isinstance(self.array.array.dtype, pd.ArrowDtype):
+            import pyarrow as pa
+
+            pyarrow_dtype = self.array.array.dtype.pyarrow_dtype
+            if pa.types.is_timestamp(pyarrow_dtype):
+                return np.asarray(np.datetime64("NaT", pyarrow_dtype.unit))
+            if pa.types.is_duration(pyarrow_dtype):
+                return np.asarray(np.timedelta64("NaT", pyarrow_dtype.unit))
+            return to_0d_array(item)
+        if isinstance(item, pd.Timestamp) and item.tz is None:
+            return np.asarray(item.to_datetime64())
+        if isinstance(item, pd.Timedelta):
+            return np.asarray(item.to_numpy())
+        if isinstance(item, timedelta):
+            return np.asarray(np.timedelta64(item))
+        return to_0d_array(item)
+
+    def _index_get(
+        self, indexer: ExplicitIndexer, func_name: str
+    ) -> PandasExtensionArray | np.ndarray:
+        (key,) = indexer.tuple
+        if getattr(key, "ndim", 0) > 1:
+            arr = self.array.array
+            # Avoid float64 rounding for large integer extension dtypes.
+            if pd.api.types.is_integer_dtype(arr.dtype):
+                values = np.asarray(arr.to_numpy(dtype=object))
+            else:
+                values = np.asarray(arr)
+            indexable = NumpyIndexingAdapter(values)
+            return getattr(indexable, func_name)(indexer)
+        if isinstance(key, integer_types) or getattr(key, "ndim", None) == 0:
+            return self._convert_scalar(self.array.array[int(key)])
+        return self.array[key]
+
+    @override
+    def _oindex_get(self, indexer: OuterIndexer) -> PandasExtensionArray | np.ndarray:
+        return self._index_get(indexer, "_oindex_get")
+
+    @override
+    def _vindex_get(
+        self, indexer: VectorizedIndexer
+    ) -> PandasExtensionArray | np.ndarray:
+        _assert_not_chunked_indexer(indexer.tuple)
+        return self._index_get(indexer, "_vindex_get")
+
+    @override
+    def __getitem__(
+        self, indexer: ExplicitIndexer
+    ) -> PandasExtensionArray | np.ndarray:
+        self._check_and_raise_if_non_basic_indexer(indexer)
+        return self._index_get(indexer, "__getitem__")
 
 
 class ArrayApiIndexingAdapter(IndexingAdapter):
