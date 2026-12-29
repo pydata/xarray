@@ -1236,11 +1236,11 @@ def _eagerly_encode_cf_datetime(
         # Catch OutOfBoundsTimedelta (a ValueError subclass) here so overflow
         # on finer units does not fall back to cftime.
         try:
-            num = _encode_timedeltas_to_num(time_deltas, time_delta, floor_division)
+            encoded = _encode_timedeltas_to_num(time_deltas, time_delta, floor_division)
         except OutOfBoundsTimedelta as err:
             overflow_error = err
         else:
-            num = reshape(num.values, dates.shape)
+            num = reshape(encoded.values, dates.shape)
 
     except (OutOfBoundsDatetime, OverflowError, ValueError):
         time_units, ref_date_cftime = _unpack_time_units_and_ref_date_cftime(
