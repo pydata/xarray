@@ -219,6 +219,8 @@ sphinx-remove-toctrees = "*"
 sphinxext-opengraph = "*"
 sphinxext-rediraffe = "*"
 cfgrib = "*"
+# eccodes needs libjasper.so.7, see https://github.com/conda-forge/jasper-feedstock/pull/64
+jasper = "<4.3"
 # use the official version once https://github.com/jupyterlite/jupyterlite-sphinx/pull/346 has been resolved
 jupyterlite-sphinx = ">=0.23.0"
 jupyterlite-xeus = ">=8"
