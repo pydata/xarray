@@ -125,20 +125,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- Zarr writes with ``shards="auto"`` now validate and align Dask chunks against
-  the resolved shard shape, preventing overlapping writes and data corruption
-  (:issue:`11674`).
-- New Zarr arrays and groups receive their attributes when they are created,
-  avoiding redundant metadata writes and duplicate ZIP entries when writing
-  unconsolidated :py:class:`Dataset` and :py:class:`DataTree` data to a
-  ``zarr.storage.ZipStore`` (:issue:`10827`).
-- :py:meth:`DataTree.to_zarr` consolidates metadata once after writing all nodes,
-  avoiding repeated traversal of the partially written tree (:issue:`9455`).
-- :py:meth:`map_blocks` distinguishes different closures and lambdas and avoids
-  loading disk-backed inputs or templates while constructing the task graph.
-- Weighted quantiles now avoid integer overflow and floating-point overflow or
-  underflow when calculating the effective sample size from large or small
-  weights. Proportional sampling weights produce consistent quantiles.
 - Defer NetCDF3 integer narrowing checks until data is written for both chunked
   and in-memory arrays, and avoid computing narrower integer arrays with
   time-like units while preparing the write (:issue:`10826`, :pull:`11669`).
@@ -208,6 +194,8 @@ Bug Fixes
   the mask, consistent with ``da + masked`` and ``ds += masked``
   (:pull:`11955`).
   By `Asadullah Maliyawala <https://github.com/AsadullahMaliyawala>`_.
+- Weighted quantiles now promote and rescale weights before squaring them,
+  preventing overflow and underflow for large or small proportional weights.
 - Weighted reductions of a :py:class:`Dataset` no longer raise for variables
   without some of the reduced dimensions: such variables are treated as if
   they had size 1 along them, without broadcasting their data against the
