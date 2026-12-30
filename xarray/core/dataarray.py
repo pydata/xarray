@@ -503,7 +503,7 @@ class DataArray(
 
         self._close = None
 
-    def __arrow_c_schema__(self):
+    def __arrow_c_schema__(self) -> Any:
         try:
             import pyarrow as pa
         except ImportError:
@@ -511,7 +511,7 @@ class DataArray(
                 "pyarrow is required to export via the Arrow PyCapsule Interface."
             ) from None
 
-        values_column = self.name or "values"
+        values_column = self.name if self.name is not None else "values"
 
         fields = []
         for name, coord in self._coords.items():
@@ -561,12 +561,12 @@ class DataArray(
         dims = self._variable.dims
         shape = self._variable.shape
 
-        values_column = self.name or "values"
+        values_column = self.name if self.name is not None else "values"
 
         if not values.flags.c_contiguous:
             values = np.ascontiguousarray(values)
 
-        columns: dict[Hashable, pa.Array] = {}
+        columns: dict[str, pa.Array] = {}
         for name, coord in self._coords.items():
             # Broadcast each coordinate up to the full data shape so that 1D
             # dimension coordinates and N-D (e.g. curvilinear) coordinates
@@ -590,9 +590,11 @@ class DataArray(
             expanded_coords = ordered_coords[indexer]
 
             # Broadcast to full flattened shape (x, y, 1) -> (x, y, z)
-            columns[name] = pa.array(np.broadcast_to(expanded_coords, shape).ravel())
+            columns[str(name)] = pa.array(
+                np.broadcast_to(expanded_coords, shape).ravel()
+            )
 
-        columns[values_column] = pa.array(np.ravel(values))
+        columns[str(values_column)] = pa.array(np.ravel(values))
 
         schema = pa.schema(self)
 

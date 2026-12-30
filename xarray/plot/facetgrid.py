@@ -147,7 +147,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
     figlegend: Legend | None
     quiverkey: QuiverKey | None
     cbar: Colorbar | None
-    _single_group: bool | Hashable
+    _single_group: Hashable | None
     _nrow: int
     _row_var: Hashable | None
     _ncol: int
@@ -218,9 +218,9 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
             )
 
         # single_group is the grouping variable, if there is exactly one
-        single_group: bool | Hashable
-        if col and row:
-            single_group = False
+        single_group: Hashable | None
+        if col is not None and row is not None:
+            single_group = None
             nrow = len(data[row])
             ncol = len(data[col])
             nfacet = nrow * ncol
@@ -228,9 +228,9 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
                 emit_user_level_warning(
                     "Ignoring col_wrap since both col and row were passed"
                 )
-        elif row and not col:
+        elif row is not None and col is None:
             single_group = row
-        elif not row and col:
+        elif row is None and col is not None:
             single_group = col
         else:
             raise ValueError("Pass a coordinate name as an argument for row or col")
@@ -252,12 +252,12 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
             figsize = tuple(figsize)
 
         # Compute grid shape
-        if single_group:
+        if single_group is not None:
             nfacet = len(data[single_group])
             if col_wrap == "auto":
                 ncol, nrow = _auto_grid(nfacet, figsize, aspect)
             elif col_wrap is None:
-                ncol = nfacet if col else 1
+                ncol = nfacet if col is not None else 1
                 nrow = int(np.ceil(nfacet / ncol))
             else:
                 ncol = col_wrap
@@ -284,10 +284,10 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
         )
 
         # Set up the lists of names for the row and column facet variables
-        col_names = list(data[col].to_numpy()) if col else []
-        row_names = list(data[row].to_numpy()) if row else []
+        col_names = list(data[col].to_numpy()) if col is not None else []
+        row_names = list(data[row].to_numpy()) if row is not None else []
 
-        if single_group:
+        if single_group is not None:
             full: list[dict[Hashable, Any] | None] = [
                 {single_group: x} for x in data[single_group].to_numpy()
             ]
@@ -484,7 +484,9 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
 
         # Handle hues:
         hue = coords_to_plot["hue"]
-        hueplt = self.data.coords[hue] if hue else None  # TODO: _infer_line_data2 ?
+        hueplt = (
+            self.data.coords[hue] if hue is not None else None
+        )  # TODO: _infer_line_data2 ?
         hueplt_norm = _Normalize(hueplt)
         self._hue_var = hueplt
         cbar_kwargs = kwargs.pop("cbar_kwargs", {})
@@ -508,7 +510,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
 
         # Handle sizes:
         size_ = coords_to_plot["size"]
-        sizeplt = self.data.coords[size_] if size_ else None
+        sizeplt = self.data.coords[size_] if size_ is not None else None
         sizeplt_norm = _Normalize(data=sizeplt, width=size_r)
         if sizeplt_norm.data is not None:
             self.data[size_] = sizeplt_norm.values
@@ -536,7 +538,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
             add_labels_[:, 0, 1] = True  # y
 
         # Set up the lists of names for the row and column facet variables:
-        if self._single_group:
+        if self._single_group is not None:
             full = tuple(
                 {self._single_group: v}
                 for v in range(self.data[self._single_group].size)
@@ -989,7 +991,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
 
         nicetitle = functools.partial(_nicetitle, maxchar=maxchar, template=template)
 
-        if self._single_group:
+        if self._single_group is not None:
             for d, ax in zip(self.name_dicts.flat, self.axs.flat, strict=True):
                 # Only label the ones with data
                 if d is not None:

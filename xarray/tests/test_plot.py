@@ -2619,6 +2619,29 @@ class TestFacetGrid(PlotTestCase):
         for unit_name in ["x_unit", "y_unit"]:
             assert unit_name in "".join(alltxt)
 
+    @pytest.mark.slow
+    def test_facetgrid_falsy_dim_name(self) -> None:
+        da_empty = DataArray(
+            easy_array((4, 5, 2)),
+            dims=["y", "x", ""],
+            coords={"": ["a", "b"]},
+            name="foo",
+        )
+        g_empty = xplt.FacetGrid(da_empty, col="")
+        g_empty.map_dataarray(xplt.contourf, "x", "y")
+        assert g_empty._single_group == ""
+        assert g_empty.axs.shape == (1, 2)
+
+        ds_zero = DataArray(
+            easy_array((4, 5, 2)),
+            dims=["y", "x", 0],
+            coords={0: ["a", "b"]},
+        ).to_dataset(name="foo")
+        g_zero = xplt.FacetGrid(ds_zero, col=0)
+        g_zero.map(plt.contourf, "x", "y", "foo")
+        assert g_zero._single_group == 0
+        assert g_zero.axs.shape == (1, 2)
+
 
 class TestFacetGrid4d(PlotTestCase):
     @pytest.fixture(autouse=True)
