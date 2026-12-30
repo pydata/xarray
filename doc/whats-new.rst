@@ -405,6 +405,12 @@ Bug Fixes
   :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
   when grouping by a chunked array (:issue:`12152`, :pull:`12153`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Fix ``OverflowError`` when displaying a ``timedelta64`` array whose values are
+  outside the range of ``timedelta64[ns]``, e.g. a ``timedelta64[s]``
+  coordinate spanning more than ~292 years. The repr used to cast to
+  ``timedelta64[ns]`` to split values into a day and a time part, which overflowed
+  for values that are valid in a coarser unit (:issue:`11630`).
+  By `ANIRUDDHA ADAK <https://github.com/aniruddhaadak80>`_.
 
 
 Documentation
