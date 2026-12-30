@@ -2962,3 +2962,15 @@ def test_fix() -> None:
 
     actual = np.fix(da)
     assert_identical(expected, actual)
+
+
+def test_cov_weights_missing_coords_ddof() -> None:
+    a = xr.DataArray([4.0, 6.0, 8.0], coords={"day": [1, 2, 3]})
+    b = xr.DataArray([1.0, 4.0, 8.0], coords={"day": [1, 2, 3]})
+    w = xr.DataArray([1.0, 1.0], coords={"day": [1, 2]})
+
+    x, y, weights = xr.align(a, b, w, join="inner")
+    expected = xr.cov(x, y, dim="day", weights=weights)
+    actual = xr.cov(a, b, dim="day", weights=w)
+    assert_allclose(actual, expected)
+    assert actual.item() == pytest.approx(3.0)
