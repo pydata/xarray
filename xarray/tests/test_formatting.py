@@ -131,6 +131,44 @@ class TestFormatting:
             actual = " ".join(formatting.format_items(item))
             assert expected == actual
 
+    @pytest.mark.parametrize(
+        "unit,values,expected",
+        [
+            # 10**10 seconds is about 317 years, a perfectly valid
+            # timedelta64[s], but it does not fit in timedelta64[ns].
+            ("s", [0, 10**10], "0 days 00:00:00 115740 days 17:46:40"),
+            ("m", [0, 10**11], "0 days 00:00:00 69444444 days 10:40:00"),
+            ("h", [0, 10**10], "0 days 00:00:00 416666666 days 16:00:00"),
+            ("D", [0, 10**6], "0 days 1000000 days"),
+        ],
+    )
+    def test_format_items_beyond_nanosecond_range(
+        self, unit: str, values: list[int], expected: str
+    ) -> None:
+        # Formatting must not additionally require every value to be
+        # representable in timedelta64[ns]. See GH11630.
+        array = np.array(values, dtype=f"timedelta64[{unit}]")
+        actual = " ".join(formatting.format_items(array))
+        assert expected == actual
+
+    @pytest.mark.parametrize(
+        "unit,expected",
+        [
+            ("s", "115740 days 17:46:40"),
+            ("m", "6944444 days 10:40:00"),
+            ("h", "416666666 days 16:00:00"),
+            ("D", "10000000000 days"),
+        ],
+    )
+    def test_repr_timedelta_beyond_nanosecond_range(
+        self, unit: str, expected: str
+    ) -> None:
+        # A timedelta64 coordinate too large for nanoseconds used to make
+        # repr() raise an OverflowError. See GH11630.
+        coord = np.array([0, 10**10], dtype=f"timedelta64[{unit}]")
+        da = xr.DataArray(np.zeros(2), dims="x", coords={"x": coord})
+        assert expected in repr(da)
+
     def test_format_array_flat(self) -> None:
         actual = formatting.format_array_flat(np.arange(100), 2)
         expected = "..."
@@ -1228,6 +1266,8 @@ def test_repr_pandas_multi_index() -> None:
     ds = xr.Dataset(coords=coords)
 
     obj_nbytes = 4 * np.dtype(object).itemsize
+    foo_dtype = ds.foo.dtype
+    foo_nbytes = ds.foo.nbytes
 
     actual = repr(ds.x)
     expected = f"""
@@ -1235,18 +1275,18 @@ def test_repr_pandas_multi_index() -> None:
 [4 values with dtype=object]
 Coordinates:
   * x        (x) object {obj_nbytes}B MultiIndex
-  * foo      (x) object {obj_nbytes}B 'a' 'a' 'b' 'b'
+  * foo      (x) {foo_dtype} {foo_nbytes}B 'a' 'a' 'b' 'b'
   * bar      (x) int64 32B 1 2 1 2
     """.strip()
     assert actual == expected
 
     actual = repr(ds.foo)
     expected = f"""
-<xarray.DataArray 'foo' (x: 4)> Size: {obj_nbytes}B
-[4 values with dtype=object]
+<xarray.DataArray 'foo' (x: 4)> Size: {foo_nbytes}B
+[4 values with dtype={foo_dtype}]
 Coordinates:
   * x        (x) object {obj_nbytes}B MultiIndex
-  * foo      (x) object {obj_nbytes}B 'a' 'a' 'b' 'b'
+  * foo      (x) {foo_dtype} {foo_nbytes}B 'a' 'a' 'b' 'b'
   * bar      (x) int64 32B 1 2 1 2
     """.strip()
     assert actual == expected

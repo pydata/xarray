@@ -41,7 +41,7 @@ print(f"Minimum datetime: {pd.to_datetime(int64_min, unit="ns")}")
 print(f"Maximum datetime: {pd.to_datetime(int64_max, unit="ns")}")
 ```
 
-For input values which can't be represented in nanosecond resolution an {py:class}`pandas.OutOfBoundsDatetime` exception is raised:
+For input values which can't be represented in nanosecond resolution an {py:class}`pandas.OutOfBoundsDatetime <pandas.errors.OutOfBoundsDatetime>` exception is raised:
 
 ```{code-cell}
 try:
@@ -59,7 +59,7 @@ except Exception as err:
     print(err)
 ```
 
-`np.datetime64` values can be extracted with {py:meth}`pandas.Timestamp.to_numpy` and {py:meth}`pandas.DatetimeIndex.to_numpy`. The returned resolution depends on the internal representation. This representation can be changed using {py:meth}`pandas.Timestamp.as_unit`
+`np.datetime64` values can be extracted with {py:meth}`pandas.Timestamp.to_numpy` and {py:meth}`pandas.DatetimeIndex.to_numpy <pandas.Index.to_numpy>`. The returned resolution depends on the internal representation. This representation can be changed using {py:meth}`pandas.Timestamp.as_unit`
 and {py:meth}`pandas.DatetimeIndex.as_unit` respectively.
 
 `as_unit` takes one of `'s'`, `'ms'`, `'us'`, `'ns'` as an argument. That means we are able to represent datetimes with second, millisecond, microsecond or nanosecond resolution.
@@ -137,7 +137,7 @@ In normal operation {py:func}`pandas.to_timedelta` returns a {py:class}`pandas.T
 f"Maximum timedelta range: ({pd.to_timedelta(int64_min, unit="ns")}, {pd.to_timedelta(int64_max, unit="ns")})"
 ```
 
-For input values which can't be represented in nanosecond resolution an {py:class}`pandas.OutOfBoundsTimedelta` exception is raised:
+For input values which can't be represented in nanosecond resolution an {py:class}`pandas.OutOfBoundsTimedelta <pandas.errors.OutOfBoundsTimedelta>` exception is raised:
 
 ```{code-cell}
 try:
@@ -155,7 +155,7 @@ except Exception as err:
 
 When arguments are numeric (not strings or `np.timedelta64` values) "unit" can be anything from `'W'`, `'D'`, `'h'`, `'m'`, `'s'`, `'ms'`, `'us'` or `'ns'`, though the returned resolution will be `"ns"`.
 
-`np.timedelta64` values can be extracted with {py:meth}`pandas.Timedelta.to_numpy` and {py:meth}`pandas.TimedeltaIndex.to_numpy`. The returned resolution depends on the internal representation. This representation can be changed using {py:meth}`pandas.Timedelta.as_unit`
+`np.timedelta64` values can be extracted with {py:meth}`pandas.Timedelta.to_numpy` and {py:meth}`pandas.TimedeltaIndex.to_numpy <pandas.Index.to_numpy>`. The returned resolution depends on the internal representation. This representation can be changed using {py:meth}`pandas.Timedelta.as_unit`
 and {py:meth}`pandas.TimedeltaIndex.as_unit` respectively.
 
 `as_unit` takes one of `'s'`, `'ms'`, `'us'`, `'ns'` as an argument. That means we are able to represent timedeltas with second, millisecond, microsecond or nanosecond resolution.
@@ -212,9 +212,9 @@ except Exception as err:
 
 {py:class}`pandas.Timestamp` is used within xarray to wrap strings of CF encoding reference times and datetime.datetime.
 
-When arguments are numeric (not strings) "unit" can be anything from `'Y'`, `'W'`, `'D'`, `'h'`, `'m'`, `'s'`, `'ms'`, `'us'` or `'ns'`, though the returned resolution will be `"ns"`.
+When arguments are numeric (not strings) "unit" can be anything from `'Y'`, `'W'`, `'D'`, `'h'`, `'m'`, `'s'`, `'ms'`, `'us'` or `'ns'`. It only defines how the number is interpreted: since pandas 3.1 the returned resolution is `'us'`, or `'ns'` if the input needs nanosecond precision.
 
-In normal operation {py:class}`pandas.Timestamp` holds the timestamp in the provided resolution, but only one of `'s'`, `'ms'`, `'us'`, `'ns'`. Lower resolution input is automatically converted to `'s'`, higher resolution input is truncated to `'ns'`.
+{py:class}`pandas.Timestamp` holds the timestamp in one of `'s'`, `'ms'`, `'us'`, `'ns'`. Created from a {py:class}`numpy.datetime64` it keeps that resolution, lower resolution input is converted to `'s'`, higher resolution input is truncated to `'ns'`.
 
 The same conversion rules apply here as for {py:func}`pandas.to_timedelta` (see [to_timedelta]).
 Depending on the internal resolution Timestamps can be represented in the range:
@@ -222,7 +222,7 @@ Depending on the internal resolution Timestamps can be represented in the range:
 ```{code-cell}
 for unit in ["s", "ms", "us", "ns"]:
     print(
-        f"unit: {unit!r} time range ({pd.Timestamp(int64_min, unit=unit)}, {pd.Timestamp(int64_max, unit=unit)})"
+        f"unit: {unit!r} time range ({pd.Timestamp(np.datetime64(int64_min, unit))}, {pd.Timestamp(np.datetime64(int64_max, unit))})"
     )
 ```
 
@@ -277,7 +277,7 @@ except Exception as err:
 ### DatetimeIndex
 
 {py:class}`pandas.DatetimeIndex` is used to wrap `np.datetime64` values or other datetime-likes when encoding. The resolution of the DatetimeIndex depends on the input, but can be only one of `'s'`, `'ms'`, `'us'`, `'ns'`. Lower resolution input is automatically converted to `'s'`, higher resolution input is cut to `'ns'`.
-{py:class}`pandas.DatetimeIndex` will raise {py:class}`pandas.OutOfBoundsDatetime` if the input can't be represented in the given resolution.
+{py:class}`pandas.DatetimeIndex` will raise {py:class}`pandas.OutOfBoundsDatetime <pandas.errors.OutOfBoundsDatetime>` if the input can't be represented in the given resolution.
 
 ```{code-cell}
 try:

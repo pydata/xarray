@@ -3,9 +3,8 @@ from __future__ import annotations
 import functools
 import itertools
 import math
-import warnings
 from collections.abc import Callable, Hashable, Iterator, Mapping
-from typing import TYPE_CHECKING, Any, TypeVar, override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 
@@ -15,10 +14,10 @@ from xarray.core.options import OPTIONS, _get_keep_attrs
 from xarray.core.types import CoarsenBoundaryOptions, SideOptions, T_Xarray
 from xarray.core.utils import (
     either_dict_or_kwargs,
+    emit_user_level_warning,
     is_duck_dask_array,
     module_available,
 )
-from xarray.util.deprecation_helpers import _deprecate_positional_args
 
 try:
     import bottleneck
@@ -31,7 +30,6 @@ if TYPE_CHECKING:
     from xarray.core.dataset import Dataset
 
     RollingKey = Any
-    _T = TypeVar("_T")
 
 _ROLLING_REDUCE_DOCSTRING_TEMPLATE = """\
 Reduce this object's data windows by applying `{name}` along its dimension.
@@ -115,8 +113,7 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
         min_periods: int | None = None,
         center: bool | Mapping[Any, bool] = False,
     ) -> None:
-        """
-        Moving window object.
+        """Initialize a moving window object.
 
         Parameters
         ----------
@@ -132,10 +129,6 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
         center : bool or dict-like Hashable to bool, default: False
             Set the labels at the center of the window. If dict-like, set this
             property per rolling dimension.
-
-        Returns
-        -------
-        rolling : type of input argument
         """
         self.dim = []
         self.window = []
@@ -165,8 +158,7 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
         )
 
     def __repr__(self) -> str:
-        """provide a nice str repr of our rolling object"""
-
+        """Provide a nice str repr of our rolling object."""
         attrs = ",".join(
             f"{k}->{w}{'(center)' if c else ''}"
             for k, w, c in zip(self.dim, self.window, self.center, strict=True)
@@ -186,8 +178,10 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
         rolling_agg_func: Callable | None = None,
         automatic_rechunk: bool = False,
     ) -> Callable[..., T_Xarray]:
-        """Constructs reduction methods built on a numpy reduction function (e.g. sum),
-        a numbagg reduction function (e.g. move_sum), a bottleneck reduction function
+        """Construct a rolling reduction method.
+
+        The method is built on a numpy reduction function (e.g. sum), a numbagg
+        reduction function (e.g. move_sum), a bottleneck reduction function
         (e.g. move_sum), or a Rolling reduction (_mean).
 
         The logic here for which function to run is quite diffuse, across this method &
@@ -213,12 +207,11 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
         def method(self, keep_attrs=None, **kwargs):
             keep_attrs = self._get_keep_attrs(keep_attrs)
             if "keepdims" in kwargs:
-                warnings.warn(
+                emit_user_level_warning(
                     "Reductions are applied along the rolling dimension. "
                     "Passing the 'keepdims' kwarg to reduction is not "
                     "supported and will be ignored.",
                     FutureWarning,
-                    stacklevel=3,
                 )
                 del kwargs["keepdims"]
 
@@ -276,13 +269,13 @@ class Rolling[T_Xarray: (DataArray, Dataset)]:
 
     count.__doc__ = _ROLLING_REDUCE_DOCSTRING_TEMPLATE.format(name="count")
 
-    def _mapping_to_list(
+    def _mapping_to_list[T](
         self,
-        arg: _T | Mapping[Any, _T],
-        default: _T | None = None,
+        arg: T | Mapping[Any, T],
+        default: T | None = None,
         allow_default: bool = True,
         allow_allsame: bool = True,
-    ) -> list[_T]:
+    ) -> list[T]:
         if utils.is_dict_like(arg):
             if allow_default:
                 return [arg.get(d, default) for d in self.dim]
@@ -313,8 +306,8 @@ class DataArrayRolling(Rolling["DataArray"]):
         min_periods: int | None = None,
         center: bool | Mapping[Any, bool] = False,
     ) -> None:
-        """
-        Moving window object for DataArray.
+        """Initialize a moving window object for DataArray.
+
         You should use DataArray.rolling() method to construct this object
         instead of the class constructor.
 
@@ -332,10 +325,6 @@ class DataArrayRolling(Rolling["DataArray"]):
         center : bool, default: False
             Set the labels at the center of the window. The default, False,
             sets the labels at the right edge of the window.
-
-        Returns
-        -------
-        rolling : type of input argument
 
         See Also
         --------
@@ -368,7 +357,6 @@ class DataArrayRolling(Rolling["DataArray"]):
 
             yield (label, window)
 
-    @_deprecate_positional_args("v2024.11.0")
     def construct(
         self,
         window_dim: Hashable | Mapping[Any, Hashable] | None = None,
@@ -379,9 +367,9 @@ class DataArrayRolling(Rolling["DataArray"]):
         sliding_window_view_kwargs: Mapping[Any, Any] | None = None,
         **window_dim_kwargs: Hashable,
     ) -> DataArray:
-        """
-        Convert this rolling object to xr.DataArray,
-        where the window dimension is stacked as a new dimension
+        """Convert this rolling object to xr.DataArray.
+
+        The window dimension is stacked as a new dimension.
 
         Parameters
         ----------
@@ -454,7 +442,6 @@ class DataArrayRolling(Rolling["DataArray"]):
         Dimensions without coordinates: a, b, window_dim
 
         """
-
         if sliding_window_view_kwargs is None:
             sliding_window_view_kwargs = {}
         return self._construct(
@@ -596,7 +583,6 @@ class DataArrayRolling(Rolling["DataArray"]):
                [ 4.,  9., 15., 18.]])
         Dimensions without coordinates: a, b
         """
-
         keep_attrs = self._get_keep_attrs(keep_attrs)
 
         rolling_dim = {
@@ -627,8 +613,7 @@ class DataArrayRolling(Rolling["DataArray"]):
 
     @override
     def _counts(self, keep_attrs: bool | None) -> DataArray:
-        """Number of non-nan entries in each rolling window."""
-
+        """Count the non-nan entries in each rolling window."""
         rolling_dim = {
             d: utils.get_temp_dimname(self.obj.dims, f"_rolling_dim_{d}")
             for d in self.dim
@@ -690,9 +675,9 @@ class DataArrayRolling(Rolling["DataArray"]):
 
         attrs = self.obj.attrs if keep_attrs else {}
 
-        return self.obj.__class__(
-            values, self.obj.coords, attrs=attrs, name=self.obj.name
-        )
+        # the constructor would take the name of a dask array as the name
+        variable = self.obj.variable._replace(data=values, attrs=attrs, encoding={})
+        return self.obj._replace(variable)
 
     def _bottleneck_reduce(self, func, keep_attrs, **kwargs):
         # bottleneck doesn't allow min_count to be 0, although it should
@@ -734,47 +719,28 @@ class DataArrayRolling(Rolling["DataArray"]):
             values = func(
                 padded.data, window=self.window[0], min_count=min_count, axis=axis
             )
-        # index 0 is at the rightmost edge of the window
-        # need to reverse index here
-        # see GH #8541
+        # index 0 is at the rightmost edge of the window, count from the first value
+        # of the window inside the array instead, which is at most window - 1 before
+        # the rightmost edge (GH #8541, #11336)
         if func in [bottleneck.move_argmin, bottleneck.move_argmax]:
-            values = self.window[0] - 1 - values
+            size = values.shape[axis]
+            first = np.minimum(np.arange(size), self.window[0] - 1)
+            values = first.reshape((-1,) + (1,) * (values.ndim - axis - 1)) - values
 
         if self.center[0]:
             values = values[valid]
 
         attrs = self.obj.attrs if keep_attrs else {}
 
-        return self.obj.__class__(
-            values, self.obj.coords, attrs=attrs, name=self.obj.name
-        )
-
-    def _array_reduce(
-        self,
-        array_agg_func,
-        bottleneck_move_func,
-        numbagg_move_func,
-        rolling_agg_func,
-        keep_attrs,
-        fillna,
-        **kwargs,
-    ):
-        result = self._array_reduce_impl(
-            array_agg_func,
-            bottleneck_move_func,
-            numbagg_move_func,
-            rolling_agg_func,
-            keep_attrs,
-            fillna,
-            **kwargs,
-        )
-        if array_agg_func in (duck_array_ops.argmin, duck_array_ops.argmax):
-            result = self._unpad_window_index(result)
-        return result
+        # the constructor would take the name of a dask array as the name
+        variable = self.obj.variable._replace(data=values, attrs=attrs, encoding={})
+        return self.obj._replace(variable)
 
     def _unpad_window_index(self, result: DataArray) -> DataArray:
-        """Make indices within the padded windows relative to the first value of
-        each window that lies inside the array (GH #11336).
+        """Make indices within the padded windows relative to the array.
+
+        Indices become relative to the first value of each window that lies inside
+        the array (GH #11336).
 
         Windows at the edges extend beyond the array and are padded on the left,
         which would otherwise be counted. E.g. ``cumulative`` uses windows of the
@@ -792,9 +758,11 @@ class DataArrayRolling(Rolling["DataArray"]):
         axis = result.get_axis_num(dim)
         n_pad = n_pad.reshape((-1,) + (1,) * (result.ndim - axis - 1))
         n_pad = duck_array_ops.astype(n_pad, result.dtype)
-        return result.copy(data=result.data - n_pad)
+        # A real value tied with the padding sentinel selects the padding, which
+        # lies before the array: the first value of the window is then the answer.
+        return result.copy(data=duck_array_ops.clip(result.data - n_pad, min=0))
 
-    def _array_reduce_impl(
+    def _array_reduce(
         self,
         array_agg_func,
         bottleneck_move_func,
@@ -805,14 +773,41 @@ class DataArrayRolling(Rolling["DataArray"]):
         **kwargs,
     ):
         if "dim" in kwargs:
-            warnings.warn(
+            emit_user_level_warning(
                 f"Reductions are applied along the rolling dimension(s) "
                 f"'{self.dim}'. Passing the 'dim' kwarg to reduction "
                 f"operations has no effect.",
                 FutureWarning,
-                stacklevel=3,
             )
             del kwargs["dim"]
+
+        # Reduce booleans and integers narrower than 32 bits as float64, so that
+        # the result is float64 on every compute path (numbagg, bottleneck and
+        # numpy otherwise disagree between float32 and float64). The values are
+        # exact in float64, so only the result dtype changes. This also avoids
+        # promoting booleans to object when the windows are padded with NaN, and
+        # bottleneck's slow fallback, as it has no compiled loops for these dtypes.
+        # TODO: skip this cast on the numbagg path once
+        # https://github.com/numbagg/numbagg/issues/928 is resolved. numpy copies
+        # these dtypes to float32 before calling numbagg, so casting to float64
+        # here costs 4 more bytes per element.
+        dtype = self.obj.dtype
+        if dtype.kind == "b" or (dtype.kind in "iu" and dtype.itemsize < 4):
+            rolling = type(self)(
+                self.obj.astype(np.float64),
+                windows=dict(zip(self.dim, self.window, strict=True)),
+                min_periods=self.min_periods,
+                center=dict(zip(self.dim, self.center, strict=True)),
+            )
+            return rolling._array_reduce(
+                array_agg_func,
+                bottleneck_move_func,
+                numbagg_move_func,
+                rolling_agg_func,
+                keep_attrs,
+                fillna,
+                **kwargs,
+            )
 
         xp = duck_array_ops.get_array_namespace(self.obj.data)
         if (
@@ -830,6 +825,8 @@ class DataArrayRolling(Rolling["DataArray"]):
             # module, so we can use the machinery in `self.reduce`.
             and self.ndim == 1
             and xp is np
+            # numbagg refuses windows larger than the array
+            and self.window[0] <= self.obj.sizes[self.dim[0]]
         ):
             import numbagg
 
@@ -853,6 +850,8 @@ class DataArrayRolling(Rolling["DataArray"]):
             )
             and self.ndim == 1
             and xp is np
+            # bottleneck refuses windows larger than the array
+            and self.window[0] <= self.obj.sizes[self.dim[0]]
         ):
             return self._bottleneck_reduce(
                 bottleneck_move_func, keep_attrs=keep_attrs, **kwargs
@@ -869,7 +868,10 @@ class DataArrayRolling(Rolling["DataArray"]):
             kwargs.setdefault("skipna", False)
             kwargs.setdefault("fillna", fillna)
 
-        return self.reduce(array_agg_func, keep_attrs=keep_attrs, **kwargs)
+        result = self.reduce(array_agg_func, keep_attrs=keep_attrs, **kwargs)
+        if array_agg_func in (duck_array_ops.argmin, duck_array_ops.argmax):
+            result = self._unpad_window_index(result)
+        return result
 
 
 class DatasetRolling(Rolling["Dataset"]):
@@ -882,8 +884,8 @@ class DatasetRolling(Rolling["Dataset"]):
         min_periods: int | None = None,
         center: bool | Mapping[Any, bool] = False,
     ) -> None:
-        """
-        Moving window object for Dataset.
+        """Initialize a moving window object for Dataset.
+
         You should use Dataset.rolling() method to construct this object
         instead of the class constructor.
 
@@ -901,10 +903,6 @@ class DatasetRolling(Rolling["Dataset"]):
         center : bool or mapping of hashable to bool, default: False
             Set the labels at the center of the window. The default, False,
             sets the labels at the right edge of the window.
-
-        Returns
-        -------
-        rolling : type of input argument
 
         See Also
         --------
@@ -954,8 +952,7 @@ class DatasetRolling(Rolling["Dataset"]):
         sliding_window_view_kwargs: Mapping[Any, Any] | None = None,
         **kwargs: Any,
     ) -> DataArray:
-        """Reduce the items in this group by applying `func` along some
-        dimension(s).
+        """Reduce the items in this group by applying `func` along some dimension(s).
 
         Parameters
         ----------
@@ -1024,7 +1021,6 @@ class DatasetRolling(Rolling["Dataset"]):
             **kwargs,
         )
 
-    @_deprecate_positional_args("v2024.11.0")
     def construct(
         self,
         window_dim: Hashable | Mapping[Any, Hashable] | None = None,
@@ -1035,9 +1031,9 @@ class DatasetRolling(Rolling["Dataset"]):
         sliding_window_view_kwargs: Mapping[Any, Any] | None = None,
         **window_dim_kwargs: Hashable,
     ) -> Dataset:
-        """
-        Convert this rolling object to xr.Dataset,
-        where the window dimension is stacked as a new dimension
+        """Convert this rolling object to xr.Dataset.
+
+        The window dimension is stacked as a new dimension.
 
         Parameters
         ----------
@@ -1074,7 +1070,6 @@ class DatasetRolling(Rolling["Dataset"]):
         Importantly, each chunk will be a view of the data so large chunk sizes are
         only safe if *no* copies are made later.
         """
-
         from xarray.core.dataset import Dataset
 
         keep_attrs = self._get_keep_attrs(keep_attrs)
@@ -1155,8 +1150,7 @@ class Coarsen[T_Xarray: (DataArray, Dataset)]:
         side: SideOptions | Mapping[Any, SideOptions],
         coord_func: str | Callable | Mapping[Any, str | Callable],
     ) -> None:
-        """
-        Moving window object.
+        """Initialize a coarsen object.
 
         Parameters
         ----------
@@ -1171,10 +1165,6 @@ class Coarsen[T_Xarray: (DataArray, Dataset)]:
             If 'pad', NA will be padded.
         side : 'left' or 'right' or mapping from dimension to 'left' or 'right'
         coord_func : function (name) or mapping from coordinate name to function (name).
-
-        Returns
-        -------
-        coarsen
 
         """
         self.obj = obj
@@ -1205,8 +1195,7 @@ class Coarsen[T_Xarray: (DataArray, Dataset)]:
         return keep_attrs
 
     def __repr__(self) -> str:
-        """provide a nice str repr of our coarsen object"""
-
+        """Provide a nice str repr of our coarsen object."""
         attrs = ",".join(
             f"{k}->{getattr(self, k)}"
             for k in self._attributes
@@ -1216,8 +1205,7 @@ class Coarsen[T_Xarray: (DataArray, Dataset)]:
 
     @staticmethod
     def _reduce_method_impl(name: str, include_skipna: bool) -> Callable[..., T_Xarray]:
-        """Creates methods that mirror the implementation in Rolling."""
-
+        """Create methods that mirror the implementation in Rolling."""
         kwargs: dict[str, Any] = {}
         if include_skipna:
             kwargs["skipna"] = None
@@ -1262,10 +1250,9 @@ class Coarsen[T_Xarray: (DataArray, Dataset)]:
         keep_attrs=None,
         **window_dim_kwargs,
     ) -> T_Xarray:
-        """
-        Convert this Coarsen object to a DataArray or Dataset,
-        where the coarsening dimension is split or reshaped to two
-        new dimensions.
+        """Convert this Coarsen object to a DataArray or Dataset.
+
+        The coarsening dimension is split or reshaped to two new dimensions.
 
         Parameters
         ----------
@@ -1282,6 +1269,11 @@ class Coarsen[T_Xarray: (DataArray, Dataset)]:
         -------
         Dataset or DataArray with reshaped dimensions
 
+        See Also
+        --------
+        DataArrayRolling.construct
+        DatasetRolling.construct
+
         Examples
         --------
         >>> da = xr.DataArray(np.arange(24), dims="time")
@@ -1290,13 +1282,7 @@ class Coarsen[T_Xarray: (DataArray, Dataset)]:
         array([[ 0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11],
                [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]])
         Dimensions without coordinates: year, month
-
-        See Also
-        --------
-        DataArrayRolling.construct
-        DatasetRolling.construct
         """
-
         from xarray.core.dataarray import DataArray
         from xarray.core.dataset import Dataset
 
@@ -1372,9 +1358,7 @@ class DataArrayCoarsen(Coarsen["DataArray"]):
     def _reduce_method(
         cls, func: Callable, include_skipna: bool = False, numeric_only: bool = False
     ) -> Callable[..., DataArray]:
-        """
-        Return a wrapped function for injecting reduction methods.
-        """
+        """Return a wrapped function for injecting reduction methods."""
         kwargs: dict[str, Any] = {}
         if include_skipna:
             kwargs["skipna"] = None
@@ -1400,7 +1384,6 @@ class DataArrayCoarsen(Coarsen["DataArray"]):
                         self.boundary,
                         self.side,
                         keep_attrs,
-                        **kwargs,
                     )
                 else:
                     coords[c] = v
@@ -1413,8 +1396,7 @@ class DataArrayCoarsen(Coarsen["DataArray"]):
     def reduce(
         self, func: Callable, keep_attrs: bool | None = None, **kwargs
     ) -> DataArray:
-        """Reduce the items in this group by applying `func` along some
-        dimension(s).
+        """Reduce the items in this group by applying `func` along some dimension(s).
 
         Parameters
         ----------
@@ -1458,9 +1440,7 @@ class DatasetCoarsen(Coarsen["Dataset"]):
     def _reduce_method(
         cls, func: Callable, include_skipna: bool = False, numeric_only: bool = False
     ) -> Callable[..., Dataset]:
-        """
-        Return a wrapped function for injecting reduction methods.
-        """
+        """Return a wrapped function for injecting reduction methods."""
         kwargs: dict[str, Any] = {}
         if include_skipna:
             kwargs["skipna"] = None
@@ -1498,7 +1478,6 @@ class DatasetCoarsen(Coarsen["Dataset"]):
                     self.boundary,
                     self.side,
                     keep_attrs=keep_attrs,
-                    **kwargs,
                 )
 
             return Dataset(reduced, coords=coords, attrs=attrs)
@@ -1506,8 +1485,7 @@ class DatasetCoarsen(Coarsen["Dataset"]):
         return wrapped_func
 
     def reduce(self, func: Callable, keep_attrs=None, **kwargs) -> Dataset:
-        """Reduce the items in this group by applying `func` along some
-        dimension(s).
+        """Reduce the items in this group by applying `func` along some dimension(s).
 
         Parameters
         ----------

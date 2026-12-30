@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import operator
 import warnings
 from abc import ABC
+from collections.abc import Callable
 from copy import copy, deepcopy
 from datetime import datetime, timedelta
 from textwrap import dedent
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -38,6 +40,7 @@ from xarray.core.types import T_DuckArray
 from xarray.core.utils import NDArrayMixin
 from xarray.core.variable import as_compatible_data, as_variable
 from xarray.tests import (
+    DuckArrayWrapper,
     IndexableArray,
     assert_allclose,
     assert_array_equal,
@@ -76,6 +79,9 @@ def var():
     [
         np.array(["a", "bc", "def"], dtype=object),
         np.array(["2019-01-01", "2019-01-02", "2019-01-03"], dtype="datetime64[ns]"),
+        np.array([datetime(2000, 1, 1), datetime(2000, 1, 2)], dtype=object),
+        np.array([timedelta(seconds=1), timedelta(seconds=2)], dtype=object),
+        np.array([1, "a"], dtype=object),
     ],
 )
 def test_as_compatible_data_writeable(data):
@@ -89,6 +95,63 @@ def test_as_compatible_data_writeable(data):
     assert as_compatible_data(data).flags.writeable
     if not has_pandas_3:
         pd.reset_option("mode.copy_on_write")
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param(np.array(["a", "bc"], dtype=object), id="string"),
+        pytest.param(np.array([1, 2], dtype=object), id="integer"),
+        pytest.param(np.array([datetime(2000, 1, 1)], dtype=object), id="datetime"),
+        pytest.param(np.array([timedelta(seconds=1)], dtype=object), id="timedelta"),
+        pytest.param(
+            np.array([np.datetime64("2000-01-01", "s")], dtype=object),
+            id="datetime64",
+        ),
+        # GH11484: labelled "mixed" / "datetime" by infer_dtype, but must still be
+        # handled exactly like the pd.Series roundtrip handles them
+        pytest.param(
+            np.array([pd.Timestamp("2000"), np.datetime64("2000-01-02")], dtype=object),
+            id="timestamp-and-datetime64",
+        ),
+        pytest.param(
+            np.array(
+                [pd.Timestamp("2000", tz="UTC"), pd.Timestamp("2000", tz="US/Eastern")],
+                dtype=object,
+            ),
+            id="mixed-timezones",
+        ),
+        pytest.param(
+            np.array(
+                [datetime(2000, 1, 1, tzinfo=pytz.utc), datetime(2000, 1, 1)],
+                dtype=object,
+            ),
+            id="tz-aware-and-naive",
+        ),
+    ],
+)
+# TODO: remove the infer_string parametrization (and the filterwarnings mark)
+#       once the option is removed in pandas 4.0
+@pytest.mark.filterwarnings("ignore:The 'future.infer_string' option is deprecated")
+@pytest.mark.parametrize("infer_string", [False, True])
+def test_as_compatible_data_object_matches_pandas_roundtrip(data, infer_string):
+    # GH11470: skipping the pd.Series roundtrip must not change the result
+    with pd.option_context("future.infer_string", infer_string):
+        expected = np.asarray(pd.Series(data, copy=False))
+        actual = as_compatible_data(data)
+    assert actual.dtype == expected.dtype
+    np.testing.assert_array_equal(actual, expected)
+
+
+# TODO: remove the option_context (and the filterwarnings mark) once the option
+#       is removed in pandas 4.0
+@pytest.mark.filterwarnings("ignore:The 'future.infer_string' option is deprecated")
+def test_as_compatible_data_object_strings_keep_none():
+    # GH11470: object strings are returned as-is, so None is not turned into NaN
+    # like the pd.Series roundtrip does when pandas infers the str dtype
+    data = np.array(["a", None], dtype=object)
+    with pd.option_context("future.infer_string", True):
+        assert as_compatible_data(data)[1] is None
 
 
 class VariableSubclassobjects(NamedArraySubclassobjects, ABC):
@@ -174,9 +237,7 @@ class VariableSubclassobjects(NamedArraySubclassobjects, ABC):
         assert_identical(v._getitem_with_mask(indexer, fill_value=-1), indexer)
 
     def _assertIndexedLikeNDArray(self, variable, expected_value0, expected_dtype=None):
-        """Given a 1-dimensional variable, verify that the variable is indexed
-        like a numpy.ndarray.
-        """
+        """Verify that a 1-dimensional variable is indexed like a numpy.ndarray."""
         assert variable[0].shape == ()
         assert variable[0].ndim == 0
         assert variable[0].size == 1
@@ -368,6 +429,8 @@ class VariableSubclassobjects(NamedArraySubclassobjects, ABC):
             assert_identical(base_v, v << 0)
             assert_array_equal(v << 3, x << 3)
             assert_array_equal(v >> 2, x >> 2)
+            assert_array_equal(3 << v, 3 << x)
+            assert_array_equal(2 >> v, 2 >> x)
         # binary ops with numpy arrays
         assert_array_equal((v * x).values, x**2)
         assert_array_equal((x * v).values, x**2)
@@ -1345,6 +1408,23 @@ class TestVariable(VariableSubclassobjects):
         _, ind, _ = v._broadcast_indexes((vind, 3))
         assert type(ind) is indexing.VectorizedIndexer
 
+    def test_broadcast_indexes_0d_duck_array(self) -> None:
+        # GH8820: a 0d non-numpy duck array indexer should drop its dimension
+        v = Variable(["x", "y"], np.arange(24).reshape(4, 6))
+        key = DuckArrayWrapper(np.array(2))
+
+        dims, ind, _ = v._broadcast_indexes((key, slice(None)))
+        assert dims == ("y",)
+        assert type(ind) is indexing.OuterIndexer
+
+        dims, ind, _ = v._broadcast_indexes((key, Variable("y", [0, 2])))
+        assert dims == ("y",)
+        assert type(ind) is indexing.OuterIndexer
+
+        dims, ind, _ = v._broadcast_indexes((key, Variable("z", [0, 2])))
+        assert dims == ("z",)
+        assert type(ind) is indexing.OuterIndexer
+
     def test_indexer_type(self):
         # GH:issue:1688. Wrong indexer type induces NotImplementedError
         data = np.random.random((10, 11))
@@ -1975,28 +2055,6 @@ class TestVariable(VariableSubclassobjects):
             assert isinstance(actual.data, dask_array_type)
 
         np.testing.assert_allclose(actual.values, expected)
-
-    @pytest.mark.filterwarnings(
-        "default:The `interpolation` argument to quantile was renamed to `method`:FutureWarning"
-    )
-    @pytest.mark.parametrize("method", ["midpoint", "lower"])
-    def test_quantile_interpolation_deprecation(self, method) -> None:
-        v = Variable(["x", "y"], self.d)
-        q = np.array([0.25, 0.5, 0.75])
-
-        with pytest.warns(
-            FutureWarning,
-            match="`interpolation` argument to quantile was renamed to `method`",
-        ):
-            actual = v.quantile(q, dim="y", interpolation=method)
-
-        expected = v.quantile(q, dim="y", method=method)
-
-        np.testing.assert_allclose(actual.values, expected.values)
-
-        with warnings.catch_warnings(record=True):
-            with pytest.raises(TypeError, match="interpolation and method keywords"):
-                v.quantile(q, dim="y", interpolation=method, method=method)
 
     @requires_dask
     def test_quantile_chunked_dim_error(self):
@@ -3227,6 +3285,29 @@ def test_datetime_conversion(values, unit) -> None:
         )
 
 
+@pytest.mark.parametrize("unit", ["ns", "us"])
+@pytest.mark.parametrize("index", [True, False], ids=["index", "non-index"])
+def test_timezone_aware_values_and_item(unit: Literal["ns", "us"], index: bool) -> None:
+    # GH12030: .values and .item() must not drop the timezone
+    times = pd.date_range(
+        "2017-01-01 12:00", periods=2, freq="D", tz="Europe/Berlin", unit=unit
+    )
+    if index:
+        da = DataArray([1, 2], dims="time", coords={"time": times}).time
+    else:
+        da = DataArray(times, dims="x")
+
+    values = da.values
+    assert values.dtype == object
+    assert list(values) == list(times)
+    assert all(str(value.tz) == "Europe/Berlin" for value in values)
+
+    item = da[0].item()
+    assert isinstance(item, pd.Timestamp)
+    assert item == times[0]
+    assert str(item.tz) == "Europe/Berlin"
+
+
 tz_ny = pytz.timezone("America/New_York")
 
 
@@ -3302,3 +3383,76 @@ def test_explicitly_indexed_array_preserved() -> None:
     var = Variable(["x"], arr)
     result = var.drop_encoding()
     assert isinstance(result._data, indexing.ExplicitlyIndexed)
+
+
+@pytest.mark.parametrize("constructor", [Variable, DataArray])
+@pytest.mark.parametrize("dtype", [np.int64, np.float64])
+@pytest.mark.parametrize(
+    "operation, expected",
+    [
+        (operator.gt, [False, True, False]),
+        (operator.ge, [False, True, True]),
+        (operator.lt, [False, False, False]),
+        (operator.le, [False, False, True]),
+        (operator.eq, [False, False, True]),
+        (operator.ne, [True, True, False]),
+    ],
+)
+def test_comparison_with_masked_array(
+    constructor: type[Variable | DataArray],
+    dtype: type[np.int64 | np.float64],
+    operation: Callable,
+    expected: list[bool],
+    use_dask: bool,
+) -> None:
+    array = constructor(dims="x", data=[0, 1, 2])
+    if use_dask:
+        array = array.chunk()
+    masked = np.ma.array([0, 0, 2], mask=[True, False, False], dtype=dtype)
+    with raise_if_dask_computes():
+        actual = operation(array, masked)
+    assert actual.dtype == np.dtype(bool)
+    assert_identical(actual, constructor(dims="x", data=expected))
+    assert_array_equal(masked.data, [0, 0, 2])
+    assert_array_equal(masked.mask, [True, False, False])
+
+
+@pytest.mark.parametrize("mask", [True, False])
+def test_comparison_with_masked_scalar(mask: bool) -> None:
+    array = Variable("x", [0, 1, 2])
+    masked = np.ma.array(1, mask=mask)
+    actual = array >= masked
+    expected = [False, False, False] if mask else [False, True, True]
+    assert actual.dtype == np.dtype(bool)
+    assert_identical(actual, Variable("x", expected))
+
+
+@pytest.mark.parametrize("constructor", [Variable, DataArray])
+def test_inplace_binary_op_with_masked_array(
+    constructor: type[Variable | DataArray],
+) -> None:
+    array = constructor(dims="x", data=[1.0, 2.0, 3.0])
+    masked = np.ma.array([1.0, 2.0, 3.0], mask=[False, True, False])
+    array += masked
+    assert_identical(array, constructor(dims="x", data=[2.0, np.nan, 6.0]))
+    assert_array_equal(masked.data, [1.0, 2.0, 3.0])
+    assert_array_equal(masked.mask, [False, True, False])
+
+
+@pytest.mark.parametrize("constructor", [Variable, DataArray])
+def test_inplace_binary_op_with_unmasked_integer_array(
+    constructor: type[Variable | DataArray],
+) -> None:
+    array = constructor(dims="x", data=[1, 2, 3])
+    array += np.ma.array([1, 2, 3])
+    assert_identical(array, constructor(dims="x", data=[2, 4, 6]))
+
+
+def test_comparison_with_masked_array_broadcast() -> None:
+    array = Variable(("x", "y"), [[0, 1, 2], [2, 1, 0]])
+    masked = np.ma.array([0, 0, 2], mask=[True, False, False])
+    actual = array == masked
+    assert actual.dtype == np.dtype(bool)
+    assert_identical(
+        actual, Variable(("x", "y"), [[False, False, True], [False, False, False]])
+    )

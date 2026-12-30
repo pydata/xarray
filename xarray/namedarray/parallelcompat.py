@@ -1,4 +1,5 @@
-"""
+"""Experimental support for multiple parallel computing frameworks in xarray.
+
 The code in this module is an experiment in going from N=1 to N=2 parallel computing frameworks in xarray.
 It could later be used as the basis for a public interface allowing any N frameworks to interoperate with xarray,
 but for now it is just a private experiment.
@@ -21,8 +22,9 @@ from xarray.namedarray.pycompat import is_chunked_array
 if TYPE_CHECKING:
     from xarray.namedarray._typing import (
         Chunks,
+        ChunksLike,
         NormalizedChunks,
-        T_Chunks,
+        T_ChunkDim,
         duckarray,
     )
 
@@ -52,8 +54,7 @@ KNOWN_CHUNKMANAGERS = {
 
 @functools.lru_cache(maxsize=1)
 def list_chunkmanagers() -> dict[str, ChunkManagerEntrypoint[Any]]:
-    """
-    Return a dictionary of available chunk managers and their ChunkManagerEntrypoint subclass objects.
+    """Return a dictionary of available chunk managers and their ChunkManagerEntrypoint subclass objects.
 
     Returns
     -------
@@ -70,7 +71,6 @@ def load_chunkmanagers(
     entrypoints: Sequence[EntryPoint],
 ) -> dict[str, ChunkManagerEntrypoint[Any]]:
     """Load entrypoints and instantiate chunkmanagers only once."""
-
     loaded_entrypoints = {}
     for entrypoint in entrypoints:
         try:
@@ -91,13 +91,11 @@ def load_chunkmanagers(
 def guess_chunkmanager(
     manager: str | ChunkManagerEntrypoint[Any] | None,
 ) -> ChunkManagerEntrypoint[Any]:
-    """
-    Get namespace of chunk-handling methods, guessing from what's available.
+    """Get namespace of chunk-handling methods, guessing from what's available.
 
     If the name of a specific ChunkManager is given (e.g. "dask"), then use that.
     Else use whatever is installed, defaulting to dask if there are multiple options.
     """
-
     available_chunkmanagers = list_chunkmanagers()
 
     if manager is None:
@@ -138,13 +136,11 @@ def guess_chunkmanager(
 
 
 def get_chunked_array_type(*args: Any) -> ChunkManagerEntrypoint[Any]:
-    """
-    Detects which parallel backend should be used for given set of arrays.
+    """Detect which parallel backend should be used for given set of arrays.
 
     Also checks that all arrays are handled by the same chunk manager (i.e. not a mix of
     cubed and dask).
     """
-
     # TODO this list is probably redundant with something inside xarray.apply_ufunc
     ALLOWED_NON_CHUNKED_TYPES = {int, float, np.ndarray}
 
@@ -190,8 +186,7 @@ def get_chunked_array_type(*args: Any) -> ChunkManagerEntrypoint[Any]:
 
 
 class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
-    """
-    Interface between a particular parallel computing framework and xarray.
+    """Interface between a particular parallel computing framework and xarray.
 
     This abstract base class must be subclassed by libraries implementing chunked array types, and
     registered via the ``chunkmanagers`` entrypoint.
@@ -213,12 +208,11 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
 
     @abstractmethod
     def __init__(self) -> None:
-        """Used to set the array_cls attribute at import time."""
+        """Set the array_cls attribute at import time."""
         raise NotImplementedError()
 
     def is_chunked_array(self, data: duckarray[Any, Any]) -> bool:
-        """
-        Check if the given object is an instance of this type of chunked array.
+        """Check if the given object is an instance of this type of chunked array.
 
         Compares against the type stored in the array_cls attribute by default.
 
@@ -238,8 +232,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
 
     @abstractmethod
     def chunks(self, data: T_ChunkedArray) -> NormalizedChunks:
-        """
-        Return the current chunks of the given array.
+        """Return the current chunks of the given array.
 
         Returns chunks explicitly as a tuple of tuple of ints.
 
@@ -269,8 +262,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         dtype: DType | None = None,
         previous_chunks: NormalizedChunks | None = None,
     ) -> NormalizedChunks:
-        """
-        Normalize given chunking pattern into an explicit tuple of tuples representation.
+        """Normalize given chunking pattern into an explicit tuple of tuples representation.
 
         Exposed primarily because different chunking backends may want to make different decisions about how to
         automatically chunk along dimensions not given explicitly in the input chunks.
@@ -301,8 +293,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
     def from_array(
         self, data: duckarray[Any, Any], chunks: Chunks, **kwargs: Any
     ) -> T_ChunkedArray:
-        """
-        Create a chunked array from a non-chunked numpy-like array.
+        """Create a chunked array from a non-chunked numpy-like array.
 
         Generally input should have a ``.shape``, ``.ndim``, ``.dtype`` and support numpy-style slicing.
 
@@ -329,8 +320,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         chunks: NormalizedChunks | tuple[int, ...] | Chunks,
         **kwargs: Any,
     ) -> Any:
-        """
-        Changes the chunking pattern of the given array.
+        """Change the chunking pattern of the given array.
 
         Called when the .chunk method is called on an xarray object that is already chunked.
 
@@ -372,8 +362,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
     def compute[DType: np.dtype[Any]](
         self, *data: T_ChunkedArray | Any, **kwargs: Any
     ) -> tuple[np.ndarray[Any, DType], ...]:
-        """
-        Computes one or more chunked arrays, returning them as eager numpy arrays.
+        """Compute one or more chunked arrays, returning them as eager numpy arrays.
 
         Called anytime something needs to computed, including multiple arrays at once.
         Used by `.compute`, `.persist`, `.values`.
@@ -401,15 +390,14 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         x: T_ChunkedArray,
         indexer: list[list[int]],
         axis: int,
-        chunks: T_Chunks | None,
+        chunks: ChunksLike | None,
     ) -> T_ChunkedArray:
         raise NotImplementedError()
 
     def persist(
         self, *data: T_ChunkedArray | Any, **kwargs: Any
     ) -> tuple[T_ChunkedArray | Any, ...]:
-        """
-        Persist one or more chunked arrays in memory.
+        """Persist one or more chunked arrays in memory.
 
         Parameters
         ----------
@@ -430,8 +418,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
 
     @property
     def array_api(self) -> Any:
-        """
-        Return the array_api namespace following the python array API standard.
+        """Return the array_api namespace following the python array API standard.
 
         See https://data-apis.org/array-api/latest/ . Currently used to access the array API function
         ``full_like``, which is called within the xarray constructors ``xarray.full_like``, ``xarray.ones_like``,
@@ -454,7 +441,8 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         dtype: DType | None = None,
         keepdims: bool = False,
     ) -> T_ChunkedArray:
-        """
+        """Reduce an array along one or more axes.
+
         A general version of array reductions along one or more axes.
 
         Used inside some reductions like nanfirst, which is used by ``groupby.first``.
@@ -503,8 +491,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         dtype: DType | None = None,
         **kwargs: Any,
     ) -> T_ChunkedArray:
-        """
-        General version of a 1D scan, also known as a cumulative array reduction.
+        """General version of a 1D scan, also known as a cumulative array reduction.
 
         Used in ``ffill`` and ``bfill`` in xarray.
 
@@ -542,8 +529,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         vectorize: bool | None = None,
         **kwargs: Any,
     ) -> Any:
-        """
-        Apply a generalized ufunc or similar python function to arrays.
+        """Apply a generalized ufunc or similar python function to arrays.
 
         ``signature`` determines if the function consumes or produces core
         dimensions. The remaining dimensions in given input arrays (``*args``)
@@ -627,8 +613,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         new_axis: int | Sequence[int] | None = None,
         **kwargs: Any,
     ) -> Any:
-        """
-        Map a function across all blocks of a chunked array.
+        """Map a function across all blocks of a chunked array.
 
         Called in elementwise operations, but notably not (currently) called within xarray.map_blocks.
 
@@ -675,8 +660,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         align_arrays: bool = True,
         **kwargs: Any,
     ) -> Any:
-        """
-        Tensor operation: Generalized inner and outer products.
+        """Tensor operation: Generalized inner and outer products.
 
         A broad class of blocked algorithms and patterns can be specified with a
         concise multi-index notation.  The ``blockwise`` function applies an in-memory
@@ -721,8 +705,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         *args: Any,  # can't type this as mypy assumes args are all same type, but dask unify_chunks args alternate types
         **kwargs: Any,
     ) -> tuple[dict[str, NormalizedChunks], list[T_ChunkedArray]]:
-        """
-        Unify chunks across a sequence of arrays.
+        """Unify chunks across a sequence of arrays.
 
         Called by xarray.unify_chunks.
 
@@ -744,8 +727,7 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
         targets: Any,
         **kwargs: dict[str, Any],
     ) -> Any:
-        """
-        Store chunked arrays in array-like objects, overwriting data in target.
+        """Store chunked arrays in array-like objects, overwriting data in target.
 
         This stores chunked arrays into object that supports numpy-style setitem
         indexing (e.g. a Zarr Store). Allows storing values chunk by chunk so that it does not have to
@@ -774,23 +756,151 @@ class ChunkManagerEntrypoint[T_ChunkedArray: ChunkedArrayMixinProtocol](ABC):
     def get_auto_chunk_size(
         self,
     ) -> int:
-        """
-        Get the default chunk size for a variable.
+        """Get the default chunk size for a variable.
 
         This is used to determine the chunk size when opening a dataset with
-        ``chunks="auto"`` or when rechunking an array with ``chunks="auto"``.
-
-        Parameters
-        ----------
-        target_chunksize : int, optional
-            The target chunk size in bytes. If not provided, a default value is used.
+        ``chunks="auto"`` or ``chunks="preserve"`` or when rechunking an array with
+        ``chunks="auto"`` or ``chunks="preserve"``.
 
         Returns
         -------
         chunk_size : int
             The chunk size in bytes.
         """
-
         raise NotImplementedError(
-            "For 'auto' rechunking of cftime arrays, get_auto_chunk_size must be implemented by the chunk manager"
+            "get_auto_chunk_size must be implemented by the chunk manager to use "
+            "chunks='auto' with cftime arrays or chunks='preserve'"
         )
+
+    @staticmethod
+    def preserve_chunks(
+        chunks: tuple[T_ChunkDim, ...],
+        shape: tuple[int, ...],
+        target: int,
+        typesize: int,
+        previous_chunks: tuple[int, ...] | NormalizedChunks | None,
+    ) -> tuple[T_ChunkDim, ...]:
+        """Determine optimal chunks close to target size without splitting previous_chunks.
+
+        This takes in a chunks argument potentially containing ``"preserve"`` for several
+        dimensions. This function replaces ``"preserve"`` with concrete dimension sizes that
+        try to get chunks to be close to certain size in bytes, provided by the ``target=``
+        keyword. Any dimensions marked as ``"preserve"`` will potentially be multiplied
+        by some factor to get close to the byte target, while never splitting
+        ``previous_chunks``. If chunks are non-uniform along a particular dimension
+        then that dimension will always use exactly ``previous_chunks``.
+
+        Parameters
+        ----------
+        chunks: tuple[int | str | tuple[int], ...]
+            A tuple of either dimensions or tuples of explicit chunk dimensions
+            Some entries should be "preserve".
+        shape: tuple[int]
+            The shape of the array
+        target: int
+            The target size of the chunk in bytes.
+        typesize: int
+            The size, in bytes, of each element of the chunk.
+        previous_chunks: tuple[int | tuple[int], ...]
+            Size of chunks being preserved. Expressed as a tuple of ints or tuple
+            of tuple of ints.
+
+        Examples
+        --------
+        >>> ChunkManagerEntrypoint.preserve_chunks(
+        ...     chunks=("preserve", "preserve", "preserve"),
+        ...     shape=(1280, 1280, 20),
+        ...     target=500 * 1024,
+        ...     typesize=8,
+        ...     previous_chunks=(128, 128, 1),
+        ... )
+        (128, 128, 2)
+
+        >>> ChunkManagerEntrypoint.preserve_chunks(
+        ...     chunks=("preserve", "preserve", 1),
+        ...     shape=(1280, 1280, 20),
+        ...     target=1 * 1024 * 1024,
+        ...     typesize=8,
+        ...     previous_chunks=(128, 128, 1),
+        ... )
+        (128, 1024, 1)
+
+        >>> ChunkManagerEntrypoint.preserve_chunks(
+        ...     chunks=("preserve", "preserve", 1),
+        ...     shape=(1280, 1280, 20),
+        ...     target=1 * 1024 * 1024,
+        ...     typesize=8,
+        ...     previous_chunks=((128,) * 10, (128, 256, 256, 512), (1,) * 20),
+        ... )
+        (256, (128, 256, 256, 512), 1)
+        """
+        if any(c == "preserve" for c in chunks) and any(c == "auto" for c in chunks):
+            raise ValueError('chunks cannot use a combination of "auto" and "preserve"')
+
+        if previous_chunks is None:
+            return tuple(None if c == "preserve" else c for c in chunks)
+        if shape is None:
+            return previous_chunks
+
+        new_chunks = [*previous_chunks]
+        preserve_dims = [c == "preserve" for c in chunks]
+        max_chunks = np.array(shape)
+        for i, previous_chunk in enumerate(previous_chunks):
+            chunk = chunks[i]
+            if chunk == -1:
+                # -1 means whole dim is in one chunk
+                new_chunks[i] = shape[i]
+            else:
+                if isinstance(previous_chunk, tuple):
+                    # For uniform chunks (excluding last chunk which is allowed to
+                    # be smaller) just take the first item
+                    if (
+                        previous_chunk[1:-1] == previous_chunk[:-2]
+                        and previous_chunk[0] >= previous_chunk[-1]
+                    ):
+                        new_chunks[i] = previous_chunk[0]
+                        previous_chunk = previous_chunk[0]
+                    # For non-uniform chunks, leave them alone
+                    elif chunk == "preserve" or not chunk:
+                        preserve_dims[i] = False
+                        max_chunks[i] = max(previous_chunk)
+                    # unless the there is an explicitly provided chunk
+                    else:
+                        new_chunks[i] = chunk
+                        max_chunks[i] = chunk if isinstance(chunk, int) else max(chunk)
+
+                if isinstance(previous_chunk, int):
+                    # preserve, None or () means we want to track previous chunk
+                    if chunk == "preserve" or not chunk:
+                        max_chunks[i] = previous_chunk
+                    # otherwise use the explicitly provided chunk
+                    else:
+                        new_chunks[i] = chunk
+                        max_chunks[i] = chunk if isinstance(chunk, int) else max(chunk)
+        if not any(preserve_dims):
+            return tuple(new_chunks)
+
+        while True:
+            # Repeatedly look for the last dim with more than one chunk and multiply it by 2.
+            # Stop when:
+            # 1a. we are larger than the target chunk size OR
+            # 1b. we are within 50% of the target chunk size OR
+            # 2. the chunk covers the entire array
+
+            num_chunks = np.zeros_like(shape, dtype=float)
+            np.divide(shape, max_chunks, out=num_chunks, where=(max_chunks != 0))
+            num_chunks = num_chunks * preserve_dims
+            chunk_bytes = np.prod(max_chunks) * typesize
+
+            if chunk_bytes > target or abs(chunk_bytes - target) / target < 0.5:
+                break
+
+            if (num_chunks <= 1).all():
+                break
+
+            idx = int(np.nonzero(num_chunks > 1)[0][-1])
+
+            new_chunks[idx] = min(new_chunks[idx] * 2, shape[idx])
+            max_chunks[idx] = new_chunks[idx]
+
+        return tuple(new_chunks)

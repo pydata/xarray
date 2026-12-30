@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import TYPE_CHECKING, Literal, cast, override
+import copy
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING, Any, Literal, cast, override
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -9,7 +10,8 @@ from numpy.typing import ArrayLike
 from xarray.computation.apply_ufunc import apply_ufunc
 from xarray.computation.computation import dot
 from xarray.core import duck_array_ops, utils
-from xarray.core.types import Dims, T_DataArray, T_Xarray
+from xarray.core.types import T_DataArray, T_Xarray
+from xarray.namedarray._typing import DimsLike
 from xarray.namedarray.utils import is_duck_dask_array
 from xarray.structure.alignment import align, broadcast
 
@@ -48,8 +50,14 @@ _WEIGHTED_REDUCE_DOCSTRING_TEMPLATE = """
 
     Notes
     -----
-        Returns {on_zero} if the ``weights`` sum to 0.0 along the reduced
-        dimension(s).
+    Returns {on_zero} if the ``weights`` sum to 0.0 along the reduced
+    dimension(s).
+
+    The ``weights`` are not normalized: ``sum`` and ``sum_of_squares`` scale
+    with them, whereas ``mean``, ``var`` and ``std`` don't depend on their scale.
+
+    Data without some of the reduced dimensions is treated as if it had size 1
+    along them, i.e. it is broadcast against the ``weights``.
     """
 
 _SUM_OF_WEIGHTS_DOCSTRING = """
@@ -128,6 +136,9 @@ _WEIGHTED_QUANTILE_DOCSTRING_TEMPLATE = """
 
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from typing import Any
+
     from xarray.core.dataarray import DataArray
     from xarray.core.dataset import Dataset
 
@@ -147,8 +158,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
     __slots__ = ("obj", "weights")
 
     def __init__(self, obj: T_Xarray, weights: T_DataArray) -> None:
-        """
-        Create a Weighted object
+        """Create a Weighted object.
 
         Parameters
         ----------
@@ -164,7 +174,6 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         ``weights`` must be a ``DataArray`` and cannot contain missing values.
         Missing values can be replaced by ``weights.fillna(0)``.
         """
-
         from xarray.core.dataarray import DataArray
 
         if not isinstance(weights, DataArray):
@@ -189,12 +198,19 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         else:
             _weight_check(weights.data)
 
+        if obj.dims and weights.dims and not set(obj.dims) & set(weights.dims):
+            utils.emit_user_level_warning(
+                f"`weights` dimensions {tuple(weights.dims)} do not overlap with the "
+                f"dimensions {tuple(obj.dims)} of the object being weighted, so they "
+                "are broadcast against it. Check that the dimension names match.",
+                UserWarning,
+            )
+
         self.obj: T_Xarray = obj
         self.weights: T_DataArray = weights
 
-    def _check_dim(self, dim: Dims):
-        """raise an error if any dimension is missing"""
-
+    def _check_dim(self, dim: DimsLike):
+        """Raise an error if any dimension is missing."""
         all_dims = set(self.obj.dims).union(set(self.weights.dims))
         dims = utils.parse_dims_as_set(dim, all_dims, check_exists=False)
 
@@ -208,14 +224,13 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
     def _reduce(
         da: T_DataArray,
         weights: T_DataArray,
-        dim: Dims = None,
+        dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
-        """reduce using dot; equivalent to (da * weights).sum(dim, skipna)
+        """Reduce using dot; equivalent to (da * weights).sum(dim, skipna).
 
         for internal use only
         """
-
         # need to infer dims as we use `dot`
         if dim is None:
             dim = ...
@@ -224,13 +239,22 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         if skipna or (skipna is None and da.dtype.kind in "cfO"):
             da = da.fillna(0.0)
 
+        # `dot` accumulates in the input dtype, so promote bool and small
+        # integers like `sum` does; else e.g. uint8 weights overflow (GH11867)
+        data_dtype = getattr(da.dtype, "numpy_dtype", da.dtype)
+        weights_dtype = getattr(weights.dtype, "numpy_dtype", weights.dtype)
+        dtype = np.result_type(data_dtype, weights_dtype)
+        if dtype.kind in "biu" and dtype.itemsize < 8:
+            dtype = np.dtype(np.uint64 if dtype.kind == "u" else np.int64)
+            da = da.astype(dtype)
+            weights = weights.astype(dtype)
+
         # `dot` does not broadcast arrays, so this avoids creating a large
         # DataArray (if `weights` has additional dimensions)
         return dot(da, weights, dim=dim)
 
-    def _sum_of_weights(self, da: T_DataArray, dim: Dims = None) -> T_DataArray:
-        """Calculate the sum of weights, accounting for missing values"""
-
+    def _sum_of_weights(self, da: T_DataArray, dim: DimsLike = None) -> T_DataArray:
+        """Calculate the sum of weights, accounting for missing values."""
         # we need to mask data values that are nan; else the weights are wrong
         mask = da.notnull()
 
@@ -254,35 +278,35 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
     def _sum_of_squares(
         self,
         da: T_DataArray,
-        dim: Dims = None,
+        dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Reduce a DataArray by a weighted ``sum_of_squares`` along some dimension(s)."""
-
-        demeaned = da - da.weighted(self.weights).mean(dim=dim)
+        demeaned = da - self._weighted_mean(da, dim=dim)
+        squared = (
+            (demeaned.conj() * demeaned).real if da.dtype.kind == "c" else demeaned**2
+        )
 
         # TODO: unsure why mypy complains about these being DataArray return types
         # rather than T_DataArray?
-        return self._reduce((demeaned**2), self.weights, dim=dim, skipna=skipna)  # type: ignore[return-value]
+        return self._reduce(squared, self.weights, dim=dim, skipna=skipna)  # type: ignore[return-value]
 
     def _weighted_sum(
         self,
         da: T_DataArray,
-        dim: Dims = None,
+        dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Reduce a DataArray by a weighted ``sum`` along some dimension(s)."""
-
         return self._reduce(da, self.weights, dim=dim, skipna=skipna)  # type: ignore[return-value]
 
     def _weighted_mean(
         self,
         da: T_DataArray,
-        dim: Dims = None,
+        dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Reduce a DataArray by a weighted ``mean`` along some dimension(s)."""
-
         weighted_sum = self._weighted_sum(da, dim=dim, skipna=skipna)
 
         sum_of_weights = self._sum_of_weights(da, dim=dim)
@@ -292,11 +316,10 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
     def _weighted_var(
         self,
         da: T_DataArray,
-        dim: Dims = None,
+        dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Reduce a DataArray by a weighted ``var`` along some dimension(s)."""
-
         sum_of_squares = self._sum_of_squares(da, dim=dim, skipna=skipna)
 
         sum_of_weights = self._sum_of_weights(da, dim=dim)
@@ -306,18 +329,17 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
     def _weighted_std(
         self,
         da: T_DataArray,
-        dim: Dims = None,
+        dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Reduce a DataArray by a weighted ``std`` along some dimension(s)."""
-
         return cast("T_DataArray", np.sqrt(self._weighted_var(da, dim, skipna)))
 
     def _weighted_quantile(
         self,
         da: T_DataArray,
         q: ArrayLike,
-        dim: Dims = None,
+        dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
         """Apply a weighted ``quantile`` to a DataArray along some dimension(s)."""
@@ -402,6 +424,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         if skipna is None and da.dtype.kind in "cfO":
             skipna = True
 
+        scalar = utils.is_scalar(q)
         q = np.atleast_1d(np.asarray(q, dtype=np.float64))
 
         if q.ndim > 1:
@@ -444,15 +467,62 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         )
 
         result = result.transpose("quantile", ...)
-        result = result.assign_coords(quantile=q).squeeze()
+        result = result.assign_coords(quantile=q)
+        if scalar:
+            result = result.squeeze("quantile")
         return result
+
+    def _map(
+        self,
+        func: Callable[..., DataArray],
+        dataset: Dataset,
+        dim: DimsLike,
+        **kwargs: Any,
+    ) -> Dataset:
+        """Apply ``func`` to each data variable of ``dataset``.
+
+        A variable is treated as if it had size 1 along the reduced dimensions
+        it doesn't have, i.e. it is broadcast against the weights along them.
+        Instead of broadcasting the data, the weights are summed along these
+        dimensions, which gives the same result.
+        """
+        all_dims = set(self.obj.dims) | set(self.weights.dims)
+        reduce_dims = utils.parse_dims_as_set(dim, all_dims, check_exists=False)
+        keep_attrs = kwargs.pop("keep_attrs", None)
+
+        def reduce(da: DataArray) -> DataArray:
+            data_dims = [d for d in da.dims if d in reduce_dims]
+            weight_dims = [
+                d for d in self.weights.dims if d in reduce_dims and d not in da.dims
+            ]
+
+            if func == self._weighted_quantile:
+                # the effective sample size depends on the individual weights,
+                # so the data has to be broadcast against them
+                return func(da, dim=data_dims + weight_dims, **kwargs)
+
+            weighted = self
+            if weight_dims:
+                # summing valid weights can't introduce missing values
+                weighted = copy.copy(self)
+                weighted.weights = self.weights.sum(weight_dims)
+
+            if func == self._weighted_mean and not data_dims:
+                # the mean along size-1 dimensions is the value itself
+                if da.dtype.kind in "biu":
+                    da = da.astype(float)
+                return da.where(weighted.weights != 0)
+
+            return getattr(weighted, func.__name__)(da, dim=data_dims, **kwargs)
+
+        return dataset.map(reduce, keep_attrs=keep_attrs)
 
     def _implementation(self, func, dim, **kwargs):
         raise NotImplementedError("Use `Dataset.weighted` or `DataArray.weighted`")
 
     def sum_of_weights(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         keep_attrs: bool | None = None,
     ) -> T_Xarray:
@@ -462,7 +532,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
 
     def sum_of_squares(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -473,7 +543,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
 
     def sum(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -484,7 +554,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
 
     def mean(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -495,7 +565,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
 
     def var(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -506,7 +576,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
 
     def std(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         skipna: bool | None = None,
         keep_attrs: bool | None = None,
@@ -519,7 +589,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         self,
         q: ArrayLike,
         *,
-        dim: Dims = None,
+        dim: DimsLike = None,
         keep_attrs: bool | None = None,
         skipna: bool = True,
     ) -> T_Xarray:
@@ -528,8 +598,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         )
 
     def __repr__(self) -> str:
-        """provide a nice str repr of our Weighted object"""
-
+        """Provide a nice str repr of our Weighted object."""
         klass = self.__class__.__name__
         weight_dims = ", ".join(map(str, self.weights.dims))
         return f"{klass} with weights along dimensions: {weight_dims}"
@@ -540,8 +609,7 @@ class DataArrayWeighted(Weighted["DataArray"]):
     def _implementation(self, func, dim, **kwargs) -> DataArray:
         self._check_dim(dim)
 
-        dataset = self.obj._to_temp_dataset()
-        dataset = dataset.map(func, dim=dim, **kwargs)
+        dataset = self._map(func, self.obj._to_temp_dataset(), dim, **kwargs)
         result = self.obj._from_temp_dataset(dataset)
 
         # Clear attrs when keep_attrs is explicitly False
@@ -555,8 +623,10 @@ class DataArrayWeighted(Weighted["DataArray"]):
 
 
 class DatasetWeighted(Weighted["Dataset"]):
-    def _restore_coords(self, dim: Dims, ds: Dataset) -> Dataset:
-        """self.obj.map will drop orphaned coordinates & dims that are not in
+    def _restore_coords(self, dim: DimsLike, ds: Dataset) -> Dataset:
+        """Restore orphaned coordinates and dimensions.
+
+        self.obj.map will drop orphaned coordinates & dims that are not in
         the weights DataArray. This restores them.
         """
         all_dims = set(self.obj.dims) | set(self.weights.dims)
@@ -570,9 +640,20 @@ class DatasetWeighted(Weighted["Dataset"]):
         return ds.assign_coords(self.obj.coords.drop_vars(to_drop))
 
     @override
-    def _implementation(self, func, dim, **kwargs) -> Dataset:
+    def _implementation(
+        self, func: Callable[..., DataArray], dim: DimsLike, **kwargs: Any
+    ) -> Dataset:
         self._check_dim(dim)
-        result = self.obj.map(func, dim=dim, **kwargs)
+        dataset = self.obj
+        # Counting valid weights works for nonnumeric variables too.
+        if func != self._sum_of_weights:
+            numeric_vars = [
+                name
+                for name, var in dataset.data_vars.items()
+                if var.dtype.kind in "biufcm"
+            ]
+            dataset = dataset[numeric_vars]
+        result = self._map(func, dataset, dim, **kwargs)
         result = self._restore_coords(dim, result)
 
         # Clear attrs when keep_attrs is explicitly False

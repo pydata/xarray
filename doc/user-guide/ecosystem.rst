@@ -30,6 +30,7 @@ Geosciences
 - `Open Data Cube <https://www.opendatacube.org/>`_: Analysis toolkit of continental scale Earth Observation data from satellites.
 - `Pangaea <https://pangaea.readthedocs.io/en/latest/>`_: xarray extension for gridded land surface & weather model output).
 - `Pangeo <https://pangeo.io>`_: A community effort for big data geoscience in the cloud.
+- `Parcels <https://parcels-code.org>`_: A highly customisable Lagrangian simulation framework for particle tracking on gridded output from (ocean) circulation models.
 - `PyGDX <https://pygdx.readthedocs.io/en/latest/>`_: Python 3 package for
   accessing data stored in GAMS Data eXchange (GDX) files. Also uses a custom
   subclass.
@@ -69,6 +70,7 @@ Machine Learning
 - `sklearn-xarray (1) <https://phausamann.github.io/sklearn-xarray>`_: Combines scikit-learn and xarray (1).
 - `sklearn-xarray (2) <https://sklearn-xarray.readthedocs.io/en/latest/>`_: Combines scikit-learn and xarray (2).
 - `xbatcher <https://xbatcher.readthedocs.io>`_: Batch Generation from Xarray Datasets.
+- `xdflow <https://github.com/general-sense/xdflow>`_: Dimension-aware ML pipelines and cross-validation for labeled scientific data, with scikit-learn estimators.
 
 Other domains
 ~~~~~~~~~~~~~

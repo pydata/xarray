@@ -31,7 +31,9 @@ from xarray.tests import (
     assert_array_equal,
     assert_equal,
     assert_no_warnings,
+    dask_array_api,
     dask_array_type,
+    raise_if_dask_computes,
     requires_cartopy,
     requires_cftime,
     requires_dask,
@@ -57,8 +59,7 @@ with contextlib.suppress(ImportError):
 
 @contextlib.contextmanager
 def figure_context(*args, **kwargs):
-    """context manager which autocloses a figure (even if the test failed)"""
-
+    """Context manager which autocloses a figure (even if the test failed)."""
     try:
         yield None
     finally:
@@ -67,7 +68,7 @@ def figure_context(*args, **kwargs):
 
 @pytest.fixture(autouse=True)
 def test_all_figures_closed():
-    """meta-test to ensure all figures are closed at the end of a test
+    """meta-test to ensure all figures are closed at the end of a test.
 
     Notes:  Scope is kept to module (only invoke this function once per test
     module) else tests cannot be run in parallel (locally). Disadvantage: only
@@ -86,9 +87,7 @@ def test_all_figures_closed():
 @pytest.mark.flaky
 @pytest.mark.skip(reason="maybe flaky")
 def text_in_fig() -> set[str]:
-    """
-    Return the set of all text in the figure
-    """
+    """Return the set of all text in the figure."""
     return {t.get_text() for t in plt.gcf().findobj(mpl.text.Text)}
 
 
@@ -98,17 +97,13 @@ def find_possible_colorbars() -> list[mpl.collections.QuadMesh]:
 
 
 def substring_in_axes(substring: str, ax: mpl.axes.Axes) -> bool:
-    """
-    Return True if a substring is found anywhere in an axes
-    """
+    """Return True if a substring is found anywhere in an axes."""
     alltxt: set[str] = {t.get_text() for t in ax.findobj(mpl.text.Text)}
     return any(substring in txt for txt in alltxt)
 
 
 def substring_not_in_axes(substring: str, ax: mpl.axes.Axes) -> bool:
-    """
-    Return True if a substring is not found anywhere in an axes
-    """
+    """Return True if a substring is not found anywhere in an axes."""
     alltxt: set[str] = {t.get_text() for t in ax.findobj(mpl.text.Text)}
     check = [(substring not in txt) for txt in alltxt]
     return all(check)
@@ -117,10 +112,7 @@ def substring_not_in_axes(substring: str, ax: mpl.axes.Axes) -> bool:
 def property_in_axes_text(
     property, property_str, target_txt, ax: mpl.axes.Axes
 ) -> bool:
-    """
-    Return True if the specified text in an axes
-    has the property assigned to property_str
-    """
+    """Return True if the target text in an axes has `property` set to property_str."""
     alltxt: list[mpl.text.Text] = ax.findobj(mpl.text.Text)
     return all(
         plt.getp(t, property) == property_str
@@ -130,8 +122,7 @@ def property_in_axes_text(
 
 
 def easy_array(shape: tuple[int, ...], start: float = 0, stop: float = 1) -> np.ndarray:
-    """
-    Make an array with desired shape using np.linspace
+    """Make an array with desired shape using np.linspace.
 
     shape is a tuple like (2, 3)
     """
@@ -634,9 +625,7 @@ class TestPlot(PlotTestCase):
             _infer_interval_breaks(np.array([0, 2, 1]), check_monotonic=True)
 
     def test__infer_interval_breaks_logscale(self) -> None:
-        """
-        Check if interval breaks are defined in the logspace if scale="log"
-        """
+        """Check if interval breaks are defined in the logspace if ``scale="log"``."""
         # Check for 1d arrays
         x = np.logspace(-4, 3, 8)
         expected_interval_breaks = 10 ** np.linspace(-4.5, 3.5, 9)
@@ -654,9 +643,7 @@ class TestPlot(PlotTestCase):
         np.testing.assert_allclose(x2d, expected_interval_breaks)
 
     def test__infer_interval_breaks_logscale_invalid_coords(self) -> None:
-        """
-        Check error is raised when passing non-positive coordinates with logscale
-        """
+        """Check error is raised when passing non-positive coordinates with logscale."""
         # Check if error is raised after a zero value in the array
         x = np.linspace(0, 5, 6)
         with pytest.raises(ValueError):
@@ -722,7 +709,6 @@ class TestPlot(PlotTestCase):
         assert ax.has_data()
 
     @pytest.mark.slow
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid(self) -> None:
         a = easy_array((10, 15, 4))
         d = DataArray(a, dims=["y", "x", "z"])
@@ -783,7 +769,6 @@ class TestPlot(PlotTestCase):
             self.darray.plot(aspect=1)  # type: ignore[call-arg]
 
     @pytest.mark.slow
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid_4d(self) -> None:
         a = easy_array((10, 15, 2, 3))
         d = DataArray(a, dims=["y", "x", "columns", "rows"])
@@ -829,6 +814,19 @@ class TestPlot(PlotTestCase):
 
         expected = "dim_0_bins_center [m]"
         assert actual == expected
+
+    def test_coord_with_unplottable_interval_raises(self) -> None:
+        # GH4378: intervals are plotted at their midpoints, so intervals whose
+        # midpoints can't be plotted should get an error that says so
+        intervals = [
+            pd.Interval(pd.Timedelta(hours=i), pd.Timedelta(hours=i + 1))
+            for i in range(3)
+        ]
+        da = DataArray(np.arange(3), dims="x", coords={"x": intervals})
+        with pytest.raises(
+            TypeError, match=r"pandas.Interval values are plotted at their midpoints"
+        ):
+            da.plot()  # type: ignore[call-arg]
 
     def test_multiplot_over_length_one_dim(self) -> None:
         a = easy_array((3, 1, 1, 1))
@@ -920,13 +918,11 @@ class TestPlot1D(PlotTestCase):
         title = plt.gca().get_title()
         assert "d = [10.009]" == title
 
-    def test_warns_for_few_positional_args(self) -> None:
-        with pytest.warns(FutureWarning, match="Using positional arguments"):
-            self.darray.plot.scatter("period")
-
-    def test_raises_for_too_many_positional_args(self) -> None:
-        with pytest.raises(ValueError, match="Using positional arguments"):
-            self.darray.plot.scatter("period", "foo", "bar", "blue", {})
+    def test_does_not_allow_positional_args(self) -> None:
+        with pytest.raises(TypeError, match="takes 1 positional argument"):
+            self.darray.plot.scatter("period")  # type: ignore[call-overload]
+        with pytest.raises(TypeError, match="takes 1 positional argument"):
+            xplt.scatter(self.darray, "period")  # type: ignore[call-overload]
 
 
 class TestPlotStep(PlotTestCase):
@@ -1361,8 +1357,7 @@ class TestDiscreteColorMap:
 
 
 class Common2dMixin:
-    """
-    Common tests for 2d plotting go here.
+    """Common tests for 2d plotting go here.
 
     These tests assume that a staticmethod for `self.plotfunc` exists.
     Should have the same name as the method.
@@ -1710,7 +1705,6 @@ class Common2dMixin:
         for argname, param in method_sig.parameters.items():
             assert func_sig.parameters[argname] == param
 
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid(self) -> None:
         a = easy_array((10, 15, 4))
         d = DataArray(a, dims=["y", "x", "z"])
@@ -1742,7 +1736,6 @@ class Common2dMixin:
             else:
                 assert "" == ax.get_xlabel()
 
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid_4d(self) -> None:
         a = easy_array((10, 15, 2, 3))
         d = DataArray(a, dims=["y", "x", "columns", "rows"])
@@ -1846,18 +1839,11 @@ class Common2dMixin:
         with pytest.raises(ValueError):
             self.darray.plot(norm=norm, vmax=2)  # type: ignore[call-arg]
 
-    def test_plot_warns_for_2_positional_args(self) -> None:
-        da = xr.DataArray(
-            np.random.randn(2, 6, 6),
-            dims=("time", "x", "y"),
-            coords={"x": np.arange(6), "y": np.arange(6)},
-        )
-        with pytest.warns(FutureWarning, match="Using positional arguments"):
-            self.plotfunc(da, "x", "y", col="time")
-
-    def test_plot_raises_too_many_for_positional_args(self) -> None:
-        with pytest.raises(ValueError, match="Using positional arguments"):
-            self.plotmethod("x", "y", (12, 4))
+    def test_does_not_allow_positional_args(self) -> None:
+        with pytest.raises(TypeError, match="takes 1 positional argument"):
+            self.plotfunc(self.darray, "x", "y")
+        with pytest.raises(TypeError, match="takes 1 positional argument"):
+            self.plotmethod("x", "y")
 
 
 @pytest.mark.slow
@@ -1967,7 +1953,7 @@ class TestContour(Common2dMixin, PlotTestCase):
         with pytest.raises(ValueError):
             self.plotmethod(colors="k", cmap="RdBu")
 
-    def list_of_colors_in_cmap_raises_error(self) -> None:
+    def test_list_of_colors_in_cmap_raises_error(self) -> None:
         with pytest.raises(ValueError, match=r"list of colors"):
             self.plotmethod(cmap=["k", "b"])
 
@@ -2031,9 +2017,7 @@ class TestPcolormesh(Common2dMixin, PlotTestCase):
 
 
 class TestPcolormeshLogscale(PlotTestCase):
-    """
-    Test pcolormesh axes when x and y are in logscale
-    """
+    """Test pcolormesh axes when x and y are in logscale."""
 
     plotfunc = staticmethod(xplt.pcolormesh)
 
@@ -2052,8 +2036,7 @@ class TestPcolormeshLogscale(PlotTestCase):
         self.darray = da
 
     def test_interval_breaks_logspace(self) -> None:
-        """
-        Check if the outer vertices of the pcolormesh are the expected values
+        """Check if the outer vertices of the pcolormesh are the expected values.
 
         Checks bugfix for #5333
         """
@@ -2316,25 +2299,28 @@ class TestSurface(Common2dMixin, PlotTestCase):
 
     # Need to modify this test for surface(), because all subplots should have labels,
     # not just left and bottom
-    @pytest.mark.filterwarnings("ignore:tight_layout cannot")
     def test_convenient_facetgrid(self) -> None:
         a = easy_array((10, 15, 4))
-        d = DataArray(a, dims=["y", "x", "z"])
+        d = DataArray(a, dims=["y", "x", "z"], name="height")
         g = self.plotfunc(d, x="x", y="y", col="z", col_wrap=2)  # type: ignore[arg-type] # https://github.com/python/mypy/issues/15015
 
         assert_array_equal(g.axs.shape, [2, 2])
-        for (_y, _x), ax in np.ndenumerate(g.axs):
-            assert ax.has_data()
-            assert "y" == ax.get_ylabel()
-            assert "x" == ax.get_xlabel()
+        self._assert_outer_labels(g)
 
         # Inferring labels
         g = self.plotfunc(d, col="z", col_wrap=2)  # type: ignore[arg-type] # https://github.com/python/mypy/issues/15015
         assert_array_equal(g.axs.shape, [2, 2])
-        for (_y, _x), ax in np.ndenumerate(g.axs):
+        self._assert_outer_labels(g)
+
+    @staticmethod
+    def _assert_outer_labels(g: xplt.FacetGrid) -> None:
+        # the horizontal axes are labelled on the bottom row, and the vertical axis
+        # on the right column, where matplotlib draws it for the default view
+        for (row, col), ax in np.ndenumerate(g.axs):
             assert ax.has_data()
-            assert "y" == ax.get_ylabel()
-            assert "x" == ax.get_xlabel()
+            assert ax.get_xlabel() == ("x" if row == 1 else "")
+            assert ax.get_ylabel() == ("y" if row == 1 else "")
+            assert ax.get_zlabel() == ("height" if col == 1 else "")
 
     def test_viridis_cmap(self) -> None:
         return super().test_viridis_cmap()
@@ -2481,6 +2467,8 @@ class TestFacetGrid(PlotTestCase):
         darray[3, 0, 0] = 1000
         g = xplt.FacetGrid(darray, col="z")
         g.map_dataarray(xplt.imshow, "x", "y", robust=True)
+        # tick labels are only populated when the figure is drawn
+        g.fig.canvas.draw()
 
         # Color limits should be 0, 1
         # The largest number displayed in the figure should be less than 21
@@ -2632,7 +2620,6 @@ class TestFacetGrid(PlotTestCase):
             assert unit_name in "".join(alltxt)
 
 
-@pytest.mark.filterwarnings("ignore:tight_layout cannot")
 class TestFacetGrid4d(PlotTestCase):
     @pytest.fixture(autouse=True)
     def setUp(self) -> None:
@@ -2699,7 +2686,6 @@ class TestFacetGrid4d(PlotTestCase):
             assert substring_not_in_axes("col=", ax)
 
 
-@pytest.mark.filterwarnings("ignore:tight_layout cannot")
 class TestFacetedLinePlotsLegend(PlotTestCase):
     @pytest.fixture(autouse=True)
     def setUp(self) -> None:
@@ -2712,7 +2698,6 @@ class TestFacetedLinePlotsLegend(PlotTestCase):
         assert sorted(all_legend_labels) == ["0", "1", "2", "3"]
 
 
-@pytest.mark.filterwarnings("ignore:tight_layout cannot")
 class TestFacetedLinePlots(PlotTestCase):
     @pytest.fixture(autouse=True)
     def setUp(self) -> None:
@@ -2829,6 +2814,30 @@ class TestDatasetQuiverPlots(PlotTestCase):
                 x="x", y="y", u="u", v="v", hue="mag", hue_style="discrete"
             )
 
+    def test_does_not_allow_positional_args(self) -> None:
+        ds = self.ds.isel(row=0, col=0)
+        with pytest.raises(TypeError, match="takes 1 positional argument"):
+            ds.plot.quiver("x", "y", "u", "v")  # type: ignore[call-overload]
+
+    def test_quiver_aligns_hue_with_vectors(self) -> None:
+        ds = Dataset(
+            {
+                "u": (("y", "x"), np.ones((2, 3))),
+                "v": (("y", "x"), np.zeros((2, 3))),
+                "temperature": (("y", "x"), [[10, np.nan, 30], [40, 50, 60]]),
+            },
+            coords={"x": [0, 1, 2], "y": [0, 1]},
+        )
+
+        with figure_context():
+            hdl = ds.plot.quiver(
+                x="x", y="y", u="u", v="v", hue="temperature", add_guide=False
+            )
+
+        hue = hdl.get_array()
+        assert hue is not None
+        assert_array_equal(np.ma.filled(hue, np.nan), [10, 40, np.nan, 50, 30, 60])
+
     def test_facetgrid(self) -> None:
         with figure_context():
             fg = self.ds.plot.quiver(
@@ -2911,6 +2920,11 @@ class TestDatasetStreamplotPlots(PlotTestCase):
             self.ds.isel(row=0, col=0).plot.streamplot(
                 x="x", y="y", u="u", v="v", hue="mag", hue_style="discrete"
             )
+
+    def test_does_not_allow_positional_args(self) -> None:
+        ds = self.ds.isel(row=0, col=0)
+        with pytest.raises(TypeError, match="takes 1 positional argument"):
+            ds.plot.streamplot("x", "y", "u", "v")  # type: ignore[call-overload]
 
     def test_facetgrid(self) -> None:
         with figure_context():
@@ -3048,7 +3062,7 @@ class TestDatasetScatterPlots(PlotTestCase):
 
     def test_does_not_allow_positional_args(self) -> None:
         with pytest.raises(TypeError, match="takes 1 positional argument"):
-            self.ds.plot.scatter("A", "B")
+            self.ds.plot.scatter("A", "B")  # type: ignore[call-overload]
 
     def test_datetime_hue(self) -> None:
         ds2 = self.ds.copy()
@@ -3058,6 +3072,12 @@ class TestDatasetScatterPlots(PlotTestCase):
         ds2.plot.scatter(x="A", y="B", hue="hue")
 
         ds2["hue"] = pd.timedelta_range("-1D", periods=4, freq="D", unit="ns")  # type: ignore[call-arg,unused-ignore]
+        ds2.plot.scatter(x="A", y="B", hue="hue")
+
+    def test_timezone_aware_datetime_hue(self) -> None:
+        ds2 = self.ds.copy()
+        # Timezone-aware datetimes use a pandas extension dtype (GH7593).
+        ds2["hue"] = pd.date_range("2000-1-1", periods=4, tz="UTC")
         ds2.plot.scatter(x="A", y="B", hue="hue")
 
     def test_facetgrid_hue_style(self) -> None:
@@ -3189,9 +3209,7 @@ class TestDatasetScatterPlots(PlotTestCase):
 class TestDatetimePlot(PlotTestCase):
     @pytest.fixture(autouse=True)
     def setUp(self) -> None:
-        """
-        Create a DataArray with a time-axis that contains datetime objects.
-        """
+        """Create a DataArray with a time-axis that contains datetime objects."""
         month = np.arange(1, 13, 1)
         data = np.sin(2 * np.pi * month / 12.0)
         times = pd.date_range(start="2017-01-01", freq="MS", periods=12)
@@ -3240,6 +3258,63 @@ class TestDatetimePlot(PlotTestCase):
         # mpl.dates.AutoDateLocator passes and no other subclasses:
         assert type(ax.xaxis.get_major_locator()) is mpl.dates.AutoDateLocator
 
+    def test_timezone_aware_scatter(self) -> None:
+        # Timezone-aware datetimes use a pandas extension dtype, which must
+        # not break the dtype checks in the plotting code (GH7593).
+        times = pd.date_range(start="2017-01-01", freq="MS", periods=12, tz="UTC")
+        darray = self.darray.assign_coords(time=times)
+        darray.plot.scatter(x="time")
+        ax = plt.gca()
+        assert isinstance(
+            ax.xaxis.get_major_formatter(), mpl.dates.ConciseDateFormatter
+        )
+
+    @pytest.mark.parametrize(
+        ("plot", "axis"),
+        [
+            pytest.param(lambda da: da.plot.line(x="time", hue="y"), "x", id="line"),
+            pytest.param(lambda da: da.isel(y=0).plot.line(y="time"), "y", id="line-y"),
+            pytest.param(lambda da: da.plot.step(x="time", hue="y"), "x", id="step"),
+            pytest.param(
+                lambda da: da.plot.scatter(x="time", hue="y"), "x", id="scatter"
+            ),
+            pytest.param(lambda da: da.time.plot.hist(), "x", id="hist"),
+            pytest.param(lambda da: da.plot.pcolormesh(x="time"), "x", id="pcolormesh"),
+            pytest.param(lambda da: da.plot.imshow(x="time"), "x", id="imshow"),
+            pytest.param(lambda da: da.plot.contour(x="time"), "x", id="contour"),
+            pytest.param(lambda da: da.plot.contourf(x="time"), "x", id="contourf"),
+        ],
+    )
+    def test_timezone_aware_axis(
+        self, plot: Callable[[DataArray], object], axis: Literal["x", "y"]
+    ) -> None:
+        # Timezone-aware datetimes are plotted as dates like naive ones (GH7593).
+        times = pd.date_range(start="2017-01-01", freq="MS", periods=3, tz="UTC")
+        darray = DataArray(
+            np.arange(12.0).reshape(3, 4),
+            dims=("time", "y"),
+            coords={"time": times, "y": np.arange(4)},
+        )
+        plot(darray)
+        locator = getattr(plt.gca(), f"{axis}axis").get_major_locator()
+        assert isinstance(locator, mpl.dates.DateLocator)
+
+    def test_timezone_aware_hue_and_facets(self) -> None:
+        # Timezone-aware datetimes as hue and facet labels (GH7593).
+        times = pd.date_range(start="2017-01-01", freq="MS", periods=3, tz="UTC")
+        darray = DataArray(
+            np.arange(12.0).reshape(3, 4),
+            dims=("time", "y"),
+            coords={"time": times, "y": np.arange(4)},
+        )
+        darray.plot.line(x="y", hue="time")
+        legend = plt.gca().get_legend()
+        assert legend is not None
+        assert "2017-02-01" in legend.get_texts()[1].get_text()
+
+        g = darray.plot.line(x="y", col="time")
+        assert "2017-02-01" in g.axs.flat[1].get_title()
+
 
 @pytest.mark.filterwarnings("ignore:setting an array element with a sequence")
 @requires_cftime
@@ -3247,10 +3322,7 @@ class TestDatetimePlot(PlotTestCase):
 class TestCFDatetimePlot(PlotTestCase):
     @pytest.fixture(autouse=True)
     def setUp(self) -> None:
-        """
-        Create a DataArray with a time-axis that contains cftime.datetime
-        objects.
-        """
+        """Create a DataArray with a time-axis that contains cftime.datetime objects."""
         # case for 1d array
         data = np.random.rand(4, 12)
         time = xr.date_range(
@@ -3276,10 +3348,7 @@ class TestCFDatetimePlot(PlotTestCase):
 class TestNcAxisNotInstalled(PlotTestCase):
     @pytest.fixture(autouse=True)
     def setUp(self) -> None:
-        """
-        Create a DataArray with a time-axis that contains cftime.datetime
-        objects.
-        """
+        """Create a DataArray with a time-axis that contains cftime.datetime objects."""
         month = np.arange(1, 13, 1)
         data = np.sin(2 * np.pi * month / 12.0)
         darray = DataArray(data, dims=["time"])
@@ -3298,9 +3367,7 @@ class TestNcAxisNotInstalled(PlotTestCase):
 class TestAxesKwargs:
     @pytest.fixture(params=[1, 2, 3])
     def data_array(self, request) -> DataArray:
-        """
-        Return a simple DataArray
-        """
+        """Return a simple DataArray."""
         dims = request.param
         if dims == 1:
             return DataArray(easy_array((10,)))
@@ -3313,9 +3380,7 @@ class TestAxesKwargs:
 
     @pytest.fixture(params=[1, 2])
     def data_array_logspaced(self, request) -> DataArray:
-        """
-        Return a simple DataArray with logspaced coordinates
-        """
+        """Return a simple DataArray with logspaced coordinates."""
         dims = request.param
         if dims == 1:
             return DataArray(
@@ -3649,18 +3714,15 @@ def test_plot_empty_raises(val: list | float, method: str) -> None:
 
 
 @requires_matplotlib
-def test_facetgrid_axes_raises_deprecation_warning() -> None:
+def test_facetgrid_axes_is_alias_of_axs() -> None:
     with figure_context():
         ds = xr.tutorial.scatter_example_dataset()
         g = ds.plot.scatter(x="A", y="B", col="x")
-        with pytest.warns(
-            FutureWarning,
-            match=(
-                "self.axes is deprecated since 2022.11 in order to align with "
-                "matplotlibs plt.subplots, use self.axs instead."
-            ),
-        ):
-            _ = g.axes
+        with assert_no_warnings():
+            assert g.axes is g.axs
+            axs = g.axs
+            g.axes = axs[:1]
+            assert g.axs is g.axes
 
 
 @requires_matplotlib
@@ -3904,3 +3966,98 @@ def test_facetgrid_figsize_rcparams() -> None:
             g = xplt.FacetGrid(da, col="z", figsize=explicit_size)
             actual_figsize = g.fig.get_size_inches()
             np.testing.assert_allclose(actual_figsize, explicit_size)
+
+
+@requires_matplotlib
+@pytest.mark.parametrize("col_wrap", ["z", 2.5, True])
+def test_col_wrap_invalid_type_raises(col_wrap: Any) -> None:
+    da = DataArray(np.ones((2, 3, 4)), dims=("x", "y", "z"))
+    with figure_context():
+        with pytest.raises(TypeError, match=r"col_wrap must be an integer or 'auto'"):
+            da.plot(col="z", col_wrap=col_wrap)  # type: ignore[call-arg]
+        with pytest.raises(TypeError, match=r"col_wrap must be an integer or 'auto'"):
+            xplt.FacetGrid(da, col="z", col_wrap=col_wrap)
+
+
+@requires_matplotlib
+def test_col_wrap_not_positive_raises() -> None:
+    da = DataArray(np.ones((2, 3, 4)), dims=("x", "y", "z"))
+    with figure_context():
+        with pytest.raises(ValueError, match=r"col_wrap must be a positive integer"):
+            da.plot(col="z", col_wrap=0)  # type: ignore[call-arg]
+
+
+@requires_matplotlib
+def test_col_wrap_without_facets_raises() -> None:
+    da = DataArray(np.ones((2, 3, 4)), dims=("x", "y", "z"))
+    ds = Dataset({"a": da, "b": da})
+    match = r"col_wrap can only be used with faceted plots"
+    with figure_context():
+        with pytest.raises(ValueError, match=match):
+            da.plot(col_wrap=2)  # type: ignore[call-arg]
+        with pytest.raises(ValueError, match=match):
+            da.isel(z=0).plot.pcolormesh(col_wrap=2)
+        with pytest.raises(ValueError, match=match):
+            da.plot.scatter(col_wrap=2)
+        with pytest.raises(ValueError, match=match):
+            ds.plot.scatter(x="a", y="b", col_wrap=2)
+
+
+@requires_matplotlib
+@pytest.mark.parametrize("col_wrap", [2, np.int64(2), "auto"])
+def test_col_wrap_valid(col_wrap: int | np.integer | str) -> None:
+    da = DataArray(np.ones((2, 3, 4)), dims=("x", "y", "z"))
+    with figure_context():
+        g = da.plot(col="z", col_wrap=col_wrap)  # type: ignore[call-arg]
+        assert isinstance(g, xplt.FacetGrid)
+
+
+def _never_computed(shape: tuple[int, ...]) -> Any:
+    import dask
+
+    def fail() -> np.ndarray:
+        raise AssertionError("an unrelated variable was computed")
+
+    return dask_array_api.from_delayed(dask.delayed(fail)(), shape=shape, dtype=float)
+
+
+@requires_dask
+@pytest.mark.parametrize(
+    "plot",
+    [
+        pytest.param(
+            lambda da, ds: da.plot.pcolormesh(x="lon", y="y"), id="pcolormesh"
+        ),
+        pytest.param(lambda da, ds: da.plot.contourf(x="lon", y="y"), id="contourf"),
+        pytest.param(lambda da, ds: da.plot.imshow(), id="imshow"),
+        pytest.param(lambda da, ds: da.isel(y=0).plot.line(x="lon"), id="line"),
+        pytest.param(lambda da, ds: da.isel(y=0).plot.step(x="lon"), id="step"),
+        pytest.param(lambda da, ds: da.plot.scatter(x="lon", hue="x"), id="scatter"),
+        pytest.param(lambda da, ds: da.plot.lines(x="lon", hue="y"), id="lines"),
+        pytest.param(
+            lambda da, ds: ds.plot.quiver(x="x", y="y", u="u", v="v", hue="u"),
+            id="quiver",
+        ),
+        pytest.param(
+            lambda da, ds: ds.plot.streamplot(x="x", y="y", u="u", v="v"),
+            id="streamplot",
+        ),
+        pytest.param(lambda da, ds: ds.plot.scatter(x="u", y="v"), id="ds-scatter"),
+    ],
+)
+def test_plot_computes_inputs_together(
+    plot: Callable[[DataArray, Dataset], Any],
+) -> None:
+    # GH5589: the data and the coordinates of a plot are computed at once, so
+    # that shared tasks are computed only once, and unrelated ones not at all
+    data = dask_array_api.from_array(easy_array((5, 6)), chunks=2)
+    dims = ("y", "x")
+    coords = {
+        "y": np.arange(5),
+        "x": np.arange(6),
+        "unused": (dims, _never_computed((5, 6))),
+    }
+    da = DataArray(data, dims=dims, coords={**coords, "lon": (dims, data + 1)})
+    ds = Dataset({"u": (dims, data), "v": (dims, data + 1)}, coords=coords)
+    with figure_context(), raise_if_dask_computes(max_computes=1):
+        plot(da, ds)

@@ -2,13 +2,22 @@ from __future__ import annotations
 
 import io
 import re
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, Literal
 
 import numpy as np
 import pytest
 
 import xarray as xr
 from xarray.backends.common import _infer_dtype, robust_getitem
-from xarray.tests import requires_scipy
+from xarray.tests import (
+    requires_h5netcdf,
+    requires_netCDF4,
+    requires_pydap,
+    requires_scipy,
+    requires_zarr,
+)
 
 
 class DummyFailure(Exception):
@@ -64,6 +73,64 @@ def test_encoding_failure_note():
         ds.to_netcdf(f, engine="scipy")
 
 
+@requires_scipy
+def test_encoding_failure_note_invalid_attribute():
+    # Attributes are encoded eagerly; data coercion is deferred until writing.
+    ds = xr.Dataset(
+        {"invalid": xr.Variable((), 0, {"invalid_attribute": np.int64(2**63 - 1)})}
+    )
+    f = io.BytesIO()
+    with pytest.raises(
+        ValueError,
+        match=re.escape(
+            "Raised while encoding variable 'invalid' with value <xarray.Variable"
+        ),
+    ):
+        ds.to_netcdf(f, engine="scipy")
+
+
+@pytest.mark.parametrize(
+    "engine",
+    [
+        pytest.param("netcdf4", marks=requires_netCDF4),
+        pytest.param("h5netcdf", marks=requires_h5netcdf),
+        pytest.param("scipy", marks=requires_scipy),
+    ],
+)
+def test_set_dataset_attribute_failure_note(
+    tmp_path: Path, engine: Literal["netcdf4", "h5netcdf", "scipy"]
+) -> None:
+    ds = xr.Dataset({"x": ("a", [1, 2])}, attrs={"creator_name": "calf\udce9"})
+    path = tmp_path / "test.nc"
+    with pytest.raises(
+        UnicodeEncodeError,
+        match=re.escape(
+            "Raised while setting attribute 'creator_name' with value 'calf\\udce9'"
+        ),
+    ):
+        ds.to_netcdf(path, engine=engine)
+
+
+@pytest.mark.parametrize(
+    "engine",
+    [
+        pytest.param("netcdf4", marks=requires_netCDF4),
+        pytest.param("h5netcdf", marks=requires_h5netcdf),
+        pytest.param("scipy", marks=requires_scipy),
+    ],
+)
+def test_set_variable_attribute_failure_note(
+    tmp_path: Path, engine: Literal["netcdf4", "h5netcdf", "scipy"]
+) -> None:
+    ds = xr.Dataset({"x": ("a", [1, 2], {"creator_name": "calf\udce9"})})
+    path = tmp_path / "test.nc"
+    with pytest.raises(UnicodeEncodeError) as exc_info:
+        ds.to_netcdf(path, engine=engine)
+    notes = "\n".join(getattr(exc_info.value, "__notes__", []))
+    assert "'creator_name'" in notes
+    assert "'x'" in notes
+
+
 class TestCommon:
     def test_robust_getitem(self) -> None:
         class UnreliableArrayFailure(Exception):
@@ -87,3 +154,42 @@ class TestCommon:
 
         actual = robust_getitem(array, 0, catch=UnreliableArrayFailure, initial_delay=0)
         assert actual == 0
+
+
+def _memory_store() -> Any:
+    from zarr.storage import MemoryStore
+
+    return MemoryStore()
+
+
+def _store_path() -> Any:
+    from zarr.storage import MemoryStore, StorePath
+
+    return StorePath(MemoryStore())
+
+
+@pytest.mark.parametrize(
+    "engine",
+    [
+        pytest.param("netcdf4", marks=requires_netCDF4),
+        pytest.param("h5netcdf", marks=requires_h5netcdf),
+        pytest.param("scipy", marks=requires_scipy),
+        pytest.param("pydap", marks=requires_pydap),
+    ],
+)
+@pytest.mark.parametrize(
+    "make_store",
+    [
+        pytest.param(dict, id="dict"),
+        pytest.param(_memory_store, id="MemoryStore", marks=requires_zarr),
+        pytest.param(_store_path, id="StorePath", marks=requires_zarr),
+    ],
+)
+def test_open_zarr_store_with_other_engine(
+    engine: str, make_store: Callable[[], Any]
+) -> None:
+    with pytest.raises(TypeError, match=r"cannot open zarr stores.*engine='zarr'"):
+        xr.open_dataset(make_store(), engine=engine)
+    if engine != "scipy":
+        with pytest.raises(TypeError, match=r"cannot open zarr stores.*engine='zarr'"):
+            xr.open_datatree(make_store(), engine=engine)
