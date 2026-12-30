@@ -289,6 +289,9 @@ def _cov_corr(
 
     if method == "cov":
         # Adjust covariance for degrees of freedom
+        if weights is not None:
+            # Only count points that are covered by the weights
+            valid_values = align(valid_values, weights, join="inner", copy=False)[0]
         valid_count = valid_values.sum(dim)
         adjust = valid_count / (valid_count - ddof)
         return cov * adjust

@@ -401,6 +401,9 @@ Bug Fixes
   :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
   when grouping by a chunked array (:issue:`12152`, :pull:`12153`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:func:`xarray.cov` no longer counts points missing from the ``weights``
+  when applying the ``ddof`` correction (:issue:`12232`).
+  By `Sufiyan Kazi <https://github.com/kazisufiyan-k2>`_.
 
 
 Documentation

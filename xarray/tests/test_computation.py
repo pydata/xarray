@@ -2175,6 +2175,20 @@ def test_equally_weighted_cov_corr() -> None:
     )
 
 
+@pytest.mark.parametrize("ddof", [0, 1])
+@pytest.mark.parametrize("dim", [None, "day"])
+def test_cov_partial_weights(ddof: int, dim: str | None) -> None:
+    # Regression test for https://github.com/pydata/xarray/issues/12232
+    a = xr.DataArray([4.0, 6.0, 8.0, np.nan], coords={"day": [1, 2, 3, 4]})
+    b = xr.DataArray([1.0, 4.0, 8.0, 2.0], coords={"day": [1, 2, 3, 4]})
+    weights = xr.DataArray([1.0, 1.0, 1.0], coords={"day": [1, 2, 4]})
+
+    actual = xr.cov(a, b, dim=dim, ddof=ddof, weights=weights)
+
+    expected = 1.5 if ddof == 0 else 3.0
+    assert_allclose(actual, expected)
+
+
 @requires_dask
 def test_apply_dask_parallelized_numpy_object_array() -> None:
     # dask can't choose automatic chunks for numpy object arrays
