@@ -411,6 +411,9 @@ Bug Fixes
   ``timedelta64[ns]`` to split values into a day and a time part, which overflowed
   for values that are valid in a coarser unit (:issue:`11630`).
   By `ANIRUDDHA ADAK <https://github.com/aniruddhaadak80>`_.
+- Fix :py:attr:`~xarray.core.accessor_dt.DatetimeAccessor.isocalendar` for dask
+  arrays whose chunks don't all have the same size (:pull:`12218`).
+  By `Ishan Shaurya Jaiswal <https://github.com/no-hup>`_.
 
 
 Documentation
