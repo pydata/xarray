@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import io
+import pickle
 import re
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
@@ -10,8 +12,17 @@ import numpy as np
 import pytest
 
 import xarray as xr
-from xarray.backends.common import _infer_dtype, robust_getitem
+from xarray.backends import file_manager
+from xarray.backends.common import (
+    ArrayWriter,
+    _AbortableTarget,
+    _infer_dtype,
+    _WriteGate,
+    robust_getitem,
+)
 from xarray.tests import (
+    dask_array_api,
+    requires_dask,
     requires_h5netcdf,
     requires_netCDF4,
     requires_pydap,
@@ -193,3 +204,62 @@ def test_open_zarr_store_with_other_engine(
     if engine != "scipy":
         with pytest.raises(TypeError, match=r"cannot open zarr stores.*engine='zarr'"):
             xr.open_datatree(make_store(), engine=engine)
+
+
+@requires_dask
+@pytest.mark.parametrize(
+    "engine",
+    [
+        pytest.param("netcdf4", marks=requires_netCDF4),
+        pytest.param("h5netcdf", marks=requires_h5netcdf),
+        pytest.param("scipy", marks=requires_scipy),
+    ],
+)
+def test_to_netcdf_dask_error_closes_file(
+    tmp_path: Path, engine: Literal["netcdf4", "h5netcdf", "scipy"]
+) -> None:
+    def load(block: np.ndarray, block_id: tuple[int, ...]) -> np.ndarray:
+        if block_id == (1,):
+            raise RuntimeError("loading failed")
+        time.sleep(0.05 * block_id[0])
+        return block
+
+    zeros = dask_array_api.zeros(8, chunks=1)
+    bad = xr.Dataset({"a": ("x", zeros.map_blocks(load, dtype=float))})
+    good = xr.Dataset({"a": ("x", zeros)})
+    path = tmp_path / f"{engine}.nc"
+    before_keys = set(file_manager.FILE_CACHE)
+
+    with pytest.raises(RuntimeError, match="loading failed"):
+        bad.to_netcdf(path, engine=engine, compute=True)
+
+    time.sleep(0.3)
+    assert set(file_manager.FILE_CACHE) == before_keys
+    good.to_netcdf(path, engine=engine)
+    assert set(file_manager.FILE_CACHE) == before_keys
+
+
+def test_array_writer_sync_gate_and_pickle() -> None:
+    writes: list[tuple[Any, Any]] = []
+
+    class DummyTarget(dict[Any, Any]):
+        def __setitem__(self, key: Any, value: Any) -> None:
+            writes.append((key, value))
+            super().__setitem__(key, value)
+
+    gate = _WriteGate()
+    raw = {"existing": 1}
+    wrapped = _AbortableTarget(raw, gate)
+    wrapped["a"] = 2
+    assert raw["a"] == 2
+    gate.close()
+    wrapped["b"] = 3
+    assert "b" not in raw
+
+    unpickled = pickle.loads(pickle.dumps(wrapped))
+    assert unpickled == raw
+
+    writer = ArrayWriter()
+    dummy = DummyTarget()
+    writer.add([1, 2], dummy, region=slice(None))
+    assert writes == [(slice(None), [1, 2])]
