@@ -688,6 +688,11 @@ class DataArrayRolling(Rolling["DataArray"]):
         else:
             min_count = self.min_periods
 
+        # std and var are the only bottleneck functions that accept ddof
+        func_kwargs = {}
+        if func in [bottleneck.move_std, bottleneck.move_var] and "ddof" in kwargs:
+            func_kwargs["ddof"] = kwargs["ddof"]
+
         axis = self.obj.get_axis_num(self.dim[0])
 
         padded = self.obj.variable
@@ -714,10 +719,15 @@ class DataArrayRolling(Rolling["DataArray"]):
                 window=self.window[0],
                 min_count=min_count,
                 input_dtype=input_dtype,
+                **func_kwargs,
             )
         else:
             values = func(
-                padded.data, window=self.window[0], min_count=min_count, axis=axis
+                padded.data,
+                window=self.window[0],
+                min_count=min_count,
+                axis=axis,
+                **func_kwargs,
             )
         # index 0 is at the rightmost edge of the window, count from the first value
         # of the window inside the array instead, which is at most window - 1 before

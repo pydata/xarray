@@ -637,6 +637,24 @@ class TestDataArrayRolling:
             actual = rolling_obj.max()
         assert_identical(actual, expected)
 
+    @requires_bottleneck
+    @pytest.mark.parametrize("name", ["std", "var"])
+    @pytest.mark.parametrize("ddof", [0, 1, 2])
+    @pytest.mark.parametrize("center", [True, False])
+    def test_rolling_ddof_bottleneck_vs_numpy(
+        self, name: str, ddof: int, center: bool, use_dask: bool
+    ) -> None:
+        # bottleneck ignored ddof (GH #12228)
+        da = DataArray([1.0, 2.0, 4.0, np.nan, 3.0, 7.0, 1.0, 5.0], dims="x")
+        if use_dask:
+            da = da.chunk(x=3)
+        rolling_obj = da.rolling(x=4, min_periods=3, center=center)
+        with set_options(use_bottleneck=False, use_numbagg=False):
+            expected = getattr(rolling_obj, name)(ddof=ddof)
+        with set_options(use_bottleneck=True, use_numbagg=False):
+            actual = getattr(rolling_obj, name)(ddof=ddof)
+        assert_allclose(actual, expected)
+
     def test_rolling_mean_bool(self) -> None:
         bool_raster = DataArray(
             data=[0, 1, 1, 0, 1, 0],

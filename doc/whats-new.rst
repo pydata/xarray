@@ -401,6 +401,9 @@ Bug Fixes
   :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
   when grouping by a chunked array (:issue:`12152`, :pull:`12153`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Rolling ``std`` and ``var`` no longer ignore ``ddof`` when they are computed with
+  bottleneck (:issue:`12228`).
+  By `Krishna Pandey <https://github.com/kpandey8128>`_.
 
 
 Documentation
