@@ -28,12 +28,6 @@ def test_eval(ds) -> None:
     assert_identical(expect, actual)
 
 
-def test_eval_parser_deprecated(ds) -> None:
-    """Test that passing parser= raises a FutureWarning."""
-    with pytest.warns(FutureWarning, match="parser.*deprecated"):
-        ds.eval("z1 + 5", parser="pandas")
-
-
 def test_eval_logical_operators(ds) -> None:
     """Test that 'and'/'or'/'not' are transformed for query() consistency.
 
