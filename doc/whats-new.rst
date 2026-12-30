@@ -125,9 +125,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- Fix ``.dt.isocalendar()`` for dask arrays whose chunks don't all have the same
-  size (:pull:`12218`).
-  By `Ishan Shaurya Jaiswal <https://github.com/no-hup>`_.
+- Aligning objects that have a ``MultiIndex`` with the same labels but different
+  level names raises an ``AlignmentError`` again, instead of mixing the levels of
+  both (regression in v2026.09.0).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 - Defer NetCDF3 integer narrowing checks until data is written for both chunked
   and in-memory arrays, and avoid computing narrower integer arrays with
   time-like units while preparing the write (:issue:`10826`, :pull:`11669`).
@@ -404,6 +405,9 @@ Bug Fixes
   :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
   when grouping by a chunked array (:issue:`12152`, :pull:`12153`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Fix ``.dt.isocalendar()`` for dask arrays whose chunks don't all have the same
+  size (:pull:`12218`).
+  By `Ishan Shaurya Jaiswal <https://github.com/no-hup>`_.
 
 
 Documentation

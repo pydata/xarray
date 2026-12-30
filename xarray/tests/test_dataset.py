@@ -2899,6 +2899,16 @@ class TestDataset:
         assert_identical(expected_b, actual_b)
         assert expected_b.x.dtype == actual_b.x.dtype
 
+    @pytest.mark.parametrize("names", [("a", "c"), ("b", "a")])
+    def test_align_conflicting_multiindex_levels(self, names: tuple[str, str]) -> None:
+        # same labels, but different level names
+        def create_dataset(names: tuple[str, str]) -> Dataset:
+            midx = pd.MultiIndex.from_product([[1, 2], [1, 2]], names=names)
+            return Dataset(coords=Coordinates.from_pandas_multiindex(midx, "x"))
+
+        with pytest.raises(AlignmentError, match=r"cannot align.*conflicting indexes"):
+            xr.align(create_dataset(("a", "b")), create_dataset(names))
+
     @pytest.mark.parametrize("join", ["left", "override"])
     def test_align_index_var_attrs(self, join) -> None:
         # regression test https://github.com/pydata/xarray/issues/6852
