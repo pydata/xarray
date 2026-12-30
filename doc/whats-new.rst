@@ -405,6 +405,11 @@ Bug Fixes
   :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
   when grouping by a chunked array (:issue:`12152`, :pull:`12153`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Preserve ``_Unsigned`` from variable ``encoding`` as an attribute when
+  encoding variables without ``_FillValue`` or ``missing_value`` in
+  ``encoding`` (e.g., when opened with ``mask_and_scale=False``)
+  (:issue:`12224`).
+  By `willowquant <https://github.com/willowquant>`_.
 
 
 Documentation

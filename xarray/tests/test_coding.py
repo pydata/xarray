@@ -254,3 +254,39 @@ def test_decode_signed_from_unsigned(bits) -> None:
     decoded = coder.decode(encoded)
     assert decoded.dtype == signed_dtype
     assert decoded.values == original_values
+
+
+def test_encode_unsigned_kept_when_fill_value_is_an_attr() -> None:
+    """``_Unsigned`` in encoding is written even if the fill value is still an attr.
+
+    Opening with ``mask_and_scale=False`` leaves ``_FillValue`` / ``missing_value``
+    in attributes, while callers may park ``_Unsigned`` in encoding. Encoding must
+    still store ``_Unsigned`` as an attribute so it is not dropped on write.
+    See https://github.com/pydata/xarray/issues/12224.
+    """
+    original = xr.Variable(
+        ("x",),
+        np.array([1, 2, -1], dtype="i1"),
+        {"_FillValue": np.int8(-1)},
+        {"_Unsigned": "true"},
+    )
+    encoded = variables.CFMaskCoder().encode(original, name="air_temperature")
+    assert encoded.attrs["_Unsigned"] == "true"
+    assert "_Unsigned" not in encoded.encoding
+    assert encoded.attrs["_FillValue"] == np.int8(-1)
+    assert encoded.dtype == np.dtype("i1")
+    np.testing.assert_array_equal(encoded.values, np.array([1, 2, -1], dtype="i1"))
+
+
+def test_encode_unsigned_kept_without_fill_value() -> None:
+    """``_Unsigned`` is not tied to the presence of a missing value (GH12224)."""
+    original = xr.Variable(
+        ("x",),
+        np.array([1, 2, 255], dtype="u1"),
+        encoding={"_Unsigned": "true"},
+    )
+    encoded = variables.CFMaskCoder().encode(original, name="air_temperature")
+    assert encoded.attrs["_Unsigned"] == "true"
+    assert "_Unsigned" not in encoded.encoding
+    assert encoded.dtype == np.dtype("u1")
+    np.testing.assert_array_equal(encoded.values, np.array([1, 2, 255], dtype="u1"))
