@@ -3,6 +3,7 @@ from __future__ import annotations
 import functools
 import itertools
 import math
+import operator
 from collections.abc import Callable, Hashable, Iterator, Mapping
 from typing import TYPE_CHECKING, Any, override
 
@@ -679,7 +680,9 @@ class DataArrayRolling(Rolling["DataArray"]):
         variable = self.obj.variable._replace(data=values, attrs=attrs, encoding={})
         return self.obj._replace(variable)
 
-    def _bottleneck_reduce(self, func, keep_attrs, **kwargs):
+    def _bottleneck_reduce(
+        self, func: Callable, keep_attrs: bool, **kwargs: Any
+    ) -> DataArray:
         # bottleneck doesn't allow min_count to be 0, although it should
         # work the same as if min_count = 1
         # Note bottleneck only works with 1d-rolling.
@@ -687,6 +690,13 @@ class DataArrayRolling(Rolling["DataArray"]):
             min_count = 1
         else:
             min_count = self.min_periods
+
+        ddof = 0
+        if "ddof" in kwargs and func in (bottleneck.move_std, bottleneck.move_var):
+            ddof = operator.index(kwargs["ddof"])
+            # Bottleneck can return inf or negative variance when count <= ddof.
+            min_count = max(min_count, ddof + 1)
+            func = functools.partial(func, ddof=ddof)
 
         axis = self.obj.get_axis_num(self.dim[0])
 
@@ -705,7 +715,11 @@ class DataArrayRolling(Rolling["DataArray"]):
                 valid = (slice(None),) * axis + (slice(-shift, None),)
             padded = padded.pad({self.dim[0]: (0, -shift)}, mode="constant")
 
-        if is_duck_dask_array(padded.data):
+        if ddof >= self.window[0]:
+            # Bottleneck does not accept min_count greater than the window.
+            dtype, _ = dtypes.maybe_promote(padded.dtype)
+            values = duck_array_ops.full_like(padded.data, np.nan, dtype=dtype)
+        elif is_duck_dask_array(padded.data):
             input_dtype = self.obj.dtype if self.obj.dtype.kind == "b" else padded.dtype
             values = dask_array_ops.dask_rolling_wrapper(
                 func,
