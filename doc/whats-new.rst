@@ -447,7 +447,7 @@ Performance
   By `Michael Niklas <https://github.com/headtr1ck>`_.
 - Opening a file with the ``engine`` of a third-party backend, e.g.
   ``engine="cfgrib"``, only imports that backend instead of all installed ones
-  (:issue:`10178`, :pull:`XXXXX`).
+  (:issue:`12241`, :pull:`XXXXX`).
   By `Alfonso Ladino <https://github.com/aladinor>`_.
 
 
