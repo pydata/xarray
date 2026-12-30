@@ -394,7 +394,11 @@ intersphinx_mapping = {
             "https://web.archive.org/web/https://docs.python.org/3/objects.inv",
         ),
     ),
-    "scipy": ("https://docs.scipy.org/doc/scipy", None),
+    "scipy": (
+        "https://docs.scipy.org/doc/scipy",
+        # try again if the first request fails
+        (None, "https://docs.scipy.org/doc/scipy/objects.inv"),
+    ),
     "sparse": ("https://sparse.pydata.org/en/latest/", None),
     "xarray-tutorial": ("https://tutorial.xarray.dev/", None),
     "zarr": ("https://zarr.readthedocs.io/en/stable/", None),
