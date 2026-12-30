@@ -557,6 +557,16 @@ class TestPandasMultiIndex:
         with pytest.raises((IndexError, KeyError)):
             index.sel({"x": (slice(None), 1, "no_level")})
 
+    def test_equals(self) -> None:
+        pd_idx = pd.MultiIndex.from_product([[1, 2], [1, 2]], names=("a", "b"))
+        index = PandasMultiIndex(pd_idx, "x")
+
+        assert index.equals(PandasMultiIndex(pd_idx.copy(), "x"))
+        assert not index.equals(PandasMultiIndex(pd_idx, "y"))
+        assert not index.equals(PandasMultiIndex(pd_idx[::-1], "x"))
+        assert not index.equals(PandasMultiIndex(pd_idx.set_names(["a", "c"]), "x"))
+        assert not index.equals(PandasMultiIndex(pd_idx.set_names(["b", "a"]), "x"))
+
     def test_join(self):
         midx = pd.MultiIndex.from_product([["a", "aa"], [1, 2]], names=("one", "two"))
         level_coords_dtype = {"one": "=U2", "two": "i"}

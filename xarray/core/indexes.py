@@ -1530,6 +1530,17 @@ class PandasMultiIndex(PandasIndex):
             return IndexSelResult({self.dim: indexer})
 
     @override
+    def equals(
+        self, other: Index, *, exclude: frozenset[Hashable] | None = None
+    ) -> bool:
+        # pandas.MultiIndex.equals ignores the level names
+        return (
+            isinstance(other, PandasMultiIndex)
+            and self.index.names == other.index.names
+            and super().equals(other, exclude=exclude)
+        )
+
+    @override
     def join(self, other, how: str = "inner"):
         if how == "outer":
             # bug in pandas? need to reset index.name
