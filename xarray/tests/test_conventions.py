@@ -629,9 +629,7 @@ class TestCFEncodedDataStore(CFEncodedBase):
         yield CFEncodedInMemoryStore()
 
     @contextlib.contextmanager
-    def roundtrip(
-        self, data, save_kwargs=None, open_kwargs=None, allow_cleanup_failure=False
-    ):
+    def roundtrip(self, data, save_kwargs=None, open_kwargs=None):
         if save_kwargs is None:
             save_kwargs = {}
         if open_kwargs is None:

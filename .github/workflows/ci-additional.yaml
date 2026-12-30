@@ -368,10 +368,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check if generate_aggregations.py changed
+      - name: Check if generate_aggregations.py or _aggregations.py changed
         id: filter
         run: |
-          if git diff --name-only origin/${GITHUB_BASE_REF}...HEAD | grep -q 'xarray/util/generate_aggregations.py'; then
+          if git diff --name-only origin/${GITHUB_BASE_REF}...HEAD | grep -qE 'xarray/util/generate_aggregations.py|xarray/(core|namedarray)/_aggregations.py'; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"

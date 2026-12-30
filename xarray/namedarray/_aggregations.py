@@ -811,7 +811,6 @@ class NamedArrayAggregations(Generic[DimType_co]):  # noqa: UP046
         dask.array.cumsum
         Dataset.cumsum
         DataArray.cumsum
-        NamedArray.cumulative
         :ref:`agg`
             User guide on reduction or aggregation operations.
 
@@ -885,7 +884,6 @@ class NamedArrayAggregations(Generic[DimType_co]):  # noqa: UP046
         dask.array.cumprod
         Dataset.cumprod
         DataArray.cumprod
-        NamedArray.cumulative
         :ref:`agg`
             User guide on reduction or aggregation operations.
 

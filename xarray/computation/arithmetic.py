@@ -82,6 +82,13 @@ class SupportsArithmetic:
                 x, self._HANDLED_TYPES + (SupportsArithmetic,)
             ):
                 return NotImplemented
+            if (
+                isinstance(x, SupportsArithmetic)
+                and type(x).__array_ufunc__ is not SupportsArithmetic.__array_ufunc__
+                and type(self).__array_ufunc__ is SupportsArithmetic.__array_ufunc__
+            ):
+                # defer to subclasses that override __array_ufunc__ (see #11829)
+                return NotImplemented
 
         if ufunc.signature is not None:
             raise NotImplementedError(
