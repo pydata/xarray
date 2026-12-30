@@ -113,6 +113,12 @@ def build_engines(entrypoints: EntryPoints) -> dict[str, BackendEntrypoint]:
     return {name: backend() for name, backend in backend_entrypoints.items()}
 
 
+def _find_entrypoints(name: str | None = None) -> EntryPoints:
+    """Find the installed plugins, or only those called ``name``, without loading them."""
+    entrypoints = entry_points(group="xarray.backends")
+    return entrypoints if name is None else entrypoints.select(name=name)
+
+
 @functools.lru_cache(maxsize=1)
 def list_engines() -> dict[str, BackendEntrypoint]:
     """Return a dictionary of available engines and their BackendEntrypoint objects.
@@ -126,8 +132,7 @@ def list_engines() -> dict[str, BackendEntrypoint]:
     This function lives in the backends namespace (``engs=xr.backends.list_engines()``).
     If available, more information is available about each backend via ``engs["eng_name"]``.
     """
-    entrypoints = entry_points(group="xarray.backends")
-    return build_engines(entrypoints)
+    return build_engines(_find_entrypoints())
 
 
 @functools.cache
@@ -137,7 +142,7 @@ def _load_external_engine(engine: str) -> BackendEntrypoint | None:
     Returns None if there is no such plugin or if it fails to load. The failure is
     not reported here, because ``list_engines`` warns about it.
     """
-    entrypoints = remove_duplicates(entry_points(group="xarray.backends", name=engine))
+    entrypoints = remove_duplicates(_find_entrypoints(engine))
     if not entrypoints:
         return None
     try:
@@ -159,7 +164,7 @@ def _engine_sources() -> dict[str, tuple[str, str | None]]:
     sources: dict[str, tuple[str, str | None]] = dict.fromkeys(
         BACKEND_ENTRYPOINTS, ("xarray", None)
     )
-    for ep in entry_points(group="xarray.backends"):
+    for ep in _find_entrypoints():
         if ep.dist is not None:
             sources[ep.name] = (ep.dist.name, ep.dist.version)
         else:
