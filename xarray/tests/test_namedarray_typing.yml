@@ -151,7 +151,7 @@
     reveal_type(x.cumsum("x").dims)  # N: Revealed type is "tuple[str, ...]"
     x.sum(1)
   out: |
-    main:11: error: Argument 1 to "sum" of "NamedArrayAggregations" has incompatible type "int"; expected "Iterable[str] | EllipsisType | None"  [arg-type]
+    main:11: error: Argument 1 to "sum" of "NamedArrayAggregations" has incompatible type "int"; expected "Collection[str] | EllipsisType | None"  [arg-type]
 
 - case: test_mypy_namedarray_aggregation_multiple_dims
   main: |
