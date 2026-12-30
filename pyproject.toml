@@ -130,7 +130,12 @@ source = ["xarray"]
 exclude_lines = ["pragma: no cover", "if TYPE_CHECKING"]
 
 [tool.mypy]
-enable_error_code = ["ignore-without-code", "redundant-self", "redundant-expr", "truthy-bool"]
+enable_error_code = [
+  "ignore-without-code",
+  "redundant-self",
+  "redundant-expr",
+  "truthy-bool",
+]
 exclude = ['build', 'xarray/util/generate_.*\.py']
 files = "xarray"
 show_error_context = true
