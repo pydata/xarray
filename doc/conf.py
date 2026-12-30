@@ -274,6 +274,8 @@ html_theme_options = {
     "use_edit_page_button":True,
     "header_links_before_dropdown": 8,
     "navbar_align": "left",
+    # show name-dark.ext instead of name.ext in dark mode, if it exists
+    "dark_mode_image_suffix": "-dark",
     "footer_center":["last-updated"],
     "announcement": "Xarray now has a home in the <a href='https://ossci.zulipchat.com/'>OSSci Zulip</a>! Chat here with other devs, users, and our friends at Zarr.", # TODO: Remove a couple months'ish after 21 March 2026
     # Instead of adding these to the header bar they are linked in 'getting help' and 'contributing'
