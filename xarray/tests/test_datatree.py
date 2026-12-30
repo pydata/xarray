@@ -4,6 +4,7 @@ import sys
 import typing
 from collections.abc import Callable, Mapping
 from copy import copy, deepcopy
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from textwrap import dedent
 
 import numpy as np
@@ -13,7 +14,7 @@ import xarray as xr
 from xarray import DataArray, Dataset
 from xarray.core.coordinates import DataTreeCoordinates
 from xarray.core.datatree import DatasetView, DataTree
-from xarray.core.treenode import NotFoundInTreeError
+from xarray.core.treenode import NodePath, NotFoundInTreeError
 from xarray.testing import assert_equal, assert_identical
 from xarray.tests import (
     assert_array_equal,
@@ -367,6 +368,26 @@ class TestGetItem:
         with pytest.raises(KeyError):
             dt["results/temp/.."]
 
+    def test_getitem_pure_posix_path(self) -> None:
+        data = xr.Dataset({"temp": [0, 50]})
+        dt = DataTree.from_dict({"/results/highres": data})
+        assert dt[PurePosixPath("results/highres")] is dt["results/highres"]
+        assert_identical(
+            dt[PurePosixPath("results") / "highres" / "temp"], data["temp"]
+        )
+        highres = dt["results/highres"]
+        assert highres[PurePosixPath("..")] is dt["results"]
+        assert highres[PurePosixPath("/results")] is dt["results"]
+        assert dt[PurePosixPath(".")] is dt
+        with pytest.raises(KeyError):
+            dt[PurePosixPath("results/lowres")]
+
+    @pytest.mark.parametrize("key", [Path("results"), PureWindowsPath("results")])
+    def test_getitem_other_paths_rejected(self, key: Path | PureWindowsPath) -> None:
+        dt = DataTree.from_dict({"/results": DataTree()})
+        with pytest.raises(ValueError, match="Invalid format for key"):
+            dt[key]  # type: ignore[index]
+
     @pytest.mark.xfail(reason="Should be deprecated in favour of .subset")
     def test_getitem_multiple_data_variables(self) -> None:
         data = xr.Dataset({"temp": [0, 50], "p": [5, 8, 7]})
@@ -428,10 +449,33 @@ class TestContains:
             assert key in b
         assert "../../.." not in b
 
+    @pytest.mark.parametrize(
+        "key", ["a", "x", "a/b", "/a/b", "a/b/v", "a/x", "c/../a", "//a", "."]
+    )
+    @pytest.mark.parametrize("path_type", [PurePosixPath, NodePath])
+    def test_contains_pure_posix_path(
+        self, tree: DataTree, key: str, path_type: type[PurePosixPath]
+    ) -> None:
+        path = path_type(key)
+        assert path in tree
+        assert_identical(tree[path], tree[key])
+
+    @pytest.mark.parametrize("key", ["b", "a/v", "..", "a/b/v/x"])
+    def test_not_contains_pure_posix_path(self, tree: DataTree, key: str) -> None:
+        assert PurePosixPath(key) not in tree
+
+    def test_contains_concrete_path(self, tree: DataTree) -> None:
+        assert Path("a") not in tree
+
     def test_contains_non_string_keys(self) -> None:
-        tree = DataTree(xr.Dataset({0: ("x", [1]), ("a", "b"): ("x", [2])}))
+        tree = DataTree(
+            xr.Dataset(
+                {0: ("x", [1]), ("a", "b"): ("x", [2]), PurePosixPath("p"): ("x", [3])}
+            )
+        )
         assert 0 in tree
         assert ("a", "b") in tree
+        assert PurePosixPath("p") in tree
         assert 1 not in tree
         with pytest.raises(TypeError):
             ["x"] in tree  # noqa: B015
@@ -615,6 +659,18 @@ class TestSetItem:
         grafted_rose = john["Mary/Rose"]
         assert grafted_rose.parent is john["/Mary"]
         assert grafted_rose.name == "Rose"
+
+    def test_setitem_pure_posix_path(self) -> None:
+        john = DataTree.from_dict({"/Mary": DataTree()})
+        john[PurePosixPath("Mary/Rose")] = xr.Dataset({"x": 0})
+        john[PurePosixPath("/Kate") / "temp"] = xr.DataArray([1, 2], dims="t")
+        assert_identical(john["Mary/Rose"].to_dataset(), xr.Dataset({"x": 0}))
+        assert_identical(john["Kate/temp"], xr.DataArray([1, 2], dims="t", name="temp"))
+
+    def test_setitem_concrete_path_rejected(self) -> None:
+        john = DataTree()
+        with pytest.raises(ValueError, match="Invalid format for key"):
+            john[Path("Mary")] = DataTree()  # type: ignore[index]
 
     def test_grafted_subtree_retains_name(self) -> None:
         subtree = DataTree(name="original_subtree_name")
