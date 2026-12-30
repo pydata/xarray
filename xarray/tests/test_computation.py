@@ -2152,14 +2152,15 @@ def test_bilinear_cov_corr(weighted: bool) -> None:
 @pytest.mark.parametrize(
     "days, values, expected",
     [
-        ([1, 2], [1.0, 1.0], 3.0),
-        ([2, 1], [3.0, 1.0], 2.25),
-        ([1, 2, 3], [1.0, 1.0, 0.0], 2.25),
+        pytest.param([1, 2], [1.0, 1.0], 3.0, id="subset"),
+        pytest.param([2, 1], [3.0, 1.0], 2.25, id="reordered-subset"),
+        pytest.param([1, 2, 3], [1.0, 1.0, 0.0], 2.25, id="zero-weight"),
         # With one pair and ddof=1, Dask evaluates 0 * (1 / 0).
         pytest.param(
             [1],
             [1.0],
             np.nan,
+            id="single-observation",
             marks=[
                 pytest.mark.filterwarnings(
                     "ignore:divide by zero encountered in scalar divide"
