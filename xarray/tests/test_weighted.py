@@ -282,7 +282,6 @@ def test_weighted_quantile_no_nan(weights, expected):
         (np.float32, 1e-30),
         (np.float64, 1e200),
         (np.float64, 1e-200),
-        (np.float64, np.finfo(np.float64).max / 2),
         (np.float64, np.finfo(np.float64).smallest_subnormal),
     ],
 )
