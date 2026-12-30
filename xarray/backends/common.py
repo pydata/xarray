@@ -516,7 +516,6 @@ class ArrayWriter:
             if chunkmanager_store_kwargs is None:
                 chunkmanager_store_kwargs = {}
 
-            gate: _WriteGate | None
             if compute:
                 gate = _WriteGate()
                 targets = [_AbortableTarget(target, gate) for target in self.targets]
