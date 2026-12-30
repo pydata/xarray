@@ -60,7 +60,7 @@
   // },
   "matrix": {
     "setuptools_scm": [""], // GH6609
-    "numpy": ["2.2"],
+    "numpy": [""],
     "pandas": [""],
     "netcdf4": [""],
     "scipy": [""],
@@ -81,6 +81,9 @@
     "python -m build",
     "python -m pip wheel --no-deps --no-build-isolation --no-index -w {build_cache_dir} {build_dir}"
   ],
+  // the default uses --force-reinstall, which replaces the dependencies from
+  // conda with the latest versions from PyPI
+  "install_command": ["in-dir={env_dir} python -m pip install {wheel_file}"],
   // Combinations of libraries/python versions can be excluded/included
   // from the set to test. Each entry is a dictionary containing additional
   // key-value pairs to include/exclude.
