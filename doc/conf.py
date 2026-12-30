@@ -13,6 +13,7 @@ import sphinx_autosummary_accessors
 import yaml
 from docutils import nodes
 from docutils.utils import get_source_line
+from myst_nb.core.render import MimeData, NbElementRenderer
 from sphinx.addnodes import pending_xref
 from sphinx.application import Sphinx
 from sphinx.domains import Domain
@@ -94,6 +95,29 @@ copybutton_prompt_is_regexp = True
 # myst-nb
 # RTD does not publish the .err.log report, so print tracebacks in the build log
 nb_execution_show_tb = True
+# show matplotlib figures with a dark mode version, see _dark_mode_figures.py
+_dark_mode_figures = pathlib.Path(__file__).with_name("_dark_mode_figures.py")
+os.environ["PYTHONSTARTUP"] = str(_dark_mode_figures)
+
+_render_image = NbElementRenderer.render_image
+
+
+def _render_image_with_classes(
+    self: NbElementRenderer, data: MimeData
+) -> list[nodes.Element]:
+    """Also apply the ``classes`` of the output metadata, which myst-nb<=1.4.0 ignores.
+
+    This can be removed once https://github.com/executablebooks/MyST-NB/pull/731 is
+    released.
+    """
+    image_nodes = _render_image(self, data)
+    classes = data.output_metadata.get(data.mime_type, {}).get("classes", "")
+    for node in image_nodes:
+        node["classes"] += classes.split()
+    return image_nodes
+
+
+NbElementRenderer.render_image = _render_image_with_classes  # type: ignore[method-assign]
 
 # AutoDoc configuration
 autosummary_generate = True
@@ -274,6 +298,8 @@ html_theme_options = {
     "use_edit_page_button":True,
     "header_links_before_dropdown": 8,
     "navbar_align": "left",
+    # show name-dark.ext instead of name.ext in dark mode, if it exists
+    "dark_mode_image_suffix": "-dark",
     "footer_center":["last-updated"],
     "announcement": "Xarray now has a home in the <a href='https://ossci.zulipchat.com/'>OSSci Zulip</a>! Chat here with other devs, users, and our friends at Zarr.", # TODO: Remove a couple months'ish after 21 March 2026
     # Instead of adding these to the header bar they are linked in 'getting help' and 'contributing'
@@ -394,7 +420,11 @@ intersphinx_mapping = {
             "https://web.archive.org/web/https://docs.python.org/3/objects.inv",
         ),
     ),
-    "scipy": ("https://docs.scipy.org/doc/scipy", None),
+    "scipy": (
+        "https://docs.scipy.org/doc/scipy",
+        # try again if the first request fails
+        (None, "https://docs.scipy.org/doc/scipy/objects.inv"),
+    ),
     "sparse": ("https://sparse.pydata.org/en/latest/", None),
     "xarray-tutorial": ("https://tutorial.xarray.dev/", None),
     "zarr": ("https://zarr.readthedocs.io/en/stable/", None),
