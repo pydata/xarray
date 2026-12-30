@@ -2811,6 +2811,7 @@ class Dataset(
                 name_prefix,
                 inline_array=inline_array,
                 from_array_kwargs=from_array_kwargs.copy(),
+                chunk_scalar=k not in self._coord_names,
             )
             for k, v in self.variables.items()
         }

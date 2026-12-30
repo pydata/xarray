@@ -64,19 +64,20 @@ def _maybe_chunk(
     var: Variable,
     chunks: Mapping[Any, T_ChunkDim],
     chunkmanager: ChunkManagerEntrypoint,
-    token=None,
-    lock=None,
+    token: Any = None,
+    lock: Any = None,
     name_prefix: str = "xarray-",
     overwrite_encoded_chunks: bool = False,
     inline_array: bool = False,
-    from_array_kwargs=None,
-    just_use_token=False,
+    from_array_kwargs: Any = None,
+    just_use_token: bool = False,
+    chunk_scalar: bool = False,
 ) -> Variable:
     from xarray.namedarray.daskmanager import DaskManager
 
     chunks = {dim: chunks[dim] for dim in var.dims if dim in chunks}
 
-    if var.ndim:
+    if var.ndim or chunk_scalar:
         if any(c == "preserve" for c in chunks.values()):
             chunk_shape = chunkmanager.preserve_chunks(
                 tuple(chunks.get(dim, ()) for dim in var.dims),
