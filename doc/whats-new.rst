@@ -458,6 +458,11 @@ Performance
   that is lazily loaded from a file (not loaded into memory nor chunked) much
   slower and use much more memory (:issue:`12136`, :pull:`12140`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:func:`date_range` with ``use_cftime=True`` and ``periods`` now applies
+  ``inclusive`` to the bound that was not given, like :py:func:`pandas.date_range`.
+  Previously ``inclusive="left"`` or ``"neither"`` kept the last date, and
+  ``periods=1`` with ``inclusive="neither"`` raised an ``IndexError`` (:pull:`12063`).
+  By `akashdeep <https://github.com/akashdeep62992-star>`_.
 
 
 Internal Changes
