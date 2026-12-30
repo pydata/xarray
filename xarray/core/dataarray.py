@@ -927,12 +927,21 @@ class DataArray(
     def to_numpy(self) -> np.ndarray:
         """Coerces wrapped data to numpy and returns a numpy.ndarray.
 
+        See :ref:`Working with numpy-like arrays <userguide.duckarrays>` for
+        more details on converting wrapped arrays.
+
         See Also
         --------
         DataArray.as_numpy : Same but returns the surrounding DataArray instead.
         Dataset.as_numpy
         DataArray.values
         DataArray.data
+
+        Examples
+        --------
+        >>> array = xr.DataArray([1, 2, 3], dims="x")
+        >>> array.to_numpy()
+        array([1, 2, 3])
         """
         return self.variable.to_numpy()
 
