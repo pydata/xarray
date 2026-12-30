@@ -311,6 +311,7 @@ def _align_cross_components(
     """Fill the missing components along ``dim`` with zeros."""
     larger, smaller = (a, b) if a.sizes[dim] > b.sizes[dim] else (b, a)
     labels, other_labels = larger.get_index(dim), smaller.get_index(dim)
+    single_chunks = [len(da.chunksizes.get(dim, ())) == 1 for da in (a, b)]
 
     a, b = align(
         a, b, fill_value=0, join="outer", exclude=(set(a.dims) | set(b.dims)) - {dim}
@@ -332,9 +333,12 @@ def _align_cross_components(
             FutureWarning,
         )
 
-    # apply_ufunc requires core dimensions not to be chunked
-    a = a.chunk({dim: -1}) if is_chunked_array(a.data) else a
-    b = b.chunk({dim: -1}) if is_chunked_array(b.data) else b
+    # Filling the missing components can add chunks, but apply_ufunc requires a single
+    # chunk along core dimensions. Arrays that already had several chunks still raise.
+    a, b = (
+        da.chunk({dim: -1}) if single_chunk else da
+        for da, single_chunk in zip((a, b), single_chunks, strict=True)
+    )
     return a, b
 
 

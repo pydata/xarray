@@ -3011,6 +3011,16 @@ def test_cross_ambiguous_order_warns(
     )
 
 
+@requires_dask
+def test_cross_missing_component_chunked_dim_raises() -> None:
+    a = _vector({"x": 1, "y": 2}, use_dask=True)
+    b = _vector({"x": 4, "y": 5, "z": 6}, use_dask=True)
+    with pytest.raises(ValueError, match="consists of multiple chunks"):
+        xr.cross(a.chunk(c=1), b, dim="c")
+    with pytest.raises(ValueError, match="consists of multiple chunks"):
+        xr.cross(a, b.chunk(c=1), dim="c")
+
+
 @pytest.mark.parametrize("compute_backend", ["numbagg"], indirect=True)
 def test_complex_number_reduce(compute_backend):
     da = xr.DataArray(np.ones((2,), dtype=np.complex64), dims=["x"])
