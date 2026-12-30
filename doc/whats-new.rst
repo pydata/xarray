@@ -125,6 +125,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Fix the degrees-of-freedom adjustment in :py:func:`cov` when weights
+  cover only a subset of the data coordinates (:issue:`12232`).
+  By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
 - Defer NetCDF3 integer narrowing checks until data is written for both chunked
   and in-memory arrays, and avoid computing narrower integer arrays with
   time-like units while preparing the write (:issue:`10826`, :pull:`11669`).

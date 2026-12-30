@@ -2149,6 +2149,46 @@ def test_bilinear_cov_corr(weighted: bool) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "days, values, expected",
+    [
+        ([1, 2], [1.0, 1.0], 3.0),
+        ([2, 1], [3.0, 1.0], 2.25),
+        ([1, 2, 3], [1.0, 1.0, 0.0], 2.25),
+        # With one pair and ddof=1, Dask evaluates 0 * (1 / 0).
+        pytest.param(
+            [1],
+            [1.0],
+            np.nan,
+            marks=[
+                pytest.mark.filterwarnings(
+                    "ignore:divide by zero encountered in scalar divide"
+                    r":RuntimeWarning:dask\.array\.core$"
+                ),
+                pytest.mark.filterwarnings(
+                    "ignore:invalid value encountered in scalar multiply"
+                    r":RuntimeWarning:dask\.array\.core$"
+                ),
+            ],
+        ),
+    ],
+)
+def test_cov_weight_coordinates(
+    days: list[int], values: list[float], expected: float, use_dask: bool
+) -> None:
+    # GH 12232: missing labels are excluded from the count, zero weights are not.
+    a = xr.DataArray([4.0, 6.0, 8.0], coords={"day": [1, 2, 3]})
+    b = xr.DataArray([1.0, 4.0, 8.0], coords={"day": [1, 2, 3]})
+    weights = xr.DataArray(values, coords={"day": days})
+    if use_dask:
+        a, b, weights = (v.chunk({"day": 1}) for v in (a, b, weights))
+
+    actual = xr.cov(a, b, dim="day", weights=weights)
+    if use_dask:
+        assert actual.chunks is not None
+    assert_allclose(actual, expected)
+
+
 def test_equally_weighted_cov_corr() -> None:
     # Test that equal weights for all values produces same results as weights=None
     da = xr.DataArray(

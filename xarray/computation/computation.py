@@ -289,6 +289,9 @@ def _cov_corr(
 
     if method == "cov":
         # Adjust covariance for degrees of freedom
+        if weights is not None:
+            # Count only coordinate labels used by the weighted reductions.
+            valid_values, _ = align(valid_values, weights, join="inner", copy=False)
         valid_count = valid_values.sum(dim)
         adjust = valid_count / (valid_count - ddof)
         return cov * adjust
