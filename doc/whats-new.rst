@@ -125,6 +125,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Comparing ``datetime64[ns]`` values with a timezone-naive Python
+  ``datetime.datetime`` now preserves nanosecond precision and correctly
+  identifies matching timestamps (:issue:`4917`).
 - Defer NetCDF3 integer narrowing checks until data is written for both chunked
   and in-memory arrays, and avoid computing narrower integer arrays with
   time-like units while preparing the write (:issue:`10826`, :pull:`11669`).

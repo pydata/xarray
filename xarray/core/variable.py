@@ -4,8 +4,10 @@ import copy
 import itertools
 import math
 import numbers
+import operator
 import warnings
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
+from datetime import datetime
 from functools import partial
 from types import EllipsisType
 from typing import (
@@ -80,6 +82,14 @@ NON_NUMPY_SUPPORTED_ARRAY_TYPES = (
 )
 # https://github.com/python/mypy/issues/224
 BASIC_INDEXING_TYPES = integer_types + (slice,)
+_COMPARISON_OPS = (
+    operator.lt,
+    operator.le,
+    operator.gt,
+    operator.ge,
+    nputils.array_eq,
+    nputils.array_ne,
+)
 UNSUPPORTED_EXTENSION_ARRAY_TYPES = (
     pd.arrays.DatetimeArray,
     pd.arrays.TimedeltaArray,
@@ -2745,9 +2755,27 @@ class Variable(
         else:
             attrs = None
         with np.errstate(all="ignore"):
-            new_data = (
-                f(self_data, other_data) if not reflexive else f(other_data, self_data)
-            )
+            if reflexive:
+                new_data = f(other_data, self_data)
+            elif (
+                type(other_data) is datetime
+                and other_data.tzinfo is None
+                and self.dtype == np.dtype("datetime64[ns]")
+                and f in _COMPARISON_OPS
+            ):
+                # NumPy otherwise compares integer nanoseconds to Python datetimes.
+                if pd.Timestamp.min <= other_data <= pd.Timestamp.max:
+                    new_data = f(self_data, np.datetime64(other_data, "ns"))
+                else:
+                    # Converting to ns could overflow. Every valid time compares
+                    # like the epoch, while NaT only compares true for !=.
+                    new_data = duck_array_ops.where(
+                        duck_array_ops.isnull(self_data),
+                        f is nputils.array_ne,
+                        f(datetime(1970, 1, 1), other_data),
+                    )
+            else:
+                new_data = f(self_data, other_data)
         result = Variable(dims, new_data, attrs=attrs)
         return result
 
