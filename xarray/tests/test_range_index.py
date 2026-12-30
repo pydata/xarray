@@ -375,6 +375,7 @@ def test_range_index_sel_nearest_out_of_bounds() -> None:
         (False, slice(-5, 3), [0, 1, 2]),
         (False, slice(7, 15), [7, 8, 9]),
         (False, slice(-5, 15), list(range(10))),
+        (False, slice(3, np.inf), list(range(3, 10))),
         # descending coordinate (labels 9, 8, ..., 0)
         # entirely above: a negative stop position must not count from the end
         (True, slice(15, 11), []),
@@ -384,6 +385,7 @@ def test_range_index_sel_nearest_out_of_bounds() -> None:
         (True, slice(12, 7), [9, 8]),
         (True, slice(3, -5), [3, 2, 1, 0]),
         (True, slice(15, -5), list(range(9, -1, -1))),
+        (True, slice(3, -np.inf), [3, 2, 1, 0]),
     ],
 )
 def test_range_index_sel_slice_out_of_bounds(
