@@ -5751,6 +5751,10 @@ class TestDataset:
             ValueError, match=r"cannot set or update variable.*corrupt.*index "
         ):
             data["level_1"] = range(4)
+        with pytest.raises(
+            ValueError, match=r"cannot set or update variable.*corrupt.*index "
+        ):
+            data["level_1"] = data["level_1"]
 
     @pytest.mark.parametrize(
         ("positions", "values"),
@@ -5789,6 +5793,14 @@ class TestDataset:
             ds["two"] = other
 
         assert "two" not in ds
+
+    def test_setitem_aligns_non_dimension_index(self) -> None:
+        ds = Dataset({"one": ("x", [1, 2, 3])}, {"a": ("x", [4, 5, 6])}).set_xindex("a")
+
+        expected = ds.assign(two=("x", [1, 2, 3]))
+        ds["two"] = ds["one"].isel(x=[2, 0, 1])
+
+        assert_identical(ds, expected, check_default_indexes=False)
 
     def test_delitem(self) -> None:
         data = create_test_data()

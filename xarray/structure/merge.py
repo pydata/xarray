@@ -11,7 +11,6 @@ from xarray.core import dtypes
 from xarray.core.duck_array_ops import lazy_array_equiv
 from xarray.core.indexes import (
     Index,
-    PandasMultiIndex,
     create_default_index_implicit,
     filter_indexes_from_coords,
     indexes_equal,
@@ -29,7 +28,7 @@ from xarray.core.variable import (
     as_variable,
     calculate_dimensions,
 )
-from xarray.structure.alignment import AlignmentError, deep_align
+from xarray.structure.alignment import deep_align
 from xarray.util.deprecation_helpers import (
     _COMPAT_DEFAULT,
     _JOIN_DEFAULT,
@@ -1205,41 +1204,25 @@ def dataset_merge_method(
 def dataset_update_method(dataset: Dataset, other: CoercibleMapping) -> _MergeResult:
     """Guts of the Dataset.update method.
 
-    This drops duplicated non-dimension coordinates from `other` if `other` is not an
-    `xarray.Dataset`, e.g., if it's a dict with DataArray values (GH2068,
-    GH2180). MultiIndex levels are retained when aligning to an indexed dimension.
+    This aligns `other` to the indexes of `dataset` and then drops duplicated
+    coordinates from it if `other` is not an `xarray.Dataset`, e.g., if it's a dict
+    with DataArray values (GH2068, GH2180).
     """
     from xarray.core.dataarray import DataArray
     from xarray.core.dataset import Dataset
 
     indexes = dataset.xindexes
     if not isinstance(other, Dataset):
-        other = dict(other)
+        # align before dropping any coordinates, they might belong to an index (GH7921)
+        aligned = deep_align([dict(other)], join="outer", copy=False, indexes=indexes)
+        other = dict(aligned[0])
         for key, value in other.items():
             if isinstance(value, DataArray):
-                multiindex_levels: set[Hashable] = set()
-                for dim in value.dims:
-                    index = value._indexes.get(dim)
-                    target_index = indexes.get(dim)
-                    if not isinstance(index, PandasMultiIndex) or target_index is None:
-                        continue
-                    if (
-                        isinstance(target_index, PandasMultiIndex)
-                        and index.index.names != target_index.index.names
-                    ):
-                        raise AlignmentError(
-                            f"cannot align objects on coordinate {dim!r} because of "
-                            "conflicting indexes with MultiIndex levels "
-                            f"{list(target_index.index.names)!r} and {list(index.index.names)!r}"
-                        )
-                    multiindex_levels.update(index.index.names)
                 # drop conflicting coordinates
                 coord_names = [
                     c
                     for c in value.coords
-                    if c not in value.dims
-                    and c in dataset.coords
-                    and c not in multiindex_levels
+                    if c in indexes or (c not in value.dims and c in dataset.coords)
                 ]
                 if coord_names:
                     value = value.drop_vars(coord_names)

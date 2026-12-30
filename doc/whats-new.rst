@@ -125,9 +125,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- Assigning a :py:class:`DataArray` to a :py:class:`Dataset` now aligns matching
-  MultiIndexes by label and reports conflicting indexes without silently
-  dropping MultiIndex levels (:issue:`7921`).
+- Assigning a :py:class:`DataArray` to a :py:class:`Dataset` now also aligns it by
+  label along a ``MultiIndex`` and along indexes of non-dimension coordinates,
+  instead of silently ignoring these indexes. Conflicting indexes raise an
+  ``AlignmentError`` (:issue:`7921`, :pull:`12040`).
+  By `Samarth Sharma <https://github.com/samarth-7-cpu>`_.
 - Aligning objects that have a ``MultiIndex`` with the same labels but different
   level names raises an ``AlignmentError`` again, instead of mixing the levels of
   both (regression in v2026.09.0).
