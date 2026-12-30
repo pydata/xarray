@@ -910,7 +910,10 @@ class LazilyVectorizedIndexedArray(ExplicitlyIndexedNDArrayMixin):
         self._check_and_raise_if_non_basic_indexer(indexer)
         # If the indexed array becomes a scalar, return LazilyIndexedArray
         if all(isinstance(ind, integer_types) for ind in indexer.tuple):
-            key = BasicIndexer(tuple(k[indexer.tuple] for k in self.key.tuple))
+            # The key arrays can have axes of length 1, so broadcast before indexing
+            key = BasicIndexer(
+                tuple(k[indexer.tuple] for k in np.broadcast_arrays(*self.key.tuple))
+            )
             return LazilyIndexedArray(self.array, key)
         return type(self)(self.array, self._updated_key(indexer))
 
@@ -1166,12 +1169,28 @@ def _combine_indexers(old_key, shape: Shape, new_key) -> VectorizedIndexer:
 
     new_shape = np.broadcast(*old_key.tuple).shape
     if isinstance(new_key, VectorizedIndexer):
+        # new_key can be shorter than new_shape, e.g. for stacked character arrays
+        n_missing = len(new_shape) - len(new_key.tuple)
+        new_key = VectorizedIndexer(new_key.tuple + (slice(None),) * n_missing)
         new_key = _arrayize_vectorized_indexer(new_key, new_shape)
     else:
         new_key = _outer_to_vectorized_indexer(new_key, new_shape)
 
+    # Where an old array has length 1 but the full axis is longer, every position has
+    # the same value. Read position 0 instead of expanding it, to save memory (GH10311)
+    zero = np.zeros((1,) * new_key.tuple[0].ndim, dtype=np.int64)
     return VectorizedIndexer(
-        tuple(o[new_key.tuple] for o in np.broadcast_arrays(*old_key.tuple))
+        tuple(
+            old[
+                tuple(
+                    k if size == full_size else zero
+                    for k, size, full_size in zip(
+                        new_key.tuple, old.shape, new_shape, strict=True
+                    )
+                )
+            ]
+            for old in old_key.tuple
+        )
     )
 
 

@@ -515,6 +515,37 @@ class TestLazyArray:
         ]
         check_indexing(v_eager, v_lazy, indexers)
 
+    def test_vectorized_lazily_indexed_array_keeps_small_keys(self) -> None:
+        original = np.arange(60).reshape(3, 4, 5)
+        lazy = Variable(["time", "lat", "lon"], indexing.LazilyIndexedArray(original))
+        hours = Variable(["day", "hour"], [[0, 2]])
+
+        actual = lazy.isel(time=hours)
+
+        assert isinstance(actual._data, indexing.LazilyVectorizedIndexedArray)
+        assert [k.size for k in actual._data.key.tuple] == [2, 4, 5]
+        assert_array_equal(actual, original[np.array([[0, 2]])])
+
+    def test_vectorized_lazily_indexed_array_single_cell(self) -> None:
+        original = np.arange(60).reshape(3, 4, 5)
+        lazy = Variable(["time", "lat", "lon"], indexing.LazilyIndexedArray(original))
+        selected = lazy.isel(time=Variable(["day", "hour"], [[0, 2]]))
+
+        actual = selected[0, 1, 3, 4]
+
+        assert_array_equal(actual, original[2, 3, 4])
+
+    def test_vectorized_lazily_indexed_array_length_one_axis(self) -> None:
+        original = np.arange(60).reshape(3, 4, 5)
+        lazy = Variable(["time", "lat", "lon"], indexing.LazilyIndexedArray(original))
+        selected = lazy.isel(time=Variable(["day", "hour"], [[0]]))
+
+        actual = selected.isel(day=[0, 0, 0])
+
+        assert_array_equal(actual, original[np.array([[0], [0], [0]])])
+        with pytest.raises(IndexError, match=r"out of bounds"):
+            selected.isel(day=[5])
+
     def test_lazily_indexed_array_vindex_setitem(self) -> None:
         lazy = indexing.LazilyIndexedArray(np.random.rand(10, 20, 30))
 
