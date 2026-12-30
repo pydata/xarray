@@ -105,7 +105,11 @@ _render_image = NbElementRenderer.render_image
 def _render_image_with_classes(
     self: NbElementRenderer, data: MimeData
 ) -> list[nodes.Element]:
-    """Also apply the ``classes`` of the output metadata, which myst-nb ignores."""
+    """Also apply the ``classes`` of the output metadata, which myst-nb<=1.4.0 ignores.
+
+    This can be removed once https://github.com/executablebooks/MyST-NB/pull/731 is
+    released.
+    """
     image_nodes = _render_image(self, data)
     classes = data.output_metadata.get(data.mime_type, {}).get("classes", "")
     for node in image_nodes:

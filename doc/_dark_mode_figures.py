@@ -68,6 +68,11 @@ def dark_mode(fig: Figure) -> Iterator[None]:
 
     try:
         artists = fig.findobj()
+        # the labels of cartopy gridlines are not children of the figure, they are created
+        # when it is drawn for light mode
+        artists += [
+            label for a in artists for label in getattr(a, "label_artists", [])
+        ]
         # text boxes and annotation arrows are not children of their text
         for text in [a for a in artists if isinstance(a, Text)]:
             patches = (text.get_bbox_patch(), getattr(text, "arrow_patch", None))
