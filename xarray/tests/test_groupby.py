@@ -3483,6 +3483,32 @@ def test_lazy_grouping_errors() -> None:
 
 
 @requires_dask
+@pytest.mark.parametrize("op", ["first", "last"])
+@pytest.mark.parametrize("use_flox", [True, False])
+def test_lazy_grouping_first_last(op: Literal["first", "last"], use_flox: bool) -> None:
+    # GH12152: used to return the original object
+    array = DataArray(
+        [np.nan, 1.0, 2.0, 3.0, 4.0, np.nan],
+        dims="x",
+        coords={"letter": ("x", ["a", "b", "a", "b", "b", "a"])},
+    )
+    grouper = UniqueGrouper(labels=["a", "b"])
+    expected = getattr(array.groupby(letter=grouper), op)()
+
+    with xr.set_options(use_flox=use_flox):
+        grouped = array.chunk(x=2).groupby(letter=grouper)
+        if not (has_flox and use_flox):
+            with pytest.raises(ValueError, match="when lazily grouping"):
+                getattr(grouped, op)()
+            return
+        if has_dask_array_expr:
+            pytest.xfail("flox lazy grouping currently mixes legacy dask arrays")
+        with raise_if_dask_computes():
+            actual = getattr(grouped, op)()
+    assert_identical(actual, expected)
+
+
+@requires_dask
 def test_lazy_int_bins_error() -> None:
     da = dask_array_api
 
