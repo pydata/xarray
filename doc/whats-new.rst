@@ -125,6 +125,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Aligning objects that have a ``MultiIndex`` with the same labels but different
+  level names raises an ``AlignmentError`` again, instead of mixing the levels of
+  both (regression in v2026.09.0).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 - Defer NetCDF3 integer narrowing checks until data is written for both chunked
   and in-memory arrays, and avoid computing narrower integer arrays with
   time-like units while preparing the write (:issue:`10826`, :pull:`11669`).

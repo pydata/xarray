@@ -44,7 +44,8 @@ def test_encode_nc3_variable_lazy_unsafe(dtype) -> None:
     with raise_if_dask_computes():
         actual = encode_nc3_variable(var, name="counts")
     with pytest.raises(ValueError, match="could not safely cast") as excinfo:
-        actual.data.compute()
+        # threads could still process the other chunk after the error was raised
+        actual.data.compute(scheduler="synchronous")
     assert excinfo.value.__notes__ == [
         f"Raised while encoding variable 'counts' with value {var!r}"
     ]
