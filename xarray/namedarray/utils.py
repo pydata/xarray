@@ -26,8 +26,7 @@ if TYPE_CHECKING:
         DaskArray = NDArray  # type: ignore[assignment, misc]
         DaskCollection: Any = NDArray  # type: ignore[no-redef]
 
-    from xarray.core.types import T_ChunkDim
-    from xarray.namedarray._typing import DuckArray, duckarray
+    from xarray.namedarray._typing import DuckArray, T_ChunkDim, duckarray
     from xarray.namedarray.parallelcompat import ChunkManagerEntrypoint
 
 
