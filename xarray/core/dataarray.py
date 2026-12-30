@@ -3567,26 +3567,6 @@ class DataArray(
         ds = self._to_temp_dataset().drop_indexes(coord_names, errors=errors)
         return self._from_temp_dataset(ds)
 
-    def drop(
-        self,
-        labels: Mapping[Any, Any] | None = None,
-        dim: Hashable | None = None,
-        *,
-        errors: ErrorOptions = "raise",
-        **labels_kwargs,
-    ) -> Self:
-        """Backward compatible method based on `drop_vars` and `drop_sel`.
-
-        Using either `drop_vars` or `drop_sel` is encouraged
-
-        See Also
-        --------
-        DataArray.drop_vars
-        DataArray.drop_sel
-        """
-        ds = self._to_temp_dataset().drop(labels, dim, errors=errors, **labels_kwargs)
-        return self._from_temp_dataset(ds)
-
     def drop_sel(
         self,
         labels: Mapping[Any, Any] | None = None,

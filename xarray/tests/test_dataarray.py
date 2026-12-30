@@ -3173,9 +3173,6 @@ class TestDataArray:
         actual = arr.drop_sel(y=[0, 1, 3], errors="ignore")
         assert_identical(actual, expected)
 
-        with pytest.warns(FutureWarning):
-            arr.drop([0, 1, 3], dim="y", errors="ignore")  # type: ignore[arg-type]
-
     def test_drop_index_positions(self) -> None:
         arr = DataArray(np.random.randn(2, 3), dims=["x", "y"])
         actual = arr.drop_isel(y=[0, 1])
