@@ -313,6 +313,9 @@ class CFMaskCoder(VariableCoder):
         mv_exists = mv is not None
 
         if not fv_exists and not mv_exists:
+            if has_unsigned:
+                pop_to(encoding, attrs, "_Unsigned", name=name)
+                return Variable(dims, data, attrs, encoding, fastpath=True)
             return variable
 
         if fv_exists and mv_exists and not duck_array_ops.allclose_or_equiv(fv, mv):
