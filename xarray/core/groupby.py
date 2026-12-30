@@ -484,7 +484,7 @@ def _resolve_group(
             raise ValueError(error_msg) from err
 
         newgroup = group.copy(deep=False)
-        newgroup.name = group.name if group.name is not None else "group"
+        newgroup.name = "group" if group.name is None else group.name
 
     elif isinstance(group, IndexVariable):
         # This assumption is built in to _ensure_1d.

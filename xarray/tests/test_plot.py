@@ -2642,6 +2642,34 @@ class TestFacetGrid(PlotTestCase):
         assert g_zero._single_group == 0
         assert g_zero.axs.shape == (1, 2)
 
+    @pytest.mark.parametrize("row_or_col", ["row", "col"])
+    @pytest.mark.parametrize(
+        "plotfunc, kwargs",
+        [
+            (xplt.plot, {}),
+            (xplt.contourf, {}),
+            (xplt.line, {"x": "x"}),
+            (xplt.dataarray_plot.scatter, {"x": "x"}),
+        ],
+    )
+    def test_facets_empty_dim_name(
+        self, plotfunc: Callable, kwargs: dict[str, Any], row_or_col: str
+    ) -> None:
+        da = DataArray(easy_array((4, 5, 2)), dims=["y", "x", ""], name="foo")
+        g = plotfunc(da, **kwargs, **{row_or_col: ""})
+        assert isinstance(g, xplt.FacetGrid)
+        assert g.axs.size == 2
+
+    @pytest.mark.parametrize("hue", ["", 0])
+    def test_quiver_falsy_hue(self, hue: Hashable) -> None:
+        data = easy_array((4, 5), start=1)
+        ds = Dataset(dict.fromkeys(["u", "v", hue], (("y", "x"), data)))
+        ds = ds.assign_coords(x=np.arange(5), y=np.arange(4))
+        fig = plt.figure()
+        ds.plot.quiver(x="x", y="y", u="u", v="v", hue=hue)
+        # one for the plot and one for the colorbar
+        assert [ax.get_ylabel() for ax in fig.axes] == ["y", str(hue)]
+
 
 class TestFacetGrid4d(PlotTestCase):
     @pytest.fixture(autouse=True)

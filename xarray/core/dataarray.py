@@ -511,7 +511,7 @@ class DataArray(
                 "pyarrow is required to export via the Arrow PyCapsule Interface."
             ) from None
 
-        values_column = self.name if self.name is not None else "values"
+        values_column = "values" if self.name is None else self.name
 
         fields = []
         for name, coord in self._coords.items():
@@ -561,7 +561,7 @@ class DataArray(
         dims = self._variable.dims
         shape = self._variable.shape
 
-        values_column = self.name if self.name is not None else "values"
+        values_column = "values" if self.name is None else self.name
 
         if not values.flags.c_contiguous:
             values = np.ascontiguousarray(values)

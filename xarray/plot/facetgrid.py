@@ -257,7 +257,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
             if col_wrap == "auto":
                 ncol, nrow = _auto_grid(nfacet, figsize, aspect)
             elif col_wrap is None:
-                ncol = nfacet if col is not None else 1
+                ncol = 1 if col is None else nfacet
                 nrow = int(np.ceil(nfacet / ncol))
             else:
                 ncol = col_wrap
@@ -284,8 +284,8 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
         )
 
         # Set up the lists of names for the row and column facet variables
-        col_names = list(data[col].to_numpy()) if col is not None else []
-        row_names = list(data[row].to_numpy()) if row is not None else []
+        col_names = [] if col is None else list(data[col].to_numpy())
+        row_names = [] if row is None else list(data[row].to_numpy())
 
         if single_group is not None:
             full: list[dict[Hashable, Any] | None] = [
@@ -484,9 +484,8 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
 
         # Handle hues:
         hue = coords_to_plot["hue"]
-        hueplt = (
-            self.data.coords[hue] if hue is not None else None
-        )  # TODO: _infer_line_data2 ?
+        # TODO: _infer_line_data2 ?
+        hueplt = None if hue is None else self.data.coords[hue]
         hueplt_norm = _Normalize(hueplt)
         self._hue_var = hueplt
         cbar_kwargs = kwargs.pop("cbar_kwargs", {})
@@ -510,7 +509,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
 
         # Handle sizes:
         size_ = coords_to_plot["size"]
-        sizeplt = self.data.coords[size_] if size_ is not None else None
+        sizeplt = None if size_ is None else self.data.coords[size_]
         sizeplt_norm = _Normalize(data=sizeplt, width=size_r)
         if sizeplt_norm.data is not None:
             self.data[size_] = sizeplt_norm.values
@@ -670,7 +669,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
 
         kwargs["add_guide"] = False
 
-        if kwargs.get("markersize"):
+        if kwargs.get("markersize") is not None:
             kwargs["size_mapping"] = _parse_size(
                 self.data[kwargs["markersize"]], kwargs.pop("size_norm", None)
             )
@@ -680,7 +679,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
         )
         kwargs["meta_data"] = meta_data
 
-        if hue and meta_data["hue_style"] == "continuous":
+        if hue is not None and meta_data["hue_style"] == "continuous":
             cmap_params, cbar_kwargs = _process_cmap_cbar_kwargs(
                 func, self.data[hue].to_numpy(), **kwargs
             )
@@ -706,7 +705,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
 
         self._finalize_grid(meta_data["xlabel"], meta_data["ylabel"])
 
-        if hue:
+        if hue is not None:
             hue_label = meta_data.pop("hue_label", None)
             self._hue_label = hue_label
             if meta_data["add_legend"]:
