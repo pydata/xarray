@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import functools
-import warnings
 from collections.abc import Callable, Hashable, Iterable, MutableMapping
 from typing import TYPE_CHECKING, Any, Literal, Union, cast, overload
 
@@ -17,6 +16,8 @@ from xarray.plot.utils import (
     _add_colorbar,
     _add_legend,
     _assert_valid_xy,
+    _check_col_wrap,
+    _compute_plot_inputs,
     _determine_guide,
     _ensure_plottable,
     _group_hue_values,
@@ -52,7 +53,6 @@ if TYPE_CHECKING:
     from xarray.core.types import (
         AspectOptions,
         ExtendOptions,
-        HueStyleOptions,
         ScaleOptions,
         T_DataArray,
     )
@@ -154,8 +154,7 @@ def _prepare_plot1d_data(
     plotfunc_name: str | None = None,
     _is_facetgrid: bool = False,
 ) -> dict[str, T_DataArray]:
-    """
-    Prepare data for usage with plt.scatter.
+    """Prepare data for usage with plt.scatter.
 
     Parameters
     ----------
@@ -251,8 +250,7 @@ def plot(
     subplot_kws: dict[str, Any] | None = None,
     **kwargs: Any,
 ) -> Any:
-    """
-    Default plot of DataArray using :py:mod:`matplotlib:matplotlib.pyplot`.
+    """Default plot of DataArray using :py:mod:`matplotlib:matplotlib.pyplot`.
 
     Calls xarray plotting function based on the dimensions of
     the squeezed DataArray.
@@ -291,6 +289,8 @@ def plot(
     --------
     xarray.DataArray.squeeze
     """
+    _check_col_wrap(col_wrap, row, col)
+
     darray = darray.squeeze(
         d for d, s in darray.sizes.items() if s == 1 and d not in (row, col, hue)
     ).compute()
@@ -442,8 +442,7 @@ def line(
     _labels: bool = True,
     **kwargs: Any,
 ) -> list[Line3D] | FacetGrid[T_DataArray]:
-    """
-    Line plot of DataArray values.
+    """Line plot of DataArray values.
 
     Wraps :py:func:`matplotlib:matplotlib.pyplot.plot`.
 
@@ -498,9 +497,10 @@ def line(
         When either col or row is given, returns a FacetGrid, otherwise
         a list of matplotlib Line3D objects.
 
-    See also
+    See Also
     --------
-    Use :py:func:`xarray.plot.lines` for efficient plotting of many lines.
+    :py:func:`xarray.plot.lines`
+        Efficient plotting of many lines.
     """
     # Handle facetgrids first
     if row or col:
@@ -527,6 +527,7 @@ def line(
         assert "args" not in kwargs
 
     ax = get_axis(figsize, size, aspect, ax)
+    darray = _compute_plot_inputs(darray, [x, y, hue])
     xplt, yplt, hueplt, hue_label = _infer_line_data(darray, x, y, hue)
 
     # Remove pd.Intervals if contained in xplt.values and/or yplt.values.
@@ -631,8 +632,7 @@ def step(
     col: Hashable | None = None,
     **kwargs: Any,
 ) -> list[Line3D] | FacetGrid[DataArray]:
-    """
-    Step plot of DataArray values.
+    """Step plot of DataArray values.
 
     Similar to :py:func:`matplotlib:matplotlib.pyplot.step`.
 
@@ -700,8 +700,7 @@ def hist(
     ylim: tuple[float, float] | None = None,
     **kwargs: Any,
 ) -> tuple[np.ndarray, np.ndarray, BarContainer | Polygon]:
-    """
-    Histogram of DataArray.
+    """Histogram of DataArray.
 
     Wraps :py:func:`matplotlib:matplotlib.pyplot.hist`.
 
@@ -762,7 +761,7 @@ def hist(
 
 
 def _plot1d(plotfunc):
-    """Decorator for common 1d plotting logic."""
+    """Decorate a 1d plotting function with common 1d plotting logic."""
     commondoc = """
 Parameters
 ----------
@@ -885,12 +884,11 @@ artist :
     )
     def newplotfunc(
         darray: DataArray,
-        *args: Any,
+        *,
         x: Hashable | None = None,
         y: Hashable | None = None,
         z: Hashable | None = None,
         hue: Hashable | None = None,
-        hue_style: HueStyleOptions = None,
         markersize: Hashable | None = None,
         linewidth: Hashable | None = None,
         row: Hashable | None = None,
@@ -932,6 +930,8 @@ artist :
         if subplot_kws is None:
             subplot_kws = dict()
 
+        _check_col_wrap(col_wrap, row, col)
+
         # Handle facetgrids first
         if row or col:
             if z is not None:
@@ -949,56 +949,11 @@ artist :
             # TypeError to be consistent with pandas
             raise TypeError("No numeric data to plot.")
 
-        # The allargs dict passed to _easy_facetgrid above contains args
-        if args == ():
-            args = kwargs.pop("args", ())
-
-        if args:
-            assert "args" not in kwargs
-            # TODO: Deprecated since 2022.10:
-            msg = "Using positional arguments is deprecated for plot methods, use keyword arguments instead."
-            assert x is None
-            x = args[0]
-            if len(args) > 1:
-                assert y is None
-                y = args[1]
-            if len(args) > 2:
-                assert z is None
-                z = args[2]
-            if len(args) > 3:
-                assert hue is None
-                hue = args[3]
-            if len(args) > 4:
-                raise ValueError(msg)
-            else:
-                warnings.warn(msg, FutureWarning, stacklevel=2)
-            del msg
-        del args
-
-        if hue_style is not None:
-            # TODO: Not used since 2022.10. Deprecated since 2023.07.
-            warnings.warn(
-                (
-                    "hue_style is no longer used for plot1d plots "
-                    "and the argument will eventually be removed. "
-                    "Convert numbers to string for a discrete hue "
-                    "and use add_legend or add_colorbar to control which guide to display."
-                ),
-                FutureWarning,
-                stacklevel=2,
-            )
-
         _is_facetgrid = kwargs.pop("_is_facetgrid", False)
 
         if plotfunc.__name__ == "scatter":
             size_ = kwargs.pop("_size", markersize)
             size_r = _MARKERSIZE_RANGE
-
-            # Remove any nulls, .where(m, drop=True) doesn't work when m is
-            # a dask array, so load the array to memory.
-            # It will have to be loaded to memory at some point anyway:
-            darray = darray.compute()
-            darray = darray.where(darray.notnull(), drop=True)
         else:
             size_ = kwargs.pop("_size", linewidth)
             size_r = _LINEWIDTH_RANGE
@@ -1010,6 +965,11 @@ artist :
         if not _is_facetgrid:
             # Guess what coords to use if some of the values in coords_to_plot are None:
             coords_to_plot = _guess_coords_to_plot(darray, coords_to_plot, kwargs)
+        darray = _compute_plot_inputs(darray, coords_to_plot.values())
+        if plotfunc.__name__ == "scatter":
+            # Remove any nulls, .where(m, drop=True) doesn't work when m is
+            # a dask array, so this needs the computed data
+            darray = darray.where(darray.notnull(), drop=True)
         plts = _prepare_plot1d_data(darray, coords_to_plot, plotfunc.__name__)
         xplt = plts.pop("x", None)
         yplt = plts.pop("y", None)
@@ -1155,19 +1115,18 @@ def _add_labels(
             if label is not None:
                 getattr(ax, f"set_{axis}label")(label)
 
-        if np.issubdtype(darray.dtype, np.datetime64):
+        if getattr(darray.dtype, "kind", None) == "M":
             _set_concise_date(ax, axis=axis)
 
 
 @overload
 def lines(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     darray: DataArray,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
     hue: Hashable | None = None,
-    hue_style: HueStyleOptions = None,
     markersize: Hashable | None = None,
     linewidth: Hashable | None = None,
     figsize: Iterable[float] | None = None,
@@ -1203,12 +1162,11 @@ def lines(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def lines(
     darray: T_DataArray,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
     hue: Hashable | None = None,
-    hue_style: HueStyleOptions = None,
     markersize: Hashable | None = None,
     linewidth: Hashable | None = None,
     figsize: Iterable[float] | None = None,
@@ -1244,12 +1202,11 @@ def lines(
 @overload
 def lines(
     darray: T_DataArray,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
     hue: Hashable | None = None,
-    hue_style: HueStyleOptions = None,
     markersize: Hashable | None = None,
     linewidth: Hashable | None = None,
     figsize: Iterable[float] | None = None,
@@ -1290,8 +1247,7 @@ def lines(
     add_labels: bool | Iterable[bool] = True,
     **kwargs,
 ) -> LineCollection:
-    """
-    Line plot of DataArray values.
+    """Line plot of DataArray values.
 
     Wraps :func:`matplotlib:matplotlib.collections.LineCollection` which allows
     efficient plotting of many lines in a similar fashion to
@@ -1333,12 +1289,11 @@ def lines(
 @overload
 def scatter(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     darray: DataArray,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
     hue: Hashable | None = None,
-    hue_style: HueStyleOptions = None,
     markersize: Hashable | None = None,
     linewidth: Hashable | None = None,
     figsize: Iterable[float] | None = None,
@@ -1374,12 +1329,11 @@ def scatter(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def scatter(
     darray: T_DataArray,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
     hue: Hashable | None = None,
-    hue_style: HueStyleOptions = None,
     markersize: Hashable | None = None,
     linewidth: Hashable | None = None,
     figsize: Iterable[float] | None = None,
@@ -1415,12 +1369,11 @@ def scatter(
 @overload
 def scatter(
     darray: T_DataArray,
-    *args: Any,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
     z: Hashable | None = None,
     hue: Hashable | None = None,
-    hue_style: HueStyleOptions = None,
     markersize: Hashable | None = None,
     linewidth: Hashable | None = None,
     figsize: Iterable[float] | None = None,
@@ -1499,7 +1452,7 @@ def scatter(
 
 
 def _plot2d(plotfunc):
-    """Decorator for common 2d plotting logic."""
+    """Decorate a 2d plotting function with common 2d plotting logic."""
     commondoc = """
 Parameters
 ----------
@@ -1630,7 +1583,7 @@ artist :
     )
     def newplotfunc(
         darray: DataArray,
-        *args: Any,
+        *,
         x: Hashable | None = None,
         y: Hashable | None = None,
         figsize: Iterable[float] | None = None,
@@ -1667,21 +1620,6 @@ artist :
     ) -> Any:
         # All 2d plots in xarray share this function signature.
 
-        if args:
-            # TODO: Deprecated since 2022.10:
-            msg = "Using positional arguments is deprecated for plot methods, use keyword arguments instead."
-            assert x is None
-            x = args[0]
-            if len(args) > 1:
-                assert y is None
-                y = args[1]
-            if len(args) > 2:
-                raise ValueError(msg)
-            else:
-                warnings.warn(msg, FutureWarning, stacklevel=2)
-            del msg
-        del args
-
         # Decide on a default for the colorbar before facetgrids
         if add_colorbar is None:
             add_colorbar = True
@@ -1712,6 +1650,8 @@ artist :
             # In facet grids, shared axis labels don't make sense for surface plots
             sharex = False
             sharey = False
+
+        _check_col_wrap(col_wrap, row, col)
 
         # Handle facetgrids first
         if row or col:
@@ -1752,6 +1692,7 @@ artist :
         xlab, ylab = _infer_xy_labels(
             darray=darray, x=x, y=y, imshow=imshow_rgb, rgb=rgb
         )
+        darray = _compute_plot_inputs(darray, [xlab, ylab])
 
         xval = darray[xlab]
         yval = darray[ylab]
@@ -1878,9 +1819,9 @@ artist :
 @overload
 def imshow(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     darray: DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: float | None = None,
@@ -1918,9 +1859,9 @@ def imshow(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def imshow(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -1958,9 +1899,9 @@ def imshow(
 @overload
 def imshow(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -1999,8 +1940,7 @@ def imshow(
 def imshow(
     x: np.ndarray, y: np.ndarray, z: np.ma.core.MaskedArray, ax: Axes, **kwargs: Any
 ) -> AxesImage:
-    """
-    Image plot of 2D DataArray.
+    """Image plot of 2D DataArray.
 
     Wraps :py:func:`matplotlib:matplotlib.pyplot.imshow`.
 
@@ -2025,7 +1965,6 @@ def imshow(
     The pixels are centered on the coordinates. For example, if the coordinate
     value is 3.2, then the pixels for those coordinates will be centered on 3.2.
     """
-
     if x.ndim != 1 or y.ndim != 1:
         raise ValueError(
             "imshow requires 1D coordinates, try using pcolormesh or contour(f)"
@@ -2095,9 +2034,9 @@ def imshow(
 @overload
 def contour(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     darray: DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: float | None = None,
@@ -2135,9 +2074,9 @@ def contour(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def contour(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2175,9 +2114,9 @@ def contour(
 @overload
 def contour(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2216,8 +2155,7 @@ def contour(
 def contour(
     x: np.ndarray, y: np.ndarray, z: np.ndarray, ax: Axes, **kwargs: Any
 ) -> QuadContourSet:
-    """
-    Contour plot of 2D DataArray.
+    """Contour plot of 2D DataArray.
 
     Wraps :py:func:`matplotlib:matplotlib.pyplot.contour`.
     """
@@ -2228,9 +2166,9 @@ def contour(
 @overload
 def contourf(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     darray: DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2268,9 +2206,9 @@ def contourf(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def contourf(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2308,9 +2246,9 @@ def contourf(
 @overload
 def contourf(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2349,8 +2287,7 @@ def contourf(
 def contourf(
     x: np.ndarray, y: np.ndarray, z: np.ndarray, ax: Axes, **kwargs: Any
 ) -> QuadContourSet:
-    """
-    Filled contour plot of 2D DataArray.
+    """Draw a filled contour plot of 2D DataArray.
 
     Wraps :py:func:`matplotlib:matplotlib.pyplot.contourf`.
     """
@@ -2361,9 +2298,9 @@ def contourf(
 @overload
 def pcolormesh(  # type: ignore[misc,unused-ignore]  # None is hashable :(
     darray: DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2401,9 +2338,9 @@ def pcolormesh(  # type: ignore[misc,unused-ignore]  # None is hashable :(
 @overload
 def pcolormesh(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2441,9 +2378,9 @@ def pcolormesh(
 @overload
 def pcolormesh(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2489,12 +2426,10 @@ def pcolormesh(
     infer_intervals=None,
     **kwargs: Any,
 ) -> QuadMesh:
-    """
-    Pseudocolor plot of 2D DataArray.
+    """Pseudocolor plot of 2D DataArray.
 
     Wraps :py:func:`matplotlib:matplotlib.pyplot.pcolormesh`.
     """
-
     # decide on a default for infer_intervals (GH781)
     x = np.asarray(x)
     if infer_intervals is None:
@@ -2529,7 +2464,6 @@ def pcolormesh(
             y = _infer_interval_breaks(y, axis=1, scale=yscale)
             y = _infer_interval_breaks(y, axis=0, scale=yscale)
 
-    ax.grid(False)
     primitive = ax.pcolormesh(x, y, z, **kwargs)
 
     # by default, pcolormesh picks "round" values for bounds
@@ -2545,9 +2479,9 @@ def pcolormesh(
 @overload
 def surface(
     darray: DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2585,9 +2519,9 @@ def surface(
 @overload
 def surface(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2625,9 +2559,9 @@ def surface(
 @overload
 def surface(
     darray: T_DataArray,
+    *,
     x: Hashable | None = None,
     y: Hashable | None = None,
-    *,
     figsize: Iterable[float] | None = None,
     size: float | None = None,
     aspect: AspectOptions = None,
@@ -2666,8 +2600,7 @@ def surface(
 def surface(
     x: np.ndarray, y: np.ndarray, z: np.ndarray, ax: Axes, **kwargs: Any
 ) -> Poly3DCollection:
-    """
-    Surface plot of 2D DataArray.
+    """Surface plot of 2D DataArray.
 
     Wraps :py:meth:`matplotlib:mpl_toolkits.mplot3d.axes3d.Axes3D.plot_surface`.
     """

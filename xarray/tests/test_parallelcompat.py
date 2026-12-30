@@ -6,9 +6,10 @@ from typing import Any
 import numpy as np
 import pytest
 
+import xarray as xr
 from xarray import set_options
-from xarray.core.types import T_Chunks, T_DuckArray, T_NormalizedChunks
-from xarray.namedarray._typing import Chunks
+from xarray.core.types import T_DuckArray, T_NormalizedChunks
+from xarray.namedarray._typing import Chunks, ChunksLike
 from xarray.namedarray.daskmanager import DaskManager
 from xarray.namedarray.parallelcompat import (
     KNOWN_CHUNKMANAGERS,
@@ -22,8 +23,7 @@ from xarray.tests import requires_dask
 
 
 class DummyChunkedArray(np.ndarray):
-    """
-    Mock-up of a chunked array class.
+    """Mock-up of a chunked array class.
 
     Adds a (non-functional) .chunks attribute by following this example in the numpy docs
     https://numpy.org/doc/stable/user/basics.subclassing.html#simple-example-adding-an-extra-attribute-to-ndarray
@@ -65,7 +65,7 @@ class OtherDummyChunkedArray(np.ndarray):
 
 
 class DummyChunkManager(ChunkManagerEntrypoint):
-    """Mock-up of ChunkManager class for DummyChunkedArray"""
+    """Mock-up of ChunkManager class for DummyChunkedArray."""
 
     def __init__(self):
         self.array_cls = DummyChunkedArray
@@ -78,7 +78,7 @@ class DummyChunkManager(ChunkManagerEntrypoint):
 
     def normalize_chunks(
         self,
-        chunks: T_Chunks | T_NormalizedChunks,
+        chunks: ChunksLike | T_NormalizedChunks,
         shape: tuple[int, ...] | None = None,
         limit: int | None = None,
         dtype: np.dtype | None = None,
@@ -138,8 +138,7 @@ class DummyChunkManager(ChunkManagerEntrypoint):
 
 @pytest.fixture
 def register_dummy_chunkmanager(monkeypatch):
-    """
-    Mocks the registering of an additional ChunkManagerEntrypoint.
+    """Mock the registering of an additional ChunkManagerEntrypoint.
 
     This preserves the presence of the existing DaskManager, so a test that relies on this and DaskManager both being
     returned from list_chunkmanagers() at once would still work.
@@ -287,3 +286,66 @@ def test_bogus_entrypoint() -> None:
     )
     with pytest.warns(UserWarning, match="Failed to load chunk manager"):
         assert len(load_chunkmanagers([entry_point])) == 0
+
+
+@pytest.mark.parametrize(
+    "chunks,previous_chunks,expected",
+    [
+        (("preserve", "preserve", "preserve"), (128, 128, 1), (128, 128, 8)),
+        (("preserve", "preserve", 1), (128, 128, 1), (128, 1024, 1)),
+        (
+            ("preserve", "preserve", 1),
+            ((128,) * 10, (128, 256, 256, 512), (1,) * 20),
+            (256, (128, 256, 256, 512), 1),
+        ),
+        (
+            ("preserve", 128, 1),
+            ((128,) * 10, (128, 256, 256, 512), (1,) * 20),
+            (1024, 128, 1),
+        ),
+        (
+            ("preserve", "preserve", "preserve"),
+            (1280, (128, 1152), 20),
+            (1280, (128, 1152), 20),
+        ),
+        (
+            ("preserve", "preserve", "preserve"),
+            None,
+            (None, None, None),
+        ),
+    ],
+    ids=[
+        "preserve-all",
+        "keep-exactly-last-dim",
+        "preserve-with-non-uniform-chunks",
+        "int-with-non-uniform-chunks",
+        "preserve-with-no-uniform-chunks",
+        "preserve-with-no-shape-no-previous",
+    ],
+)
+def test_preserve_chunks(chunks, previous_chunks, expected) -> None:
+    actual = ChunkManagerEntrypoint.preserve_chunks(
+        chunks=chunks,
+        shape=(1280, 1280, 20),
+        target=1024 * 1024,
+        typesize=8,
+        previous_chunks=previous_chunks,
+    )
+    assert actual == expected
+
+
+def test_preserve_chunks_numpy_array() -> None:
+    actual = ChunkManagerEntrypoint.preserve_chunks(
+        chunks=("preserve", "preserve", "preserve"),
+        shape=(1280, 1280, 20),
+        target=1024 * 1024,
+        typesize=8,
+        previous_chunks=(),
+    )
+    assert actual == ()
+
+
+def test_preserve_chunks_requires_auto_chunk_size(register_dummy_chunkmanager) -> None:
+    ds = xr.Dataset({"v": ("x", np.arange(10))})
+    with pytest.raises(NotImplementedError, match="chunks='preserve'"):
+        ds.chunk("preserve", chunked_array_type="dummy")

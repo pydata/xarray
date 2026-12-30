@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import io
 import subprocess
 import sys
 from importlib.metadata import EntryPoint, EntryPoints
 from itertools import starmap
+from pathlib import Path
 from unittest import mock
 
 import pytest
 
+import xarray as xr
 from xarray.backends import common, plugins
 from xarray.core.options import OPTIONS
 from xarray.tests import (
@@ -22,6 +25,23 @@ from xarray.tests import (
 )
 
 importlib_metadata_mock = "importlib.metadata"
+
+
+@requires_netCDF4
+@requires_zarr
+@pytest.mark.parametrize("zarr_format", [2, 3])
+@pytest.mark.parametrize("path_as_string", [False, True])
+def test_guess_engine_local_zarr_directory(
+    tmp_path: Path, zarr_format: int, path_as_string: bool
+) -> None:
+    expected = xr.Dataset({"temperature": ("time", [1.0, 2.0, 3.0])})
+    path = tmp_path / "example.zarr"
+    expected.to_zarr(path, zarr_format=zarr_format, consolidated=False)
+    store = str(path) if path_as_string else path
+
+    assert plugins.guess_engine(store) == "zarr"
+    with xr.open_dataset(store, consolidated=False) as actual:
+        xr.testing.assert_identical(actual, expected)
 
 
 class DummyBackendEntrypointArgs(common.BackendEntrypoint):
@@ -284,7 +304,7 @@ def test_lazy_import() -> None:
     deny_list = [
         "cubed",
         "cupy",
-        # "dask",  # TODO: backends.locks is not lazy yet :(
+        "dask",
         "dask.array",
         "dask.distributed",
         "flox",
@@ -310,6 +330,7 @@ import xarray
 from xarray.backends import list_engines
 
 list_engines()
+xarray.DataArray([1, 2], coords={{"x": [1, 2]}})
 
 deny_list = {deny_list!r}
 imported = sorted(
@@ -372,12 +393,66 @@ def test_refresh_engines() -> None:
     refresh_engines()
 
 
+class DummyDescribedBackend(common.BackendEntrypoint):
+    description = "Open dummy files"
+    url = "https://example.com/dummy"
+    supports_groups = True
+
+    def open_dataset(self, filename_or_obj, *, decoder):  # type: ignore[override]
+        pass
+
+
+def test_show_backends() -> None:
+    from xarray.backends import list_engines, refresh_engines
+
+    dist = mock.MagicMock()
+    dist.name = "dummy-pkg"
+    dist.version = "1.2.3"
+    ep = mock.MagicMock()
+    ep.name = "dummy"
+    ep.dist = dist
+    ep.load.return_value = DummyDescribedBackend
+
+    text = io.StringIO()
+    md = io.StringIO()
+    with mock.patch(
+        "xarray.backends.plugins.entry_points", return_value=EntryPoints([ep])
+    ):
+        list_engines.cache_clear()
+        xr.show_backends(file=text)
+        xr.show_backends(file=md, markdown=True)
+    refresh_engines()
+
+    out = text.getvalue()
+    assert out.startswith("AVAILABLE BACKENDS\n------------------\n")
+    expected_dummy = (
+        "dummy: DummyDescribedBackend from dummy-pkg 1.2.3 (supports groups)\n"
+        "    Open dummy files\n"
+        "    https://example.com/dummy\n"
+    )
+    assert expected_dummy in out
+    assert "store: StoreBackendEntrypoint from xarray\n" in out
+    # backends that are not installed are not listed
+    assert ("\nscipy: " in out) == has_scipy
+    if has_scipy:
+        assert "scipy: ScipyBackendEntrypoint from xarray (using scipy " in out
+
+    out = md.getvalue()
+    assert out.startswith("<details><summary>AVAILABLE BACKENDS</summary>\n\n")
+    expected_dummy = (
+        "- **dummy**: `DummyDescribedBackend` from dummy-pkg 1.2.3 (supports groups)\n"
+        "  - Open dummy files\n"
+        "  - https://example.com/dummy\n"
+    )
+    assert expected_dummy in out
+    assert "- **store**: `StoreBackendEntrypoint` from xarray\n" in out
+
+
 @requires_h5netcdf
 @requires_netCDF4
 @requires_zarr
 def test_remote_url_backend_auto_detection() -> None:
-    """
-    Test that remote URLs are correctly selected by the backend resolution system.
+    """Test that remote URLs are correctly selected by the backend resolution system.
 
     This tests the fix for issue where netCDF4, h5netcdf, and pydap backends were
     claiming ALL remote URLs, preventing remote Zarr stores from being
@@ -410,6 +485,7 @@ def test_remote_url_backend_auto_detection() -> None:
         ("http://test.opendap.org/opendap/dap4/StaggeredGrid.nc4", "netcdf4"),
         ("https://example.com/DAP4/data.nc", "netcdf4"),
         ("http://example.com/data/Dap4/file.nc", "netcdf4"),
+        ("http://test.opendap.org/opendap/data/nc/file.nc", "netcdf4"),
     ]
 
     for url, expected_backend in test_cases:
@@ -430,14 +506,14 @@ def test_remote_url_backend_auto_detection() -> None:
         "DAP4://example.com/dataset",  # uppercase scheme
         # DAP path indicators
         "https://example.com/services/DAP2/dataset",  # uppercase in path
-        "http://test.opendap.org/opendap/data/nc/file.nc",  # /opendap/ path
         "https://coastwatch.pfeg.noaa.gov/erddap/griddap/erdMH1chla8day",  # ERDDAP
         "http://thredds.ucar.edu/thredds/dodsC/grib/NCEP/GFS/",  # THREDDS dodsC
         "https://disc2.gesdisc.eosdis.nasa.gov/dods/TRMM_3B42",  # GrADS /dods/
     ]
 
     for url in dap_urls:
-        engine = guess_engine(url)
+        with pytest.warns(FutureWarning, match="Specify engine='netcdf4'"):
+            engine = guess_engine(url)
         assert engine == expected_dap_backend, (
             f"URL {url!r} should select {expected_dap_backend!r} but got {engine!r}"
         )
@@ -450,5 +526,6 @@ def test_remote_url_backend_auto_detection() -> None:
     ]
 
     for url, expected_backend in fallback_urls:
-        engine = guess_engine(url)
+        with pytest.warns(FutureWarning, match="Specify engine='netcdf4'"):
+            engine = guess_engine(url)
         assert engine == expected_backend

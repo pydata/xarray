@@ -141,6 +141,7 @@ Computation
    DataArray.quantile
    DataArray.differentiate
    DataArray.integrate
+   DataArray.cumulative_integrate
    DataArray.polyfit
    DataArray.map_blocks
    DataArray.curvefit
@@ -257,6 +258,12 @@ String manipulation
 
 Datetimelike properties
 -----------------------
+
+.. autosummary::
+   :toctree: ../generated/
+   :template: autosummary/accessor.rst
+
+   DataArray.dt
 
 **Datetime properties**:
 

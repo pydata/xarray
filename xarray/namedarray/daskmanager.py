@@ -11,8 +11,9 @@ from xarray.namedarray.utils import is_duck_dask_array, module_available
 
 if TYPE_CHECKING:
     from xarray.namedarray._typing import (
+        ChunksLike,
         NormalizedChunks,
-        T_Chunks,
+        T_ChunkDim,
         duckarray,
     )
 
@@ -47,13 +48,13 @@ class DaskManager(ChunkManagerEntrypoint["DaskArray"]):
     @override
     def normalize_chunks[DType: np.dtype[Any]](
         self,
-        chunks: T_Chunks | NormalizedChunks,
+        chunks: tuple[T_ChunkDim, ...] | NormalizedChunks,
         shape: tuple[int, ...] | None = None,
         limit: int | None = None,
         dtype: DType | None = None,
-        previous_chunks: NormalizedChunks | None = None,
+        previous_chunks: tuple[int, ...] | NormalizedChunks | None = None,
     ) -> Any:
-        """Called by open_dataset"""
+        """Normalize the chunks for dask. Called by open_dataset."""
         from dask.array.core import normalize_chunks
 
         return normalize_chunks(
@@ -66,7 +67,7 @@ class DaskManager(ChunkManagerEntrypoint["DaskArray"]):
 
     @override
     def from_array(
-        self, data: Any, chunks: T_Chunks | NormalizedChunks, **kwargs: Any
+        self, data: Any, chunks: ChunksLike | tuple[T_ChunkDim, ...], **kwargs: Any
     ) -> DaskArray | Any:
         import dask.array as da
 
@@ -272,7 +273,7 @@ class DaskManager(ChunkManagerEntrypoint["DaskArray"]):
         x: DaskArray,
         indexer: list[list[int]],
         axis: int,
-        chunks: T_Chunks | None,
+        chunks: ChunksLike | None,
     ) -> DaskArray:
         import dask.array
 
@@ -291,7 +292,7 @@ class DaskManager(ChunkManagerEntrypoint["DaskArray"]):
 
     @override
     def rechunk(
-        self, data: Any, chunks: T_Chunks | NormalizedChunks, **kwargs: Any
+        self, data: Any, chunks: ChunksLike | tuple[T_ChunkDim, ...], **kwargs: Any
     ) -> Any:
         # If we have a zero-length dimensions and any per-dim chunks are auto, dask
         # will rase a DivideByZero error. To workaround, we can just replace the

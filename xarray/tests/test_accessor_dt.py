@@ -54,8 +54,6 @@ class TestDatetimeAccessor:
             "second",
             "microsecond",
             "nanosecond",
-            "week",
-            "weekofyear",
             "dayofweek",
             "weekday",
             "day_of_week",
@@ -76,17 +74,14 @@ class TestDatetimeAccessor:
         ],
     )
     def test_field_access(self, field) -> None:
-        if field in ["week", "weekofyear"]:
-            data = self.times.isocalendar()["week"]
-        else:
-            pandas_translations = {
-                "weekday": "day_of_week",
-                "dayofweek": "day_of_week",
-                "daysinmonth": "days_in_month",
-                "dayofyear": "day_of_year",
-            }
-            pandas_name = pandas_translations.get(field, field)
-            data = getattr(self.times, pandas_name)
+        pandas_translations = {
+            "weekday": "day_of_week",
+            "dayofweek": "day_of_week",
+            "daysinmonth": "days_in_month",
+            "dayofyear": "day_of_year",
+        }
+        pandas_name = pandas_translations.get(field, field)
+        data = getattr(self.times, pandas_name)
 
         if data.dtype.kind != "b" and field not in ("date", "time"):
             # pandas 2.0 returns int32 for integer fields now
@@ -94,13 +89,7 @@ class TestDatetimeAccessor:
 
         expected = xr.DataArray(data, name=field, coords=[self.times], dims=["time"])
 
-        if field in ["week", "weekofyear"]:
-            with pytest.warns(
-                FutureWarning, match="dt.weekofyear and dt.week have been deprecated"
-            ):
-                actual = getattr(self.data.time.dt, field)
-        else:
-            actual = getattr(self.data.time.dt, field)
+        actual = getattr(self.data.time.dt, field)
         assert not isinstance(actual.variable, xr.IndexVariable)
 
         assert expected.dtype == actual.dtype
@@ -163,7 +152,6 @@ class TestDatetimeAccessor:
         with pytest.raises(AttributeError, match=r"dt"):
             _ = nontime_data.time.dt
 
-    @pytest.mark.filterwarnings("ignore:dt.weekofyear and dt.week have been deprecated")
     @requires_dask
     @pytest.mark.parametrize(
         "field",
@@ -176,8 +164,6 @@ class TestDatetimeAccessor:
             "second",
             "microsecond",
             "nanosecond",
-            "week",
-            "weekofyear",
             "dayofweek",
             "weekday",
             "day_of_week",
@@ -216,9 +202,10 @@ class TestDatetimeAccessor:
             "weekday",
         ],
     )
-    def test_isocalendar_dask(self, field) -> None:
+    @pytest.mark.parametrize("time_chunk", [50, 30])
+    def test_isocalendar_dask(self, field, time_chunk) -> None:
         expected = getattr(self.times_data.dt.isocalendar(), field)
-        dask_times_2d = self.times_data.chunk({"lon": 5, "lat": 5, "time": 50})
+        dask_times_2d = self.times_data.chunk({"lon": 5, "lat": 5, "time": time_chunk})
 
         with raise_if_dask_computes():
             actual = dask_times_2d.dt.isocalendar()[field]
@@ -488,7 +475,7 @@ def test_date_cftime(data) -> None:
 @requires_cftime
 @pytest.mark.filterwarnings("ignore::RuntimeWarning")
 def test_cftime_strftime_access(data) -> None:
-    """compare cftime formatting against datetime formatting"""
+    """Compare cftime formatting against datetime formatting."""
     date_format = "%Y%m%d%H"
     result = data.time.dt.strftime(date_format)
     datetime_array = xr.DataArray(
@@ -695,3 +682,22 @@ def test_decimal_year(use_cftime, use_dask) -> None:
         year + np.arange(periods).reshape(shape) / hours_in_year, dims=dims
     )
     xr.testing.assert_equal(result, expected)
+
+
+def test_decimal_year_nat(use_dask: bool) -> None:
+    times = np.array(["2000-01-01", "NaT", "2000-07-02"], dtype="datetime64[ns]")
+    da = xr.DataArray(times, dims="time")
+    if use_dask:
+        da = da.chunk({"time": 2})
+
+    result = da.dt.decimal_year
+
+    expected = xr.DataArray([2000.0, np.nan, 2000.5], dims="time")
+    xr.testing.assert_equal(result, expected)
+
+
+def test_decimal_year_all_nat() -> None:
+    da = xr.DataArray(np.array(["NaT", "NaT"], dtype="datetime64[ns]"), dims="time")
+    expected = xr.DataArray([np.nan, np.nan], dims="time")
+    xr.testing.assert_equal(da.dt.decimal_year, expected)
+    xr.testing.assert_equal(da[0].dt.decimal_year, expected[0])
