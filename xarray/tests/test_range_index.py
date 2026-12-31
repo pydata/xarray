@@ -360,6 +360,40 @@ def test_range_index_sel_nearest_out_of_bounds() -> None:
     assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
 
 
+@pytest.mark.parametrize(
+    "descending,label_slice,expected_slice",
+    [
+        # an omitted endpoint selects up to the corresponding edge
+        (False, slice(None, 0.5), slice(0, 5)),
+        (False, slice(0.5, None), slice(5, 10)),
+        (False, slice(None, None), slice(0, 10)),
+        (True, slice(None, 0.5), slice(0, 4)),
+        (True, slice(0.5, None), slice(4, 10)),
+        (True, slice(None, None), slice(0, 10)),
+        # the given endpoint is out of bounds
+        (False, slice(None, 1.5), slice(0, 10)),
+        (False, slice(-0.5, None), slice(0, 10)),
+        (False, slice(1.5, None), slice(10, 10)),
+        (True, slice(1.5, None), slice(0, 10)),
+        (True, slice(None, -0.5), slice(0, 10)),
+        (True, slice(-0.5, None), slice(10, 10)),
+    ],
+)
+def test_range_index_sel_open_ended_slice(
+    descending: bool, label_slice: slice, expected_slice: slice
+) -> None:
+    # https://github.com/pydata/xarray/issues/12199
+    index = RangeIndex.arange(0.0, 1.0, 0.1, dim="x")
+    da = xr.DataArray(np.arange(10), coords=xr.Coordinates.from_xindex(index), dims="x")
+    if descending:
+        da = da.isel(x=slice(None, None, -1))
+
+    actual = da.sel(x=label_slice, method="nearest")
+    expected = da.isel(x=expected_slice)
+    assert isinstance(actual.xindexes["x"], RangeIndex)
+    assert_identical(actual, expected, check_default_indexes=False, check_indexes=True)
+
+
 def test_range_index_to_pandas_index() -> None:
     ds = create_dataset_arange(0.0, 1.0, 0.1)
 
