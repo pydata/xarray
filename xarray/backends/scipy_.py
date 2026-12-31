@@ -386,7 +386,7 @@ class ScipyDataStore(WritableCFDataStore):
         return Variable(
             var.dimensions,
             indexing.LazilyIndexedArray(ScipyArrayWrapper(name, self)),
-            _decode_attrs(var._attributes),  # type: ignore[attr-defined]  # using private attribute
+            _decode_attrs(var._attributes),
         )
 
     @override
@@ -397,7 +397,7 @@ class ScipyDataStore(WritableCFDataStore):
 
     @override
     def get_attrs(self) -> Frozen[str, Any]:
-        return Frozen(_decode_attrs(self.ds._attributes))  # type: ignore[attr-defined]  # using private attribute
+        return Frozen(_decode_attrs(self.ds._attributes))
 
     @override
     def get_dimensions(self) -> Frozen[str, int | None]:
