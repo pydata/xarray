@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Hashable, Mapping
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -308,6 +309,36 @@ class TestCoordinates:
         actual = ds.assign_coords(coords)
         assert_identical(actual, Dataset({"foo": ("x", [1, 2, 3])}, coords=coords))
         assert "x" in actual.xindexes
+
+    @pytest.mark.parametrize(
+        "func",
+        [
+            pytest.param(
+                lambda coords: DataArray(np.zeros(3), coords=coords, dims="x"),
+                id="DataArray",
+            ),
+            pytest.param(lambda coords: Dataset(coords=coords), id="Dataset"),
+            pytest.param(
+                lambda coords: DataArray(np.zeros(3), dims="x").assign_coords(coords),
+                id="DataArray.assign_coords",
+            ),
+            pytest.param(
+                lambda coords: Dataset().assign_coords(coords),
+                id="Dataset.assign_coords",
+            ),
+        ],
+    )
+    def test_no_coordinate_lookup(
+        self, func: Callable[[Coordinates], Any], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Looking up a coordinate builds a DataArray, which scans all other
+        # coordinates. Doing that for every coordinate is quadratic (GH12072).
+        def fail(self: Coordinates, key: Hashable) -> DataArray:
+            raise AssertionError(f"looked up coordinate {key!r}")
+
+        coords = Coordinates({"a": ("x", [1, 2, 3]), "b": ("x", [4, 5, 6])}, indexes={})
+        monkeypatch.setattr(Coordinates, "__getitem__", fail)
+        func(coords)
 
     def test_operator_merge(self) -> None:
         coords1 = Coordinates({"x": ("x", [0, 1, 2])})
