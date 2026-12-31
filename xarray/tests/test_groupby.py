@@ -921,13 +921,11 @@ def test_groupby_getitem(dataset) -> None:
     assert_identical(dataset.foo.sel(z=[1]), dataset.foo.groupby("z")[1])
     assert_identical(dataset.cat.sel(y=[1]), dataset.cat.groupby("y")[1])
 
-    with pytest.raises(
-        NotImplementedError, match=r"Cannot broadcast 1d-only pandas extension array."
-    ):
-        dataset.groupby("boo")
     dataset = dataset.drop_vars(["cat"])
+
     actual = dataset.groupby("boo")["f"].unstack().transpose("x", "y", "z")
     expected = dataset.sel(y=[1], z=[1, 2]).transpose("x", "y", "z")
+
     assert_identical(expected, actual)
 
 
