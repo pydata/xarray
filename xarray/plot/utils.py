@@ -424,10 +424,10 @@ def _infer_xy_labels(
         y, x = darray.dims
     elif x is None:
         _assert_valid_xy(darray, y, "y")
-        x = darray.dims[0] if y == darray.dims[1] else darray.dims[1]
+        x = _infer_other_dim(darray, y)
     elif y is None:
         _assert_valid_xy(darray, x, "x")
-        y = darray.dims[0] if x == darray.dims[1] else darray.dims[1]
+        y = _infer_other_dim(darray, x)
     else:
         _assert_valid_xy(darray, x, "x")
         _assert_valid_xy(darray, y, "y")
@@ -438,6 +438,14 @@ def _infer_xy_labels(
             raise ValueError("x and y cannot be levels of the same MultiIndex")
 
     return x, y
+
+
+def _infer_other_dim(darray: DataArray | Dataset, xy: Hashable) -> Hashable:
+    """Dimension to plot against the dimension or coordinate xy of a 2D darray."""
+    first, second = darray.dims[0], darray.dims[1]
+    if xy == second or darray[xy].dims == (second,):
+        return first
+    return second
 
 
 # TODO: Can by used to more than x or y, rename?
