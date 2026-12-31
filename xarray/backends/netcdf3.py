@@ -10,6 +10,7 @@ import numpy as np
 from xarray import coding
 from xarray.backends.common import _attribute_note
 from xarray.coding.common import lazy_elemwise_func
+from xarray.core import duck_array_ops
 from xarray.core.variable import Variable
 
 # Special characters that are permitted in netCDF names except in the
@@ -134,9 +135,16 @@ def _maybe_prepare_times(var):
     if data.dtype.kind == "i" and data.dtype.itemsize == 8:
         units = var.attrs.get("units", None)
         if units is not None and coding.variables._is_time_like(units):
-            mask = data == np.iinfo(np.int64).min
+            sentinel = np.iinfo(np.int64).min
+            fill_value = var.attrs.get("_FillValue", np.nan)
+            fill = np.asarray(fill_value)
+            if fill.ndim == 0 and np.result_type(data.dtype, fill.dtype).kind == "i":
+                # The result is an integer array whether or not the sentinel is
+                # present, so chunked data does not need to be computed here.
+                return duck_array_ops.where(data != sentinel, data, fill_value)
+            mask = data == sentinel
             if mask.any():
-                data = np.where(mask, var.attrs.get("_FillValue", np.nan), data)
+                data = np.where(mask, fill_value, data)
     return data
 
 
