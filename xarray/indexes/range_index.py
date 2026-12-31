@@ -461,10 +461,9 @@ class RangeIndex(CoordinateTransformIndex):
                 positions = self.transform.reverse(
                     {self.coord_name: np.array([label.start, label.stop])}
                 )
-                pos = np.round(positions[self.dim]).astype("int")
-                new_start = max(pos[0], 0)
-                new_stop = min(pos[1], self.size)
-                return IndexSelResult({self.dim: slice(new_start, new_stop)})
+                # negative positions would count from the end of the coordinate
+                pos = np.round(positions[self.dim]).clip(0, self.size).astype("int")
+                return IndexSelResult({self.dim: slice(*pos)})
             else:
                 # otherwise convert to basic (array) indexing
                 label = np.arange(label.start, label.stop, label.step)
