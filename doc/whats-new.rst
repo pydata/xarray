@@ -125,6 +125,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Aligning objects that have a ``MultiIndex`` with the same labels but different
+  level names raises an ``AlignmentError`` again, instead of mixing the levels of
+  both (regression in v2026.09.0).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 - Defer NetCDF3 integer narrowing checks until data is written for both chunked
   and in-memory arrays, and avoid computing narrower integer arrays with
   time-like units while preparing the write (:issue:`10826`, :pull:`11669`).
@@ -401,6 +405,15 @@ Bug Fixes
   :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
   when grouping by a chunked array (:issue:`12152`, :pull:`12153`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Fix ``OverflowError`` when displaying a ``timedelta64`` array whose values are
+  outside the range of ``timedelta64[ns]``, e.g. a ``timedelta64[s]``
+  coordinate spanning more than ~292 years. The repr used to cast to
+  ``timedelta64[ns]`` to split values into a day and a time part, which overflowed
+  for values that are valid in a coarser unit (:issue:`11630`).
+  By `ANIRUDDHA ADAK <https://github.com/aniruddhaadak80>`_.
+- Fix :py:attr:`~xarray.core.accessor_dt.DatetimeAccessor.isocalendar` for dask
+  arrays whose chunks don't all have the same size (:pull:`12218`).
+  By `Ishan Shaurya Jaiswal <https://github.com/no-hup>`_.
 
 
 Performance
@@ -454,6 +467,11 @@ Performance
   that is lazily loaded from a file (not loaded into memory nor chunked) much
   slower and use much more memory (:issue:`12136`, :pull:`12140`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:func:`date_range` with ``use_cftime=True`` and ``periods`` now applies
+  ``inclusive`` to the bound that was not given, like :py:func:`pandas.date_range`.
+  Previously ``inclusive="left"`` or ``"neither"`` kept the last date, and
+  ``periods=1`` with ``inclusive="neither"`` raised an ``IndexError`` (:pull:`12063`).
+  By `akashdeep <https://github.com/akashdeep62992-star>`_.
 
 
 Internal Changes
