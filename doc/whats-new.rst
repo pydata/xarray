@@ -441,6 +441,9 @@ Documentation
 - Add an example to the docstrings of :py:meth:`DataArray.astype` and
   :py:meth:`Dataset.astype` (:issue:`5816`, :pull:`12147`).
   By `Om Satpute <https://github.com/omsatpute61-afk>`_.
+- Add examples to the docstrings of :py:meth:`DataArray.weighted` and
+  :py:meth:`Dataset.weighted` (:issue:`5816`).
+  By `Imam Hossain <https://github.com/Emam2006>`_.
 
 
 Performance

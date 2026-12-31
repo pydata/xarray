@@ -7636,6 +7636,23 @@ class DataArray(
 
         :doc:`xarray-tutorial:fundamentals/03.4_weighted`
             Tutorial on Weighted Reduction using :py:func:`~xarray.DataArray.weighted`
+
+        Examples
+        --------
+        Weight the first value three times and the second value twice as much as
+        the last one:
+
+        >>> da = xr.DataArray([10.0, 20.0, 30.0], dims="x")
+        >>> weights = xr.DataArray([3, 2, 1], dims="x")
+        >>> da.weighted(weights).mean()
+        <xarray.DataArray ()> Size: 8B
+        array(16.66666667)
+
+        Without weights, all values count the same:
+
+        >>> da.mean()
+        <xarray.DataArray ()> Size: 8B
+        array(20.)
         """
         from xarray.computation.weighted import DataArrayWeighted
 

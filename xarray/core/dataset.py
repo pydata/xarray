@@ -11108,6 +11108,33 @@ class Dataset(
 
         :doc:`xarray-tutorial:fundamentals/03.4_weighted`
             Tutorial on Weighted Reduction using :py:func:`~xarray.Dataset.weighted`
+
+        Examples
+        --------
+        The weights are applied to every variable of the Dataset:
+
+        >>> ds = xr.Dataset(
+        ...     {
+        ...         "a": ("x", [10.0, 20.0, 30.0]),
+        ...         "b": ("x", [1.0, 2.0, 6.0]),
+        ...     }
+        ... )
+        >>> weights = xr.DataArray([3, 2, 1], dims="x")
+        >>> ds.weighted(weights).mean()
+        <xarray.Dataset> Size: 16B
+        Dimensions:  ()
+        Data variables:
+            a        float64 8B 16.67
+            b        float64 8B 2.167
+
+        Without weights, all values count the same:
+
+        >>> ds.mean()
+        <xarray.Dataset> Size: 16B
+        Dimensions:  ()
+        Data variables:
+            a        float64 8B 20.0
+            b        float64 8B 3.0
         """
         from xarray.computation.weighted import DatasetWeighted
 
