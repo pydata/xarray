@@ -202,9 +202,10 @@ class TestDatetimeAccessor:
             "weekday",
         ],
     )
-    def test_isocalendar_dask(self, field) -> None:
+    @pytest.mark.parametrize("time_chunk", [50, 30])
+    def test_isocalendar_dask(self, field, time_chunk) -> None:
         expected = getattr(self.times_data.dt.isocalendar(), field)
-        dask_times_2d = self.times_data.chunk({"lon": 5, "lat": 5, "time": 50})
+        dask_times_2d = self.times_data.chunk({"lon": 5, "lat": 5, "time": time_chunk})
 
         with raise_if_dask_computes():
             actual = dask_times_2d.dt.isocalendar()[field]
