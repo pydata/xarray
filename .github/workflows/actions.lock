@@ -17,7 +17,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'codecov/codecov-action@v7.1.1'
-        - 'prefix-dev/setup-pixi@v0.11.3'
+        - 'prefix-dev/setup-pixi@v0.11.4'
         - 'xarray-contrib/ci-trigger@v1.2.1'
         - 'xarray-contrib/pixi-lock@v0.1.1'
         - 'zizmorcore/zizmor-action@v0.9.2'
@@ -26,14 +26,14 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'codecov/codecov-action@v7.1.1'
-        - 'prefix-dev/setup-pixi@v0.11.3'
+        - 'prefix-dev/setup-pixi@v0.11.4'
         - 'xarray-contrib/ci-trigger@v1.2.1'
         - 'xarray-contrib/pixi-lock@v0.1.1'
     '.github/workflows/hypothesis.yaml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
-        - 'prefix-dev/setup-pixi@v0.11.3'
+        - 'prefix-dev/setup-pixi@v0.11.4'
         - 'scientific-python/issue-from-pytest-log-action@v1.6.2'
         - 'xarray-contrib/ci-trigger@v1.2.1'
         - 'xarray-contrib/pixi-lock@v0.1.1'
@@ -43,12 +43,12 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
         - 'actions/upload-artifact@v7.0.2'
-        - 'prefix-dev/setup-pixi@v0.11.3'
+        - 'prefix-dev/setup-pixi@v0.11.4'
     '.github/workflows/nightly-wheels.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
         - 'actions/upload-artifact@v7.0.2'
-        - 'prefix-dev/setup-pixi@v0.11.3'
+        - 'prefix-dev/setup-pixi@v0.11.4'
         - 'scientific-python/upload-nightly-action@0.6.6'
     '.github/workflows/publish-test-results.yaml':
         - 'enricomi/publish-unit-test-result-action@v2.26.0'
@@ -63,7 +63,7 @@ workflows:
         - 'actions/download-artifact@v8.0.2'
         - 'actions/upload-artifact@v7.0.2'
         - 'codecov/codecov-action@v7.1.1'
-        - 'prefix-dev/setup-pixi@v0.11.3'
+        - 'prefix-dev/setup-pixi@v0.11.4'
         - 'scientific-python/issue-from-pytest-log-action@v1.6.2'
         - 'xarray-contrib/ci-trigger@v1.2.1'
         - 'xarray-contrib/pixi-lock@v0.1.1'
@@ -150,9 +150,9 @@ dependencies:
         commit: 'sha1-ad1da6449d9e506fd127fd67ab2d054a769f6a94'
         owner_id: 111356225
         repo_id: 686703662
-    'prefix-dev/setup-pixi@v0.11.3':
-        ref: 'v0.11.3'
-        commit: 'sha1-9936258fee697aff89b3fed6ca1f80a382ef694e'
+    'prefix-dev/setup-pixi@v0.11.4':
+        ref: 'v0.11.4'
+        commit: 'sha1-d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa'
         owner_id: 111356225
         repo_id: 686703662
     'pypa/gh-action-pypi-publish@v1.14.3':
