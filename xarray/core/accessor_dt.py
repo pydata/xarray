@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
@@ -140,7 +140,7 @@ def _get_date_field(values, name, dtype):
         new_axis = chunks = None
         # isocalendar adds an axis
         if name == "isocalendar":
-            chunks = cast(tuple[int, ...], (3,) + values.chunksize)
+            chunks = ((3,),) + values.chunks
             new_axis = 0
 
         return chunkmanager.map_blocks(
