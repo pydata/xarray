@@ -33,7 +33,9 @@ def dask_rolling_wrapper(
             if min_count is None or min_count > size:
                 return np.full(block.shape, np.nan, dtype=dtype)
             window = size
-        return moving_func(block, window=window, min_count=min_count, axis=axis, **kwargs)
+        return moving_func(
+            block, window=window, min_count=min_count, axis=axis, **kwargs
+        )
 
     return a.data.map_overlap(
         moving_block,

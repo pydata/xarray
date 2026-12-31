@@ -718,7 +718,11 @@ class DataArrayRolling(Rolling["DataArray"]):
             )
         else:
             values = func(
-                padded.data, window=self.window[0], min_count=min_count, axis=axis, **kwargs
+                padded.data,
+                window=self.window[0],
+                min_count=min_count,
+                axis=axis,
+                **kwargs,
             )
         # index 0 is at the rightmost edge of the window, count from the first value
         # of the window inside the array instead, which is at most window - 1 before
