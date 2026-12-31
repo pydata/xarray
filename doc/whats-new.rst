@@ -125,9 +125,6 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- Comparing ``datetime64[ns]`` values with a timezone-naive Python
-  ``datetime.datetime`` now preserves nanosecond precision and correctly
-  identifies matching timestamps (:issue:`4917`).
 - Defer NetCDF3 integer narrowing checks until data is written for both chunked
   and in-memory arrays, and avoid computing narrower integer arrays with
   time-like units while preparing the write (:issue:`10826`, :pull:`11669`).
@@ -175,6 +172,9 @@ Bug Fixes
   By `Manh Nguyen <https://github.com/parabol123654>`_.
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
+- Comparing ``datetime64[ns]`` values with a timezone-naive Python
+  ``datetime.datetime`` now preserves nanosecond precision and correctly
+  identifies matching timestamps (:issue:`4917`).
 - :py:meth:`DataArray.median` and :py:meth:`Dataset.median` no longer raise on
   ``datetime64`` data and return the median date, like :py:meth:`DataArray.mean`.
   For ``timedelta64`` data, ``median`` now skips ``NaT`` by default like ``mean``
