@@ -42,6 +42,15 @@ New Features
   arguments to the public ``xarray.typing`` module (:issue:`11086`, :pull:`12146`).
   By `Om Satpute <https://github.com/omsatpute61-afk>`_ and
   `Michael Niklas <https://github.com/headtr1ck>`_.
+- Added a ``compat`` parameter to :py:func:`apply_ufunc`, :py:func:`where`,
+  :py:func:`dot`, :py:meth:`DataArray.dot`, :py:meth:`DataArray.where`,
+  :py:meth:`Dataset.where`, :py:meth:`DataArray.fillna`, :py:meth:`Dataset.fillna`,
+  and ``GroupBy.where`` / ``GroupBy.fillna``, along with a new ``ufunc_compat``
+  option in :py:func:`set_options`. NumPy ufuncs (via ``__array_ufunc__``),
+  :py:func:`dot`, ``where``, and ``fillna`` methods now also respect
+  ``arithmetic_compat``, while :py:mod:`xarray.ufuncs` respects ``ufunc_compat``
+  and accepts ``compat`` (:issue:`11272`).
+  By `Keerthana Mididoddi <https://github.com/keerthanam4>`_.
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~

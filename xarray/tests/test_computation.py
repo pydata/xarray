@@ -2962,3 +2962,139 @@ def test_fix() -> None:
 
     actual = np.fix(da)
     assert_identical(expected, actual)
+
+
+def test_apply_ufunc_compat() -> None:
+    a = xr.DataArray(
+        [1, 2, 3],
+        dims=["x"],
+        coords={"x": [0, 1, 2], "foo": ("x", [1.0, 2.0, np.nan])},
+    )
+    b = xr.DataArray(
+        [4, 5, 6],
+        dims=["x"],
+        coords={"x": [0, 1, 2], "foo": ("x", [np.nan, 2.0, 3.0])},
+    )
+
+    # Default is "minimal" (drops conflicting non-index coords)
+    res = apply_ufunc(operator.add, a, b)
+    assert "foo" not in res.coords
+
+    # Explicit compat argument
+    res_override = apply_ufunc(operator.add, a, b, compat="override")
+    assert_identical(res_override.coords["foo"], a.coords["foo"])
+
+    res_no_conflicts = apply_ufunc(operator.add, a, b, compat="no_conflicts")
+    expected_foo = a.assign_coords(foo=("x", [1.0, 2.0, 3.0])).coords["foo"]
+    assert_identical(res_no_conflicts.coords["foo"], expected_foo)
+
+    with pytest.raises(xr.MergeError):
+        apply_ufunc(operator.add, a, b, compat="equals")
+
+    # Invalid compat raises even on single-argument calls
+    with pytest.raises(ValueError, match="compat"):
+        apply_ufunc(identity, a, compat="invalid")  # type: ignore[arg-type]
+
+    # Global option ufunc_compat and explicit override precedence
+    with xr.set_options(ufunc_compat="override"):
+        assert_identical(apply_ufunc(operator.add, a, b).coords["foo"], a.coords["foo"])
+        assert "foo" not in apply_ufunc(operator.add, a, b, compat="minimal").coords
+
+    # Dataset and DataTree support
+    ds_a = a.to_dataset(name="v")
+    ds_b = b.to_dataset(name="v")
+    res_ds = apply_ufunc(operator.add, ds_a, ds_b, compat="override")
+    assert_identical(res_ds.coords["foo"], ds_a.coords["foo"])
+
+    dt_a = xr.DataTree.from_dict({"/": ds_a, "/child": ds_a})
+    dt_b = xr.DataTree.from_dict({"/": ds_b, "/child": ds_b})
+    res_dt = apply_ufunc(operator.add, dt_a, dt_b, compat="override")
+    assert_identical(res_dt["/child"].coords["foo"], ds_a.coords["foo"])
+
+
+def test_ops_compat() -> None:
+    a = xr.DataArray(
+        [1.0, np.nan],
+        dims=["x"],
+        coords={"x": [0, 1], "foo": ("x", [10, 20])},
+    )
+    b = xr.DataArray(
+        [2.0, 3.0],
+        dims=["x"],
+        coords={"x": [0, 1], "foo": ("x", [30, 40])},
+    )
+    cond = xr.DataArray([True, False], dims=["x"], coords={"x": [0, 1]})
+
+    # xr.where uses ufunc_compat by default and accepts compat explicitly
+    assert "foo" not in xr.where(cond, a, b).coords
+    assert_identical(
+        xr.where(cond, a, b, compat="override").coords["foo"], a.coords["foo"]
+    )
+    with xr.set_options(ufunc_compat="override"):
+        assert_identical(xr.where(cond, a, b).coords["foo"], a.coords["foo"])
+
+    # DataArray.where / DataArray.fillna / xr.dot follow arithmetic_compat
+    assert "foo" not in a.where(cond, b).coords
+    assert "foo" not in a.fillna(b).coords
+    assert "foo" not in xr.dot(a.fillna(0), b, dim=[]).coords
+    with xr.set_options(arithmetic_compat="override"):
+        assert_identical(a.where(cond, b).coords["foo"], a.coords["foo"])
+        assert_identical(a.fillna(b).coords["foo"], a.coords["foo"])
+        assert_identical(xr.dot(a.fillna(0), b, dim=[]).coords["foo"], a.coords["foo"])
+
+    assert_identical(a.where(cond, b, compat="override").coords["foo"], a.coords["foo"])
+    assert_identical(a.fillna(b, compat="override").coords["foo"], a.coords["foo"])
+    assert_identical(
+        a.fillna(0).dot(b, dim=[], compat="override").coords["foo"], a.coords["foo"]
+    )
+    with pytest.raises(xr.MergeError):
+        a.fillna(b, compat="equals")
+
+    # DataWithCoords.where(..., drop=True)
+    cond_foo = xr.DataArray(
+        [True, False], dims=["x"], coords={"x": [0, 1], "foo": ("x", [30, 40])}
+    )
+    dropped = a.where(cond_foo, drop=True, compat="override")
+    assert_identical(dropped.coords["foo"], a.isel(x=[0]).coords["foo"])
+    with pytest.raises(xr.MergeError):
+        a.where(cond_foo, drop=True, compat="equals")
+
+    # Dataset variants
+    ds_a = a.to_dataset(name="v")
+    ds_b = b.to_dataset(name="v")
+    assert_identical(
+        xr.where(cond, ds_a, ds_b, compat="override").coords["foo"], ds_a.coords["foo"]
+    )
+    with xr.set_options(arithmetic_compat="override"):
+        assert_identical(ds_a.where(cond, ds_b).coords["foo"], ds_a.coords["foo"])
+        assert_identical(ds_a.fillna(ds_b).coords["foo"], ds_a.coords["foo"])
+    assert_identical(
+        ds_a.where(cond, ds_b, compat="override").coords["foo"], ds_a.coords["foo"]
+    )
+    assert_identical(
+        ds_a.fillna(ds_b, compat="override").coords["foo"], ds_a.coords["foo"]
+    )
+
+    # GroupBy variants
+    a_grp = a.assign_coords(grp=("x", [0, 0]))
+    gb_a = a_grp.groupby("grp")
+    assert_identical(
+        apply_ufunc(operator.add, gb_a, b, compat="override").coords["foo"],
+        a_grp.coords["foo"],
+    )
+    assert_identical(
+        gb_a.where(cond, b, compat="override").coords["foo"], a_grp.coords["foo"]
+    )
+    assert_identical(
+        gb_a.fillna(b, compat="override").coords["foo"], a_grp.coords["foo"]
+    )
+
+    # Invalid compat validation across entry points
+    for call in (
+        lambda: xr.where(cond, a, b, compat="invalid"),  # type: ignore[arg-type]
+        lambda: xr.dot(a.fillna(0), b, dim=[], compat="invalid"),  # type: ignore[arg-type]
+        lambda: a.where(cond, b, compat="invalid"),  # type: ignore[arg-type]
+        lambda: a.fillna(b, compat="invalid"),  # type: ignore[arg-type]
+    ):
+        with pytest.raises(ValueError, match="compat"):
+            call()

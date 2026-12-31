@@ -8,11 +8,15 @@ functions.
 from __future__ import annotations
 
 import operator
-from typing import Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
 from xarray.core import dtypes, duck_array_ops
+from xarray.core.options import OPTIONS
+
+if TYPE_CHECKING:
+    from xarray.core.types import CompatOptions, JoinOptions
 
 try:
     import bottleneck as bn
@@ -44,13 +48,23 @@ NUM_BINARY_OPS = [
 NUMPY_SAME_METHODS = ["item", "searchsorted"]
 
 
-def fillna(data, other, join="left", dataset_join="left"):
+def fillna(
+    data: Any,
+    other: Any,
+    join: JoinOptions = "left",
+    dataset_join: JoinOptions = "left",
+    compat: CompatOptions | None = None,
+) -> Any:
     """Fill missing values in this object with data from the other object.
 
     Follows normal broadcasting and alignment rules.
 
     Parameters
     ----------
+    data : DataArray or Dataset
+        Object in which to fill missing values.
+    other : scalar, ndarray, DataArray, Dataset or dict
+        Values used to fill missing entries in ``data``.
     join : {"outer", "inner", "left", "right"}, optional
         Method for joining the indexes of the passed objects along each
         dimension
@@ -67,8 +81,14 @@ def fillna(data, other, join="left", dataset_join="left"):
         - "inner": take only overlapped variables
         - "left": take only variables from the first object
         - "right": take only variables from the last object
+    compat : {"identical", "equals", "broadcast_equals", "no_conflicts", "override", "minimal"}, optional
+        How to compare non-index coordinates of the same name for potential
+        conflicts. Defaults to the ``"arithmetic_compat"`` global option.
     """
     from xarray.computation.apply_ufunc import apply_ufunc
+
+    if compat is None:
+        compat = OPTIONS["arithmetic_compat"]
 
     return apply_ufunc(
         duck_array_ops.fillna,
@@ -78,12 +98,17 @@ def fillna(data, other, join="left", dataset_join="left"):
         dask="allowed",
         dataset_join=dataset_join,
         dataset_fill_value=np.nan,
+        compat=compat,
         keep_attrs=True,
     )
 
 
-# TODO: type this properly
-def where_method(self, cond, other=dtypes.NA):  # type: ignore[unused-ignore,has-type]
+def where_method(
+    self: Any,
+    cond: Any,
+    other: Any = dtypes.NA,
+    compat: CompatOptions | None = None,
+) -> Any:
     """Return elements from `self` or `other` depending on `cond`.
 
     Parameters
@@ -93,6 +118,9 @@ def where_method(self, cond, other=dtypes.NA):  # type: ignore[unused-ignore,has
     other : scalar, DataArray or Dataset, optional
         Value to use for locations in this object where ``cond`` is False.
         By default, inserts missing values.
+    compat : {"identical", "equals", "broadcast_equals", "no_conflicts", "override", "minimal"}, optional
+        How to compare non-index coordinates of the same name for potential
+        conflicts. Defaults to the ``"arithmetic_compat"`` global option.
 
     Returns
     -------
@@ -102,6 +130,8 @@ def where_method(self, cond, other=dtypes.NA):  # type: ignore[unused-ignore,has
 
     # alignment for three arguments is complicated, so don't support it yet
     join: Literal["inner", "exact"] = "inner" if other is dtypes.NA else "exact"
+    if compat is None:
+        compat = OPTIONS["arithmetic_compat"]
     return apply_ufunc(
         duck_array_ops.where_method,
         self,
@@ -109,6 +139,7 @@ def where_method(self, cond, other=dtypes.NA):  # type: ignore[unused-ignore,has
         other,
         join=join,
         dataset_join=join,
+        compat=compat,
         dask="allowed",
         keep_attrs=True,
     )

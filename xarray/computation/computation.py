@@ -31,6 +31,7 @@ from xarray.util.deprecation_helpers import deprecate_dims
 if TYPE_CHECKING:
     from xarray.core.dataarray import DataArray
     from xarray.core.dataset import Dataset
+    from xarray.core.types import CompatOptions
 
     MissingCoreDimOptions = Literal["raise", "copy", "drop"]
 
@@ -472,10 +473,11 @@ def cross(
 
 @deprecate_dims
 def dot(
-    *arrays,
+    *arrays: Any,
     dim: DimsLike = None,
+    compat: CompatOptions | None = None,
     **kwargs: Any,
-):
+) -> Any:
     """Generalized dot product for xarray objects.
 
     Like ``np.einsum``, but provides a simpler interface based on array
@@ -488,6 +490,9 @@ def dot(
     dim : str, iterable of hashable, "..." or None, optional
         Which dimensions to sum over. Ellipsis ('...') sums over all dimensions.
         If not specified, then all the common dimensions are summed over.
+    compat : {"identical", "equals", "broadcast_equals", "no_conflicts", "override", "minimal"}, optional
+        How to compare non-index coordinates of the same name for potential
+        conflicts. Defaults to the ``"arithmetic_compat"`` global option.
     **kwargs : dict
         Additional keyword arguments passed to ``numpy.einsum`` or
         ``dask.array.einsum``
@@ -655,6 +660,9 @@ def dot(
     if join != "exact":
         join = "inner"
 
+    if compat is None:
+        compat = OPTIONS["arithmetic_compat"]
+
     # subscripts should be passed to np.einsum as arg, not as kwargs. We need
     # to construct a partial function for apply_ufunc to work.
     func = functools.partial(duck_array_ops.einsum, subscripts, **kwargs)
@@ -666,12 +674,19 @@ def dot(
         input_core_dims=input_core_dims,
         output_core_dims=output_core_dims,
         join=join,
+        compat=compat,
         dask="allowed",
     )
     return result.transpose(*all_dims, missing_dims="ignore")
 
 
-def where(cond, x, y, keep_attrs=None):
+def where(
+    cond: Any,
+    x: Any,
+    y: Any,
+    keep_attrs: bool | str | None = None,
+    compat: CompatOptions | None = None,
+) -> Any:
     """Return elements from `x` or `y` depending on `cond`.
 
     Performs xarray-like broadcasting across input arguments.
@@ -694,6 +709,9 @@ def where(cond, x, y, keep_attrs=None):
         - 'identical': all attrs must be the same on every object.
         - 'no_conflicts': attrs from all objects are combined, any that have the same name must also have the same value.
         - 'drop_conflicts': attrs from all objects are combined, any that have the same name but different values are dropped.
+    compat : {"identical", "equals", "broadcast_equals", "no_conflicts", "override", "minimal"}, optional
+        How to compare non-index coordinates of the same name for potential
+        conflicts. Defaults to the ``"ufunc_compat"`` global option (``"minimal"``).
 
     Returns
     -------
@@ -798,6 +816,7 @@ def where(cond, x, y, keep_attrs=None):
         y,
         join="exact",
         dataset_join="exact",
+        compat=compat,
         dask="allowed",
         keep_attrs=keep_attrs,
     )

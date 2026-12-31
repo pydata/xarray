@@ -39,6 +39,7 @@ if TYPE_CHECKING:
         "use_opt_einsum",
         "use_flox",
         "facetgrid_figsize",
+        "ufunc_compat",
     ]
 
     class T_Options(TypedDict):
@@ -72,6 +73,7 @@ if TYPE_CHECKING:
         use_numbagg: bool
         use_opt_einsum: bool
         facetgrid_figsize: Literal["computed", "rcparams"] | tuple[float, float]
+        ufunc_compat: CompatOptions
 
 
 OPTIONS: T_Options = {
@@ -105,6 +107,7 @@ OPTIONS: T_Options = {
     "use_numbagg": True,
     "use_opt_einsum": True,
     "facetgrid_figsize": "computed",
+    "ufunc_compat": "minimal",
 }
 
 _FACETGRID_FIGSIZE_OPTIONS = frozenset(["computed", "rcparams"])
@@ -142,6 +145,7 @@ _VALIDATORS = {
     "use_numbagg": lambda value: isinstance(value, bool),
     "use_opt_einsum": lambda value: isinstance(value, bool),
     "use_flox": lambda value: isinstance(value, bool),
+    "ufunc_compat": get_args(CompatOptions).__contains__,
     "warn_for_unclosed_files": lambda value: isinstance(value, bool),
     "facetgrid_figsize": lambda value: (
         value in _FACETGRID_FIGSIZE_OPTIONS
@@ -355,6 +359,12 @@ class set_options:
         allowed values.
 
         Default is ``("netcdf4", "h5netcdf", "scipy")``.
+
+    ufunc_compat : {"identical", "equals", "broadcast_equals", "no_conflicts", "override", "minimal"}, default: "minimal"
+        How to compare non-index coordinates of the same name for potential
+        conflicts in :py:func:`~xarray.apply_ufunc` and ufuncs based on it when
+        ``compat`` is not explicitly specified. See ``arithmetic_compat`` for
+        allowed values.
 
     use_bottleneck : bool, default: False
         Whether to use ``bottleneck`` to accelerate 1D reductions and

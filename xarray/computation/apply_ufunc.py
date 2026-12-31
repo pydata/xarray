@@ -24,19 +24,23 @@ import numpy as np
 from xarray.core import duck_array_ops, utils
 from xarray.core.formatting import limit_lines
 from xarray.core.indexes import Index, filter_indexes_from_coords
-from xarray.core.options import _get_keep_attrs
+from xarray.core.options import OPTIONS, _get_keep_attrs
 from xarray.core.utils import is_dict_like, result_name
 from xarray.core.variable import Variable
 from xarray.namedarray.parallelcompat import get_chunked_array_type
 from xarray.namedarray.pycompat import is_chunked_array
 from xarray.structure.alignment import deep_align
-from xarray.structure.merge import merge_attrs, merge_coordinates_without_align
+from xarray.structure.merge import (
+    _assert_compat_valid,
+    merge_attrs,
+    merge_coordinates_without_align,
+)
 
 if TYPE_CHECKING:
     from xarray.core.coordinates import Coordinates
     from xarray.core.dataarray import DataArray
     from xarray.core.dataset import Dataset
-    from xarray.core.types import CombineAttrsOptions, JoinOptions
+    from xarray.core.types import CombineAttrsOptions, CompatOptions, JoinOptions
 
     MissingCoreDimOptions = Literal["raise", "copy", "drop"]
 
@@ -202,6 +206,7 @@ def build_output_coords_and_indexes(
     signature: _UFuncSignature,
     exclude_dims: AbstractSet = frozenset(),
     combine_attrs: CombineAttrsOptions = "override",
+    compat: CompatOptions = "minimal",
 ) -> tuple[list[dict[Any, Variable]], list[dict[Any, Index]]]:
     """Build output coordinates and indexes for an operation.
 
@@ -231,6 +236,8 @@ def build_output_coords_and_indexes(
 
         If a callable, it must expect a sequence of ``attrs`` dicts and a context object
         as its only parameters.
+    compat : {"identical", "equals", "broadcast_equals", "no_conflicts", "override", "minimal"}, default: "minimal"
+        How to compare non-index coordinates of the same name for potential conflicts.
 
     Returns
     -------
@@ -247,7 +254,10 @@ def build_output_coords_and_indexes(
             merged_vars = {k: var._replace(attrs={}) for k, var in merged_vars.items()}
     else:
         merged_vars, merged_indexes = merge_coordinates_without_align(
-            coords_list, exclude_dims=exclude_dims, combine_attrs=combine_attrs
+            coords_list,
+            exclude_dims=exclude_dims,
+            combine_attrs=combine_attrs,
+            compat=compat,
         )
 
     output_coords = []
@@ -271,12 +281,13 @@ def build_output_coords_and_indexes(
 
 
 def apply_dataarray_vfunc(
-    func,
-    *args,
+    func: Callable[..., Any],
+    *args: Any,
     signature: _UFuncSignature,
     join: JoinOptions = "inner",
-    exclude_dims=frozenset(),
-    keep_attrs="override",
+    exclude_dims: AbstractSet[Any] = frozenset(),
+    keep_attrs: CombineAttrsOptions = "override",
+    compat: CompatOptions = "minimal",
 ) -> tuple[DataArray, ...] | DataArray:
     """Apply a variable level function over DataArray, Variable or ndarray objects."""
     from xarray.core.dataarray import DataArray
@@ -300,7 +311,7 @@ def apply_dataarray_vfunc(
         first_obj = _first_of_type(args, DataArray)
         name = first_obj.name
     result_coords, result_indexes = build_output_coords_and_indexes(
-        args, signature, exclude_dims, combine_attrs=keep_attrs
+        args, signature, exclude_dims, combine_attrs=keep_attrs, compat=compat
     )
 
     data_vars = [getattr(a, "variable", a) for a in args]
@@ -483,15 +494,16 @@ def _fast_dataset(
 
 
 def apply_dataset_vfunc(
-    func,
-    *args,
+    func: Callable[..., Any],
+    *args: Any,
     signature: _UFuncSignature,
-    join="inner",
-    dataset_join="exact",
-    fill_value=_NO_FILL_VALUE,
-    exclude_dims=frozenset(),
-    keep_attrs="override",
+    join: JoinOptions = "inner",
+    dataset_join: str = "exact",
+    fill_value: object = _NO_FILL_VALUE,
+    exclude_dims: AbstractSet[Any] = frozenset(),
+    keep_attrs: CombineAttrsOptions = "override",
     on_missing_core_dim: MissingCoreDimOptions = "raise",
+    compat: CompatOptions = "minimal",
 ) -> Dataset | tuple[Dataset, ...]:
     """Apply a variable level function over Dataset and other objects.
 
@@ -521,7 +533,7 @@ def apply_dataset_vfunc(
         )
 
     list_of_coords, list_of_indexes = build_output_coords_and_indexes(
-        args, signature, exclude_dims, combine_attrs=keep_attrs
+        args, signature, exclude_dims, combine_attrs=keep_attrs, compat=compat
     )
     args = tuple(getattr(arg, "data_vars", arg) for arg in args)
 
@@ -1088,6 +1100,7 @@ def apply_ufunc(
     join: JoinOptions = "exact",
     dataset_join: str = "exact",
     dataset_fill_value: object = _NO_FILL_VALUE,
+    compat: CompatOptions | None = None,
     keep_attrs: bool | str | None = None,
     kwargs: Mapping | None = None,
     dask: Literal["forbidden", "allowed", "parallelized"] = "forbidden",
@@ -1176,6 +1189,9 @@ def apply_ufunc(
         Value used in place of missing variables on Dataset inputs when the
         datasets do not share the exact same ``data_vars``. Required if
         ``dataset_join not in {'inner', 'exact'}``, otherwise ignored.
+    compat : {"identical", "equals", "broadcast_equals", "no_conflicts", "override", "minimal"}, optional
+        How to compare non-index coordinates of the same name for potential
+        conflicts. Defaults to the ``"ufunc_compat"`` global option (``"minimal"``).
     keep_attrs : {"drop", "identical", "no_conflicts", "drop_conflicts", "override"} or bool, optional
         - 'drop' or False: empty attrs on returned xarray object.
         - 'identical': all attrs must be the same on every object.
@@ -1467,6 +1483,11 @@ def apply_ufunc(
     if isinstance(keep_attrs, bool):
         keep_attrs = "override" if keep_attrs else "drop"
 
+    if compat is None:
+        compat = OPTIONS["ufunc_compat"]
+    else:
+        _assert_compat_valid(compat)
+
     variables_vfunc = functools.partial(
         apply_variable_ufunc,
         func,
@@ -1493,6 +1514,7 @@ def apply_ufunc(
             join=join,
             dataset_join=dataset_join,
             dataset_fill_value=dataset_fill_value,
+            compat=compat,
             keep_attrs=keep_attrs,
             dask=dask,
             output_dtypes=output_dtypes,
@@ -1511,6 +1533,7 @@ def apply_ufunc(
             join=join,
             dataset_join=dataset_join,
             dataset_fill_value=dataset_fill_value,
+            compat=compat,
             keep_attrs=keep_attrs,
             dask=dask,
             vectorize=vectorize,
@@ -1528,8 +1551,9 @@ def apply_ufunc(
             exclude_dims=exclude_dims,
             dataset_join=dataset_join,
             fill_value=dataset_fill_value,
-            keep_attrs=keep_attrs,
+            keep_attrs=cast("CombineAttrsOptions", keep_attrs),
             on_missing_core_dim=on_missing_core_dim,
+            compat=compat,
         )
     # feed DataArray apply_variable_ufunc through apply_dataarray_vfunc
     elif any(isinstance(a, DataArray) for a in args):
@@ -1539,7 +1563,8 @@ def apply_ufunc(
             signature=signature,
             join=join,
             exclude_dims=exclude_dims,
-            keep_attrs=keep_attrs,
+            keep_attrs=cast("CombineAttrsOptions", keep_attrs),
+            compat=compat,
         )
     # feed Variables directly through apply_variable_ufunc
     elif any(isinstance(a, Variable) for a in args):
