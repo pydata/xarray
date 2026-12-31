@@ -54,6 +54,7 @@ Geosciences
 - `xarray-simlab <https://xarray-simlab.readthedocs.io>`_: xarray extension for computer model simulations.
 - `xarray-spatial <https://xarray-spatial.org/>`_: Numba-accelerated raster-based spatial processing tools (NDVI, curvature, zonal-statistics, proximity, hillshading, viewshed, etc.)
 - `xarray-topo <https://xarray-topo.readthedocs.io/>`_: xarray extension for topographic analysis and modelling.
+- `xarray-uk-solar <https://github.com/TaroSchenker/xarray-uk-solar>`_: Xarray Dataset and DataArray accessor (``.uk_solar``) for UK postcode-area solar irradiance, PV yield, roof tilt/azimuth sensitivity grids, and DESNZ 2026 carbon savings, maintained by `SolarGridCheck <https://solargridcheck.co.uk/developers>`_.
 - `xbpch <https://github.com/darothen/xbpch>`_: xarray interface for bpch files.
 - `xCDAT <https://xcdat.readthedocs.io/>`_: An extension of xarray for climate data analysis on structured grids.
 - `xclim <https://xclim.readthedocs.io/>`_: A library for calculating climate science indices with unit handling built from xarray and dask.
