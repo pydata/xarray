@@ -415,7 +415,7 @@ Bug Fixes
   arrays whose chunks don't all have the same size (:pull:`12218`).
   By `Ishan Shaurya Jaiswal <https://github.com/no-hup>`_.
 - Fix decoding empty time arrays with non-standard calendars such as ``noleap``
-  and ``360_day``.
+  and ``360_day`` (:pull:`12244`).
   By `Ishan Shaurya Jaiswal <https://github.com/no-hup>`_.
 
 
