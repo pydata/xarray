@@ -3434,6 +3434,34 @@ class DataArray(
         This operation returns a view of this array's data. It is
         lazy for dask-backed DataArrays but not for numpy-backed DataArrays
         -- the data will be fully loaded.
+
+        Examples
+        --------
+        >>> da = xr.DataArray(
+        ...     [[1, 2, 3], [4, 5, 6]],
+        ...     dims=("x", "y"),
+        ...     coords={"x": [10, 20], "y": ["a", "b", "c"]},
+        ... )
+        >>> da
+        <xarray.DataArray (x: 2, y: 3)> Size: 48B
+        array([[1, 2, 3],
+               [4, 5, 6]])
+        Coordinates:
+          * x        (x) int64 16B 10 20
+          * y        (y) <U1 12B 'a' 'b' 'c'
+
+        Reorder the dimensions so that ``y`` comes before ``x``. The
+        values move with their coordinates, so each row of the result
+        holds the values that were in one column of the original:
+
+        >>> da.transpose("y", "x")
+        <xarray.DataArray (y: 3, x: 2)> Size: 48B
+        array([[1, 4],
+               [2, 5],
+               [3, 6]])
+        Coordinates:
+          * y        (y) <U1 12B 'a' 'b' 'c'
+          * x        (x) int64 16B 10 20
         """
         if dim:
             dim = tuple(infix_dims(dim, self.dims, missing_dims))
