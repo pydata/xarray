@@ -415,6 +415,10 @@ Bug Fixes
   arrays whose chunks don't all have the same size (:pull:`12218`).
   By `Ishan Shaurya Jaiswal <https://github.com/no-hup>`_.
 
+- Fix ``min``, ``max``, ``mean``, ``std``, ``var`` and ``median`` over all dimensions
+  returning ``float64`` for ``float32`` data when bottleneck is used without numbagg
+  (:issue:`6876`, :pull:`11976`).
+  By `sohailshk <https://github.com/sohailshk>`_.
 
 Documentation
 ~~~~~~~~~~~~~
