@@ -1468,9 +1468,13 @@ figsize : Iterable or float or None, optional
 size : scalar, optional
     If provided, create a new figure for the plot with the given size:
     *height* (in inches) of each plot. See also: ``aspect``.
-aspect : "auto", "equal", scalar or None, optional
-    Aspect ratio of plot, so that ``aspect * size`` gives the *width* in
-    inches. Only used if a ``size`` is provided.
+aspect : scalar, {"auto", "equal"} or None, optional
+    For a single plot, a numeric ``aspect`` with ``size`` sets the figure
+    width to ``aspect * size`` inches. The strings ``"auto"`` and
+    ``"equal"`` are supported with ``size`` for non-faceted plots other
+    than ``imshow``. For faceted plots, a numeric aspect controls the width
+    relative to the facet height (default size is 3 inches), unless the
+    figure size is set by ``figsize`` or the ``facetgrid_figsize`` option.
 ax : matplotlib axes object, optional
     Axes on which to plot. By default, use the current axes.
     Mutually exclusive with ``size`` and ``figsize``.
@@ -1961,6 +1965,10 @@ def imshow(
     .. note::
         This function needs uniformly spaced coordinates to
         properly label the axes. Call :py:meth:`DataArray.plot` to check.
+
+    ``imshow`` does not accept a string ``aspect``. This parameter controls
+    figure dimensions, not the scale of the data axes. To give data units
+    the same scale on both axes, use ``da.plot.imshow().axes.set_aspect("equal")``.
 
     The pixels are centered on the coordinates. For example, if the coordinate
     value is 3.2, then the pixels for those coordinates will be centered on 3.2.
