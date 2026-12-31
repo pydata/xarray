@@ -251,7 +251,8 @@ the same way that
 [scipy.interpolate.interp1d](https://docs.scipy.org/doc/scipy/reference/generated/scipy.interpolate.interp1d.html) and
 [scipy.interpolate.interpn](https://docs.scipy.org/doc/scipy/reference/generated/scipy.interpolate.interpn.html) do.
 `linear` and `nearest` methods return arrays including NaN,
-while other methods such as `cubic` or `quadratic` return all NaN arrays.
+while other methods such as `cubic` or `quadratic` return all NaN for every
+1-D slice that contains a NaN.
 
 ```{code-cell}
 da = xr.DataArray([0, 2, np.nan, 3, 3.25], dims="x", coords={"x": range(5)})

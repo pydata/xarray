@@ -182,16 +182,62 @@ class ScipyInterpolator(BaseInterpolator):
         elif fill_value is None:
             fill_value = nan
 
-        self.f = interp1d(
-            xi,
-            yi,
-            kind=self.method,
-            fill_value=fill_value,
-            bounds_error=bounds_error,
-            assume_sorted=assume_sorted,
-            copy=copy,
-            axis=axis,
-            **self.cons_kwargs,
+        def fit(yi, fill_value, axis):
+            return interp1d(
+                xi,
+                yi,
+                kind=self.method,
+                fill_value=fill_value,
+                bounds_error=bounds_error,
+                assume_sorted=assume_sorted,
+                copy=copy,
+                axis=axis,
+                **self.cons_kwargs,
+            )
+
+        # For splines of order > 1, scipy returns NaN for every slice if any of them
+        # contains a NaN (GH9028), so interpolate the slices with NaNs separately
+        self._has_nan = None
+        if method in ("quadratic", "cubic") or (
+            isinstance(method, int | np.integer) and method > 1
+        ):
+            yi = np.asarray(yi)
+            has_nan = pd.isnull(yi).any(axis=axis)
+            if has_nan.any() and not has_nan.all():
+                self._has_nan = has_nan
+                self._axis = axis % yi.ndim
+                slices = np.moveaxis(yi, axis, -1)
+
+                def select(fill_value, mask):
+                    if isinstance(fill_value, tuple) and len(fill_value) == 2:
+                        return tuple(select(f, mask) for f in fill_value)
+                    if np.ndim(fill_value) == 0:
+                        return fill_value
+                    return np.broadcast_to(fill_value, mask.shape)[mask]
+
+                self.f = fit(slices[~has_nan], select(fill_value, ~has_nan), axis=-1)
+                self._f_nan = fit(slices[has_nan], select(fill_value, has_nan), axis=-1)
+                return
+
+        self.f = fit(yi, fill_value, axis=axis)
+
+    @override
+    def __call__(self, x):
+        if self._has_nan is None:
+            return super().__call__(x)
+
+        without_nan = self.f(x)
+        result = np.empty(
+            self._has_nan.shape + without_nan.shape[1:], dtype=without_nan.dtype
+        )
+        result[~self._has_nan] = without_nan
+        result[self._has_nan] = self._f_nan(x)
+        # scipy puts the dimensions of x where the interpolated axis was
+        x_ndim = without_nan.ndim - 1
+        return np.moveaxis(
+            result,
+            range(self._has_nan.ndim, result.ndim),
+            range(self._axis, self._axis + x_ndim),
         )
 
 

@@ -125,6 +125,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.interp` and :py:meth:`Dataset.interp` with a spline method
+  such as ``"quadratic"`` or ``"cubic"`` no longer return all NaN if only some of
+  the 1-D slices contain NaNs. This also fixes ``resample().interpolate()``
+  (:issue:`9028`).
+  By `Benjamin Xie <https://github.com/benjaminxie1>`_.
 - Aligning objects that have a ``MultiIndex`` with the same labels but different
   level names raises an ``AlignmentError`` again, instead of mixing the levels of
   both (regression in v2026.09.0).
