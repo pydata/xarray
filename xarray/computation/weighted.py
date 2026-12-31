@@ -342,7 +342,18 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
         dim: DimsLike = None,
         skipna: bool | None = None,
     ) -> T_DataArray:
-        """Apply a weighted ``quantile`` to a DataArray along some dimension(s)."""
+        """Apply a weighted ``quantile`` to a DataArray along some dimension(s).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import xarray as xr
+        >>> for value in (np.inf, -np.inf):
+        ...     data = xr.DataArray([1.0, 2.0, 3.0, value], dims="x")
+        ...     print(data.weighted(xr.ones_like(data)).quantile(0.5).item())
+        2.5
+        1.5
+        """
 
         def _get_h(n: float, q: np.ndarray, method: QUANTILE_METHODS) -> np.ndarray:
             """Return the interpolation parameter."""
@@ -418,8 +429,10 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
             v = u * nw - h + 1
             w = np.diff(v)
 
-            # Apply the weights
-            return (data * w).sum(axis=1)
+            # Avoid multiplying infinite observations by zero interpolation weights.
+            weighted = np.zeros_like(w, dtype=np.result_type(data, w))
+            np.multiply(data, w, out=weighted, where=w != 0)
+            return weighted.sum(axis=1)
 
         if skipna is None and da.dtype.kind in "cfO":
             skipna = True
