@@ -2128,6 +2128,45 @@ class TestDataArrayResample:
         )
         assert_identical(expected, actual)
 
+    @pytest.mark.parametrize("as_dataset", [True, False])
+    @pytest.mark.parametrize("op", ["first", "last"])
+    @pytest.mark.parametrize(
+        "values, expected_values",
+        [
+            pytest.param([3, 5, 7], [3.0, np.nan, 7.0], id="int"),
+            pytest.param([True, True, True], [1.0, np.nan, 1.0], id="bool"),
+            pytest.param(
+                ["a", "b", "c"], np.array(["a", np.nan, "c"], dtype=object), id="str"
+            ),
+        ],
+    )
+    def test_resample_first_last_missing_periods(
+        self,
+        values: list,
+        expected_values: list | np.ndarray,
+        op: Literal["first", "last"],
+        as_dataset: bool,
+        use_dask: bool,
+    ) -> None:
+        # the dtype has to be promoted to represent the empty period
+        times = pd.date_range("2000-01-01", periods=6, freq="12h")[[0, 4, 5]]
+        if op == "first":
+            values = [values[0], values[2], values[1]]
+        array = DataArray(values, [("time", times)], name="a")
+        expected = DataArray(
+            expected_values,
+            [("time", pd.date_range("2000-01-01", periods=3))],
+            name="a",
+        )
+        obj = array.to_dataset() if as_dataset else array
+        if use_dask:
+            obj = obj.chunk(time=2)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            actual = getattr(obj.resample(time="1D"), op)()
+        assert_identical(actual, expected.to_dataset() if as_dataset else expected)
+        assert (actual["a"] if as_dataset else actual).dtype == expected.dtype
+
     def test_resample_bad_resample_dim(self) -> None:
         times = pd.date_range("2000-01-01", freq="6h", periods=10)
         array = DataArray(np.arange(10), [("__resample_dim__", times)])

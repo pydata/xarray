@@ -125,6 +125,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- ``first`` and ``last`` on groupby and resample objects now return missing values
+  for empty groups of integer, boolean and string data, instead of e.g. ``0``.
+  By `Benjamin Xie <https://github.com/benjaminxie1>`_.
 - Aligning objects that have a ``MultiIndex`` with the same labels but different
   level names raises an ``AlignmentError`` again, instead of mixing the levels of
   both (regression in v2026.09.0).
