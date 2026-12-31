@@ -38,10 +38,18 @@ New Features
   :py:class:`DataArray`, :py:class:`Dataset` and :py:class:`DataTree`, instead
   of raising a ``TypeError`` (:pull:`11985`).
   By `Sam Evans <https://github.com/Sevans711>`_.
-
+- Add the type aliases ``ChunksLike`` and ``DimsLike`` for ``chunks`` and ``dim``
+  arguments to the public ``xarray.typing`` module (:issue:`11086`, :pull:`12146`).
+  By `Om Satpute <https://github.com/omsatpute61-afk>`_ and
+  `Michael Niklas <https://github.com/headtr1ck>`_.
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
+- Supplying chunks as a dimension-ordered tuple or list to
+  :py:meth:`Dataset.chunk` or :py:meth:`DataArray.chunk`, deprecated since
+  v2023.11.0, now raises a ``TypeError``. Use a dict with dimension names as
+  keys instead (:issue:`11721`, :pull:`12130`).
+  By `Edward Zhang <https://github.com/Edwardz42>`_.
 - The cftime frequency aliases deprecated in v2023.11.0 (``"Y"`` in
   v2024.01.1) now raise a ``ValueError``, e.g. in :py:func:`date_range`,
   ``resample`` and :py:meth:`CFTimeIndex.shift`, as they do in pandas 3. Use the
@@ -100,6 +108,11 @@ Breaking Changes
   since v2022.11.0, now raises a ``TypeError``. Use keyword arguments instead
   (:issue:`11721`, :pull:`12110`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`CFTimeIndex.to_datetimeindex` now returns a microsecond-resolution
+  :py:class:`pandas.DatetimeIndex` by default instead of a nanosecond-resolution
+  one, as announced in v2025.01.2. Pass ``time_unit="ns"`` to retain the previous
+  behavior (:issue:`11721`).
+  By `Jakub Omylak <https://github.com/jomylak>`_.
 
 
 Deprecations
@@ -115,6 +128,20 @@ Bug Fixes
 - ``first`` and ``last`` on groupby and resample objects now return missing values
   for empty groups of integer, boolean and string data, instead of e.g. ``0``.
   By `Benjamin Xie <https://github.com/benjaminxie1>`_.
+- Aligning objects that have a ``MultiIndex`` with the same labels but different
+  level names raises an ``AlignmentError`` again, instead of mixing the levels of
+  both (regression in v2026.09.0).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Defer NetCDF3 integer narrowing checks until data is written for both chunked
+  and in-memory arrays, and avoid computing narrower integer arrays with
+  time-like units while preparing the write (:issue:`10826`, :pull:`11669`).
+  Unsafe casts still raise ``ValueError`` (now at write time rather than during
+  encoding).
+  By `Abhisek Behera <https://github.com/abhisek343>`_.
+- Pass variable names when encoding datastore variables, so backend encoding
+  warnings (such as Zarr's object-dtype warning) report the variable name
+  instead of ``None`` (:pull:`11669`).
+  By `Abhisek Behera <https://github.com/abhisek343>`_.
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
@@ -360,6 +387,14 @@ Bug Fixes
   no longer corrupts the open dataset or crashes Python with a ``SIGBUS``; the file
   is now unlinked before it is written (:issue:`10418`, :pull:`12107`).
   By `Som Samantray <https://github.com/SomSamantray>`_.
+- :py:meth:`DataArray.integrate`, :py:meth:`Dataset.integrate`,
+  :py:meth:`DataArray.cumulative_integrate` and
+  :py:meth:`Dataset.cumulative_integrate` now work on ``timedelta64`` data,
+  without subtracting an offset that would change the integral, and raise a
+  clear ``TypeError`` on ``datetime64`` and cftime data, where the integral of
+  absolute times is not meaningful, instead of an ``AttributeError``
+  (:issue:`12062`, :pull:`12064`).
+  By `Waseem Mushtaq <https://github.com/waseem1302-x>`_.
 - Closing a memory-mapped file opened with ``engine="scipy"`` in another thread, e.g.
   when it is evicted from the file cache while dask reads other files, no longer
   raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
@@ -369,6 +404,19 @@ Bug Fixes
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- Fix :py:meth:`~xarray.core.groupby.DataArrayGroupBy.first` and
+  :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
+  when grouping by a chunked array (:issue:`12152`, :pull:`12153`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Fix ``OverflowError`` when displaying a ``timedelta64`` array whose values are
+  outside the range of ``timedelta64[ns]``, e.g. a ``timedelta64[s]``
+  coordinate spanning more than ~292 years. The repr used to cast to
+  ``timedelta64[ns]`` to split values into a day and a time part, which overflowed
+  for values that are valid in a coarser unit (:issue:`11630`).
+  By `ANIRUDDHA ADAK <https://github.com/aniruddhaadak80>`_.
+- Fix :py:attr:`~xarray.core.accessor_dt.DatetimeAccessor.isocalendar` for dask
+  arrays whose chunks don't all have the same size (:pull:`12218`).
+  By `Ishan Shaurya Jaiswal <https://github.com/no-hup>`_.
 
 
 Documentation
@@ -393,6 +441,9 @@ Documentation
   existing dimensions, and fix a docstring example that omitted
   ``combine="nested"`` (:issue:`3158`, :pull:`12059`).
   By `Bhavagna Sai Mallipeddi <https://github.com/MBS-V>`_.
+- Add an example to the docstrings of :py:meth:`DataArray.astype` and
+  :py:meth:`Dataset.astype` (:issue:`5816`, :pull:`12147`).
+  By `Om Satpute <https://github.com/omsatpute61-afk>`_.
 
 
 Performance
@@ -405,6 +456,16 @@ Performance
   tasks they share (e.g. reading the same file) are computed only once, and no
   longer computes unrelated coordinates (:issue:`5589`, :pull:`12115`).
   By `Yoruxyv <https://github.com/Yoruxyv>`_.
+- Fix a regression from v2026.12.0 that made :py:meth:`DataArray.interp` and
+  :py:meth:`Dataset.interp` with ``method="linear"`` or ``"nearest"`` on data
+  that is lazily loaded from a file (not loaded into memory nor chunked) much
+  slower and use much more memory (:issue:`12136`, :pull:`12140`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:func:`date_range` with ``use_cftime=True`` and ``periods`` now applies
+  ``inclusive`` to the bound that was not given, like :py:func:`pandas.date_range`.
+  Previously ``inclusive="left"`` or ``"neither"`` kept the last date, and
+  ``periods=1`` with ``inclusive="neither"`` raised an ``IndexError`` (:pull:`12063`).
+  By `akashdeep <https://github.com/akashdeep62992-star>`_.
 
 
 Internal Changes

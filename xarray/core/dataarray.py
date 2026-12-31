@@ -47,7 +47,6 @@ from xarray.core.types import (
     Bins,
     DaCompatible,
     NetcdfWriteModes,
-    T_Chunks,
     T_DataArray,
     T_DataArrayOrSet,
     ZarrWriteModes,
@@ -68,6 +67,7 @@ from xarray.core.variable import (
     as_compatible_data,
     as_variable,
 )
+from xarray.namedarray._typing import ChunksLike
 from xarray.namedarray.pycompat import array_type, is_chunked_array
 from xarray.plot.accessor import DataArrayPlotAccessor
 from xarray.plot.utils import _get_units_from_attrs
@@ -97,7 +97,6 @@ if TYPE_CHECKING:
         CoarsenBoundaryOptions,
         DatetimeLike,
         DatetimeUnitOptions,
-        Dims,
         ErrorOptions,
         ErrorOptionsWithWarn,
         GroupIndices,
@@ -118,6 +117,7 @@ if TYPE_CHECKING:
         ZarrStoreLike,
     )
     from xarray.groupers import Grouper, Resampler
+    from xarray.namedarray._typing import DimsLike
     from xarray.namedarray.parallelcompat import ChunkManagerEntrypoint
 
     T_XarrayOther = TypeVar("T_XarrayOther", bound="DataArray" | Dataset)
@@ -1169,7 +1169,7 @@ class DataArray(
     @overload
     def reset_coords(
         self,
-        names: Dims = None,
+        names: DimsLike = None,
         *,
         drop: Literal[False] = False,
     ) -> Dataset: ...
@@ -1177,14 +1177,14 @@ class DataArray(
     @overload
     def reset_coords(
         self,
-        names: Dims = None,
+        names: DimsLike = None,
         *,
         drop: Literal[True],
     ) -> Self: ...
 
     def reset_coords(
         self,
-        names: Dims = None,
+        names: DimsLike = None,
         *,
         drop: bool = False,
     ) -> Self | Dataset:
@@ -1627,8 +1627,8 @@ class DataArray(
 
         Parameters
         ----------
-        chunks : int, "auto", "preserve", tuple of int or mapping of hashable to int or a pandas frequency string, optional
-            Chunk sizes along each dimension, e.g., ``5``, ``"auto"``, ``(5, 5)`` or
+        chunks : int, "auto", "preserve" or mapping of hashable to int or a pandas frequency string, optional
+            Chunk sizes along each dimension, e.g., ``5``, ``"auto"``,
             ``{"x": 5, "y": 5}`` or ``{"x": 5, "time": "YE"}``.
             ``"preserve"`` never splits existing chunks, but combines them into larger
             chunks close to the target size (dask's ``array.chunk-size``). Data that is
@@ -1687,36 +1687,15 @@ class DataArray(
         >>> da.chunk(x=1).chunk(x=-1).chunks
         ((3,), (4,))
         """
-        chunk_mapping: T_ChunksFreq
-        if chunks is None:
-            raise TypeError("chunks=None is not supported. Use chunks={} instead.")
-
-        if isinstance(chunks, float | str | int):
-            # ignoring type; unclear why it won't accept a Literal into the value.
-            chunk_mapping = dict.fromkeys(self.dims, chunks)
-        elif isinstance(chunks, tuple | list):
-            utils.emit_user_level_warning(
-                "Supplying chunks as dimension-order tuples is deprecated. "
-                "It will raise an error in the future. Instead use a dict with dimension names as keys.",
-                category=FutureWarning,
-            )
-            if len(chunks) != len(self.dims):
-                raise ValueError(
-                    f"chunks must have the same number of elements as dimensions. "
-                    f"Expected {len(self.dims)} elements, got {len(chunks)}."
-                )
-            chunk_mapping = dict(zip(self.dims, chunks, strict=True))
-        else:
-            chunk_mapping = either_dict_or_kwargs(chunks, chunks_kwargs, "chunk")
-
         ds = self._to_temp_dataset().chunk(
-            chunk_mapping,
+            chunks,
             name_prefix=name_prefix,
             token=token,
             lock=lock,
             inline_array=inline_array,
             chunked_array_type=chunked_array_type,
             from_array_kwargs=from_array_kwargs,
+            **chunks_kwargs,
         )
         return self._from_temp_dataset(ds)
 
@@ -1979,7 +1958,7 @@ class DataArray(
         return self._from_temp_dataset(ds)
 
     def _shuffle(
-        self, dim: Hashable, *, indices: GroupIndices, chunks: T_Chunks | None
+        self, dim: Hashable, *, indices: GroupIndices, chunks: ChunksLike | None
     ) -> Self:
         ds = self._to_temp_dataset()._shuffle(dim=dim, indices=indices, chunks=chunks)
         return self._from_temp_dataset(ds)
@@ -3260,7 +3239,7 @@ class DataArray(
 
     def unstack(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         fill_value: Any = dtypes.NA,
         sparse: bool = False,
@@ -4178,7 +4157,7 @@ class DataArray(
     def reduce(
         self,
         func: Callable[..., Any],
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | Sequence[int] | None = None,
         keep_attrs: bool | None = None,
@@ -5506,7 +5485,7 @@ class DataArray(
     def dot(
         self,
         other: T_Xarray,
-        dim: Dims = None,
+        dim: DimsLike = None,
     ) -> T_Xarray:
         """Perform dot product of two DataArrays along their shared dims.
 
@@ -5656,7 +5635,7 @@ class DataArray(
     def quantile(
         self,
         q: ArrayLike,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         method: QuantileMethods = "linear",
         keep_attrs: bool | None = None,
@@ -6644,7 +6623,7 @@ class DataArray(
 
     def argmin(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | None = None,
         keep_attrs: bool | None = None,
@@ -6765,7 +6744,7 @@ class DataArray(
 
     def argmax(
         self,
-        dim: Dims = None,
+        dim: DimsLike = None,
         *,
         axis: int | None = None,
         keep_attrs: bool | None = None,
@@ -6947,7 +6926,7 @@ class DataArray(
         self,
         coords: str | DataArray | Iterable[str | DataArray],
         func: Callable[..., Any],
-        reduce_dims: Dims = None,
+        reduce_dims: DimsLike = None,
         skipna: bool = True,
         p0: Mapping[str, float | DataArray] | None = None,
         bounds: Mapping[str, tuple[float | DataArray, float | DataArray]] | None = None,
