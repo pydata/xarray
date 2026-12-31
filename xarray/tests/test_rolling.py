@@ -1214,3 +1214,15 @@ class TestDatasetRollingExp:
             match="Passing ``keep_attrs`` to ``rolling_exp`` has no effect.",
         ):
             ds_numpy.rolling_exp(time=10, keep_attrs=True)
+
+
+@requires_bottleneck
+def test_rolling_std_var_bottleneck_respects_ddof() -> None:
+    da = DataArray([1.0, 2.0, 3.0], dims="time")
+
+    with set_options(use_bottleneck=True, use_numbagg=False):
+        actual_std = da.rolling(time=3).std(ddof=1).values[-1]
+        actual_var = da.rolling(time=3).var(ddof=1).values[-1]
+
+    np.testing.assert_allclose(actual_std, 1.0)
+    np.testing.assert_allclose(actual_var, 1.0)
