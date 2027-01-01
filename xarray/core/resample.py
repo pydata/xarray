@@ -135,6 +135,21 @@ class Resample(GroupBy[T_Xarray]):
                 obj = obj.drop_vars([k])
         return obj
 
+    def asfreq(self) -> T_Xarray:
+        """Return values of original object at the new frequency.
+
+        This is essentially a re-index: new times that do not exist in the original
+        object are set to NaN, and original values between the new times are dropped.
+        Use a reduction such as ``mean`` to aggregate them instead.
+
+        Returns
+        -------
+        resampled : DataArray or Dataset
+        """
+        obj = self._drop_coords()
+        (grouper,) = self.groupers
+        return obj.reindex({self._dim: grouper.full_index})
+
     def pad(self, tolerance: float | Iterable[float] | str | None = None) -> T_Xarray:
         """Forward fill new values at up-sampled frequency.
 
@@ -389,18 +404,6 @@ class DataArrayResample(
         )
         return self.map(func=func, shortcut=shortcut, args=args, **kwargs)
 
-    def asfreq(self) -> DataArray:
-        """Return values of original object at the new up-sampling frequency.
-
-        This is essentially a re-index with new times set to NaN.
-
-        Returns
-        -------
-        resampled : DataArray
-        """
-        self._obj = self._drop_coords()
-        return self.mean(None if self._dim is None else [self._dim])
-
 
 class DatasetResample(
     Resample["Dataset"], DatasetGroupByBase, DatasetResampleAggregations
@@ -519,15 +522,3 @@ class DatasetResample(
             shortcut=shortcut,
             **kwargs,
         )
-
-    def asfreq(self) -> Dataset:
-        """Return values of original object at the new up-sampling frequency.
-
-        This is essentially a re-index with new times set to NaN.
-
-        Returns
-        -------
-        resampled : Dataset
-        """
-        self._obj = self._drop_coords()
-        return self.mean(None if self._dim is None else [self._dim])
