@@ -4136,11 +4136,11 @@ class DataArray(
         return bfill(self, dim, limit=limit)
 
     def combine_first(self, other: Self) -> Self:
-        """Combine two DataArray objects, with union of coordinates.
+        """Fill missing values from another DataArray using the union of index labels.
 
-        This operation follows the normal broadcasting and alignment rules of
-        ``join='outer'``.  Default to non-null values of array calling the
-        method.  Use np.nan to fill in vacant cells after alignment.
+        The arrays are broadcast and aligned with ``join='outer'``. Non-null
+        values in the calling array take precedence. If neither array has
+        a value at a coordinate, the result is missing there.
 
         Parameters
         ----------
@@ -4150,6 +4150,36 @@ class DataArray(
         Returns
         -------
         DataArray
+
+        See Also
+        --------
+        DataArray.fillna : Align to the calling array with ``join='left'``.
+        Dataset.combine_first : Combine two datasets.
+
+        Notes
+        -----
+        See :ref:`combine` for more on combining objects with missing values.
+
+        Examples
+        --------
+        Use a forecast to fill the missing observation on day 2 and extend
+        the series to day 4. On day 3, the observed value takes precedence.
+
+        >>> observed = xr.DataArray([12.0, np.nan, 15.0], coords={"day": [1, 2, 3]})
+        >>> forecast = xr.DataArray([13.0, 14.0, 16.0], coords={"day": [2, 3, 4]})
+        >>> observed.combine_first(forecast)
+        <xarray.DataArray (day: 4)> Size: 32B
+        array([12., 13., 15., 16.])
+        Coordinates:
+          * day      (day) int64 32B 1 2 3 4
+
+        Reverse the order to prefer the forecast on day 3.
+
+        >>> forecast.combine_first(observed)
+        <xarray.DataArray (day: 4)> Size: 32B
+        array([12., 13., 14., 16.])
+        Coordinates:
+          * day      (day) int64 32B 1 2 3 4
         """
         return ops.fillna(self, other, join="outer")
 
