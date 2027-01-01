@@ -705,6 +705,9 @@ class DataArrayRolling(Rolling["DataArray"]):
                 valid = (slice(None),) * axis + (slice(-shift, None),)
             padded = padded.pad({self.dim[0]: (0, -shift)}, mode="constant")
 
+        if func in (bottleneck.move_std, bottleneck.move_var) and "ddof" in kwargs:
+            func = functools.partial(func, ddof=kwargs["ddof"])
+
         if is_duck_dask_array(padded.data):
             input_dtype = self.obj.dtype if self.obj.dtype.kind == "b" else padded.dtype
             values = dask_array_ops.dask_rolling_wrapper(
@@ -714,15 +717,10 @@ class DataArrayRolling(Rolling["DataArray"]):
                 window=self.window[0],
                 min_count=min_count,
                 input_dtype=input_dtype,
-                **kwargs,
             )
         else:
             values = func(
-                padded.data,
-                window=self.window[0],
-                min_count=min_count,
-                axis=axis,
-                **kwargs,
+                padded.data, window=self.window[0], min_count=min_count, axis=axis
             )
         # index 0 is at the rightmost edge of the window, count from the first value
         # of the window inside the array instead, which is at most window - 1 before

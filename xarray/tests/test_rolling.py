@@ -1217,12 +1217,13 @@ class TestDatasetRollingExp:
 
 
 @requires_bottleneck
-def test_rolling_std_var_bottleneck_respects_ddof() -> None:
-    da = DataArray([1.0, 2.0, 3.0], dims="time")
+@pytest.mark.parametrize("chunked", [False, pytest.param(True, marks=requires_dask)])
+def test_rolling_std_var_bottleneck_respects_ddof(chunked: bool) -> None:
+    da = DataArray([1.0, 2.0, 4.0, 6.0], dims="time")
+    if chunked:
+        da = da.chunk(time=2)
 
     with set_options(use_bottleneck=True, use_numbagg=False):
-        actual_std = da.rolling(time=3).std(ddof=1).values[-1]
-        actual_var = da.rolling(time=3).var(ddof=1).values[-1]
-
-    np.testing.assert_allclose(actual_std, 1.0)
-    np.testing.assert_allclose(actual_var, 1.0)
+        rolling = da.rolling(time=3)
+        np.testing.assert_allclose(rolling.std(ddof=1).values[-1], 2.0)
+        np.testing.assert_allclose(rolling.var(ddof=1).values[-1], 4.0)

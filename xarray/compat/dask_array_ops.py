@@ -10,20 +10,20 @@ from xarray.namedarray.parallelcompat import get_chunked_array_type
 
 
 def dask_rolling_wrapper(
-    moving_func, a, window, min_count=None, axis=-1, input_dtype=None, **kwargs
+    moving_func, a, window, min_count=None, axis=-1, input_dtype=None
 ):
     """Apply bottleneck moving window funcs on dask arrays."""
     if input_dtype is None:
         input_dtype = a.dtype
     if input_dtype.kind in "biufc":
         dtype = moving_func(
-            np.empty((1,), dtype=input_dtype), window=1, min_count=1, axis=0, **kwargs
+            np.empty((1,), dtype=input_dtype), window=1, min_count=1, axis=0
         ).dtype
     else:
         dtype, _ = dtypes.maybe_promote(a.dtype)
 
     def moving_block(
-        block: np.ndarray, window: int, min_count: int | None, axis: int, **kwargs
+        block: np.ndarray, window: int, min_count: int | None, axis: int
     ) -> np.ndarray:
         # Only the first chunk, which isn't overlapped with a previous chunk, can be
         # shorter than the window, which bottleneck refuses. Its windows are cut off
@@ -33,9 +33,7 @@ def dask_rolling_wrapper(
             if min_count is None or min_count > size:
                 return np.full(block.shape, np.nan, dtype=dtype)
             window = size
-        return moving_func(
-            block, window=window, min_count=min_count, axis=axis, **kwargs
-        )
+        return moving_func(block, window=window, min_count=min_count, axis=axis)
 
     return a.data.map_overlap(
         moving_block,
@@ -44,7 +42,6 @@ def dask_rolling_wrapper(
         dtype=dtype,
         window=window,
         min_count=min_count,
-        **kwargs,
     )
 
 
