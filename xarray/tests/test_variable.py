@@ -2021,6 +2021,21 @@ class TestVariable(VariableSubclassobjects):
         expected = _percentile_func(d, np.array(q) * 100, axis=axis)
         np.testing.assert_allclose(actual.values, expected)
 
+    @pytest.mark.parametrize("skipna", [True, False])
+    @pytest.mark.parametrize("q", [0.5, [0.25, 0.75]])
+    @pytest.mark.parametrize("shape, dim", [((2, 0), "y"), ((0, 3), "y")])
+    def test_quantile_empty(self, shape, dim, q, skipna) -> None:
+        v = Variable(["x", "y"], np.empty(shape))
+
+        actual = v.quantile(q, dim=dim, skipna=skipna)
+
+        q_dims = [] if np.isscalar(q) else ["quantile"]
+        q_shape = () if np.isscalar(q) else (len(q),)
+        assert actual.dims == (*q_dims, "x")
+        assert_identical(
+            actual, Variable(actual.dims, np.full(q_shape + shape[:1], np.nan))
+        )
+
     def test_quantile_all_nan_slice_does_not_warn(self) -> None:
         values = Variable(("time", "position"), [[np.nan, 1.0], [np.nan, 3.0]])
         with warnings.catch_warnings():

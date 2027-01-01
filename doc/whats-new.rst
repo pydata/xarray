@@ -125,6 +125,8 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.quantile` and :py:meth:`Dataset.quantile` return NaN for an
+  empty array, like other reductions, instead of raising.
 - Aligning objects that have a ``MultiIndex`` with the same labels but different
   level names raises an ``AlignmentError`` again, instead of mixing the levels of
   both (regression in v2026.09.0).
