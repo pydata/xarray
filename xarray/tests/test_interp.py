@@ -1632,6 +1632,37 @@ def test_interp_single_point_paired_extrapolate(
 
 @requires_scipy
 @pytest.mark.parametrize("method", ["linear", "nearest"])
+def test_interp_single_point_paired_and_orthogonal(method: InterpOptions) -> None:
+    # GH10747: fill_value=None extrapolates the paired dimensions only
+    da = xr.DataArray(
+        [[[4.0]]], coords={"x": [6], "y": [1], "z": [0]}, dims=["x", "y", "z"]
+    )
+    new_x = xr.DataArray([6.0, 8.0], dims="points")
+    new_y = xr.DataArray([1.0, 3.0], dims="points")
+    actual = da.interp(
+        x=new_x, y=new_y, z=[0, 5], method=method, kwargs={"fill_value": None}
+    )
+    np.testing.assert_array_equal(actual, [[4.0, np.nan], [4.0, np.nan]])
+
+
+@requires_scipy
+@pytest.mark.parametrize("method", ["linear", "nearest"])
+def test_interp_single_point_paired_bounds_error(method: InterpOptions) -> None:
+    # GH10747: bounds_error wins over fill_value=None, as in interpn
+    da = xr.DataArray([[4.0]], coords={"x": [6], "y": [1]}, dims=["x", "y"])
+    new_x = xr.DataArray([6.0, 8.0], dims="points")
+    new_y = xr.DataArray([1.0, 1.0], dims="points")
+    with pytest.raises(ValueError, match="out of the interpolation range"):
+        da.interp(
+            x=new_x,
+            y=new_y,
+            method=method,
+            kwargs={"fill_value": None, "bounds_error": True},
+        )
+
+
+@requires_scipy
+@pytest.mark.parametrize("method", ["linear", "nearest"])
 @pytest.mark.parametrize("y", [[0, 1, 2], [1]])
 @pytest.mark.parametrize(
     "kwargs, below, above",

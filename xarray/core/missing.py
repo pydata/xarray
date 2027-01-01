@@ -632,10 +632,12 @@ def _interp_single_point(
     single: list[Hashable],
     method: InterpOptions,
     kwargs: dict[str, Any],
+    extrapolate: bool = False,
 ) -> Variable:
     """Interpolate along the dimensions that have a single source point (GH10747).
 
-    A new coordinate equal to that point gets its data, any other is out of range.
+    A new coordinate equal to that point gets its data, any other is out of range
+    unless ``extrapolate`` or ``kwargs`` ask to extrapolate.
     """
     result = interp(
         var.isel(dict.fromkeys(single, 0)),
@@ -646,7 +648,8 @@ def _interp_single_point(
     fill_value = kwargs.get("fill_value")
     # a constant is the only curve through one point
     extrapolate = (
-        method in ["barycentric", "krogh"]
+        extrapolate
+        or method in ["barycentric", "krogh"]
         or bool(kwargs.get("extrapolate"))
         or (isinstance(fill_value, str) and fill_value == "extrapolate")
     )
@@ -665,13 +668,13 @@ def _interp_single_point(
     for dim in single:
         x, new_x = indexes_coords[dim]
         point = x.data[0]
+        off_point = (new_x != point) & new_x.notnull()
+        if kwargs.get("bounds_error") and bool(off_point.any()):
+            raise ValueError(
+                f"A new coordinate of {dim!r} is out of the interpolation "
+                f"range, which is the single point {x.values[0]}."
+            )
         if not extrapolate:
-            off_point = (new_x != point) & new_x.notnull()
-            if kwargs.get("bounds_error") and bool(off_point.any()):
-                raise ValueError(
-                    f"A new coordinate of {dim!r} is out of the interpolation "
-                    f"range, which is the single point {x.values[0]}."
-                )
             fill = below_fill.where(new_x < point, above_fill)
             result = result.where(new_x == point, fill)
         result = result.where(new_x.notnull())
@@ -728,6 +731,12 @@ def interp(
     ):
         # interpn extrapolates paired targets, which already repeats a single point
         paired = [g for g in decompose_interp(indexes_coords) if len(g) > 1]
+        # but older scipy gives NaN for linear when every paired dimension has one point
+        constant = [dim for g in paired if all(d in single for d in g) for dim in g]
+        if constant:
+            return _interp_single_point(
+                var, indexes_coords, constant, method, kwargs, extrapolate=True
+            )
         single = [dim for dim in single if not any(dim in g for g in paired)]
     if single:
         return _interp_single_point(var, indexes_coords, single, method, kwargs)
