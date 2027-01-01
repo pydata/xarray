@@ -125,11 +125,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- Assigning a :py:class:`DataArray` to a :py:class:`Dataset` now also aligns it by
-  label along a ``MultiIndex`` and along indexes of non-dimension coordinates,
-  instead of silently ignoring these indexes. Conflicting indexes raise an
-  ``AlignmentError`` (:issue:`7921`, :pull:`12040`).
-  By `Samarth Sharma <https://github.com/samarth-7-cpu>`_.
+- Names that are falsy, such as ``0`` or ``""``, are no longer treated as missing by
+  :py:meth:`DataArray.groupby`, the plotting methods, the Arrow export of
+  :py:class:`DataArray` and for the levels of a ``MultiIndex`` (:pull:`12237`).
+  By `Keerthana Mididoddi <https://github.com/keerthanam4>`_.
 - Aligning objects that have a ``MultiIndex`` with the same labels but different
   level names raises an ``AlignmentError`` again, instead of mixing the levels of
   both (regression in v2026.09.0).
@@ -162,6 +161,10 @@ Bug Fixes
   NaN where the window is not filled, like the other backends
   (:pull:`11977`).
   By `sohailshk <https://github.com/sohailshk>`_.
+- Support ``fill_value="extrapolate"`` in multidimensional interpolation with
+  :py:meth:`DataArray.interp` and :py:meth:`Dataset.interp`, including mixed
+  1-D and N-D interpolation stages (:issue:`9261`, :pull:`12020`).
+  By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
@@ -179,6 +182,11 @@ Bug Fixes
   reducing over all dimensions and there are fewer than ``min_count`` valid values,
   instead of ignoring ``min_count`` (:pull:`11998`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- Assigning a :py:class:`DataArray` to a :py:class:`Dataset` now also aligns it by
+  label along a ``MultiIndex`` and along indexes of non-dimension coordinates,
+  instead of silently ignoring these indexes. Conflicting indexes raise an
+  ``AlignmentError`` (:issue:`7921`, :pull:`12040`).
+  By `Samarth Sharma <https://github.com/samarth-7-cpu>`_.
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
 - :py:meth:`DataArray.median` and :py:meth:`Dataset.median` no longer raise on
@@ -410,6 +418,18 @@ Bug Fixes
   :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
   when grouping by a chunked array (:issue:`12152`, :pull:`12153`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Fix ``OverflowError`` when displaying a ``timedelta64`` array whose values are
+  outside the range of ``timedelta64[ns]``, e.g. a ``timedelta64[s]``
+  coordinate spanning more than ~292 years. The repr used to cast to
+  ``timedelta64[ns]`` to split values into a day and a time part, which overflowed
+  for values that are valid in a coarser unit (:issue:`11630`).
+  By `ANIRUDDHA ADAK <https://github.com/aniruddhaadak80>`_.
+- Fix :py:attr:`~xarray.core.accessor_dt.DatetimeAccessor.isocalendar` for dask
+  arrays whose chunks don't all have the same size (:pull:`12218`).
+  By `Ishan Shaurya Jaiswal <https://github.com/no-hup>`_.
+- Fix decoding empty time arrays with non-standard calendars such as ``noleap``
+  and ``360_day`` (:pull:`12244`).
+  By `Ishan Shaurya Jaiswal <https://github.com/no-hup>`_.
 
 
 Documentation
@@ -454,6 +474,11 @@ Performance
   that is lazily loaded from a file (not loaded into memory nor chunked) much
   slower and use much more memory (:issue:`12136`, :pull:`12140`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:func:`date_range` with ``use_cftime=True`` and ``periods`` now applies
+  ``inclusive`` to the bound that was not given, like :py:func:`pandas.date_range`.
+  Previously ``inclusive="left"`` or ``"neither"`` kept the last date, and
+  ``periods=1`` with ``inclusive="neither"`` raised an ``IndexError`` (:pull:`12063`).
+  By `akashdeep <https://github.com/akashdeep62992-star>`_.
 
 
 Internal Changes
