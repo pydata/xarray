@@ -256,6 +256,14 @@ Bug Fixes
   drop the timezone; they return timezone-aware ``Timestamp`` objects, like
   ``.to_numpy()`` (:issue:`12030`, :pull:`12037`).
   By `Lucas Mateo Tabares Franco <https://github.com/iglm>`_.
+- Comparing attributes containing nested dictionaries of NumPy arrays no longer
+  raises ``ValueError`` in :py:meth:`DataArray.identical`,
+  :py:meth:`Dataset.identical`, and :py:func:`~xarray.testing.assert_identical`,
+  and preserves attributes when merging with ``combine_attrs="drop_conflicts"``
+  or ``combine_attrs="no_conflicts"``. A list is no longer considered equal to a
+  dict or string with the same elements, and comparing it with e.g. a number no
+  longer raises ``TypeError`` (:issue:`11777`, :pull:`11782`).
+  By `Soham Mitra <https://github.com/SohamXYZDev>`_.
 - String accessor methods on dask arrays no longer truncate their results to a
   single character or to the width of the first chunk. With dask, their string
   results are now variable-width ``StringDType`` strings (objects for bytes),
