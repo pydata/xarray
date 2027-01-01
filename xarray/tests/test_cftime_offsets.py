@@ -39,6 +39,7 @@ from xarray.tests import (
     _CFTIME_CALENDARS,
     requires_cftime,
     requires_pandas_3,
+    requires_pandas_3_1,
 )
 
 cftime = pytest.importorskip("cftime")
@@ -1540,18 +1541,22 @@ def test_as_timedelta_not_implemented_error():
     [
         dict(start="2000-01-01", periods=4, freq="D"),
         dict(end="2000-01-06", periods=4, freq="D"),
+        dict(end="2000-04-15", periods=3, freq="MS"),
+        dict(end="2000-04-15", periods=1, freq="MS"),
+        dict(end="2000-04-15", periods=3, freq="-1MS"),
         dict(start="2000-01-01", periods=4, freq="-1D"),
         dict(start="2000-01-31", periods=3, freq="2ME"),
         dict(start="2000-01-01", periods=1, freq="D"),
     ],
 )
-@requires_pandas_3
+@requires_pandas_3_1
 def test_cftime_range_inclusive_with_periods(
     kwargs: dict[str, Any], inclusive: InclusiveOptions
 ) -> None:
     # With periods, a bound that is not given is the first or last generated
     # date, as in pandas.date_range. Older pandas versions only applied
-    # inclusive to a given start or end, so compare with pandas >= 3 only.
+    # inclusive to a given start or end, and returned too few dates if end is not
+    # on the frequency, so compare with pandas >= 3.1 only.
     result = date_range(**kwargs, inclusive=inclusive, use_cftime=True)
     expected = pd.date_range(**kwargs, inclusive=inclusive)
     assert result.to_datetimeindex(time_unit="us").equals(expected)
