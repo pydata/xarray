@@ -125,6 +125,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.rank` and :py:meth:`Dataset.rank` now preserve missing
+  values when ranking datetime, timedelta and complex data. Previously, missing values
+  were incorrectly assigned a rank (:pull:`12144`).
+  By `Mallipeddi Bhavagna Sai <https://github.com/MBS-V>`_.
 - Names that are falsy, such as ``0`` or ``""``, are no longer treated as missing by
   :py:meth:`DataArray.groupby`, the plotting methods, the Arrow export of
   :py:class:`DataArray` and for the levels of a ``MultiIndex`` (:pull:`12237`).
