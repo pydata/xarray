@@ -125,6 +125,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Preserve indexed coordinates whose name differs from their dimension as
+  columns in :py:meth:`Dataset.to_dataframe` (:issue:`10851`).
+  By `Yuvraj Lamba <https://github.com/uvcode01-max>`_.
 - :py:meth:`DataArray.rank` and :py:meth:`Dataset.rank` now preserve missing
   values when ranking datetime, timedelta and complex data. Previously, missing values
   were incorrectly assigned a rank (:pull:`12144`).
