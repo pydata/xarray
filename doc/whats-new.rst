@@ -125,6 +125,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`Dataset.to_zarr` and :py:meth:`DataArray.to_zarr` now resolve
+  Zarr v3 ``shards="auto"`` before ``safe_chunks`` and ``align_chunks``
+  checks, preventing silent data corruption from overlapping Dask writes
+  (:issue:`11674`).
+  By `ghanashyam03 <https://github.com/ghanashyam03>`_.
 - Aligning objects that have a ``MultiIndex`` with the same labels but different
   level names raises an ``AlignmentError`` again, instead of mixing the levels of
   both (regression in v2026.09.0).

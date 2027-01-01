@@ -594,6 +594,26 @@ def extract_zarr_variable_encoding(
     return encoding
 
 
+def _resolve_auto_shards(
+    *, shape: tuple[int, ...], dtype: Any, chunks: Any
+) -> tuple[int, ...] | None:
+    """Resolve Zarr v3 ``shards="auto"`` to concrete shard dimensions."""
+    import zarr
+
+    if coding.strings.check_vlen_dtype(dtype) is str:
+        dtype = str
+
+    tmp_array = zarr.create_array(
+        {},
+        shape=shape,
+        dtype=dtype,
+        chunks=chunks,
+        shards="auto",
+        zarr_format=3,
+    )
+    return tmp_array.shards
+
+
 # Function below is copied from conventions.encode_cf_variable.
 # The only change is to raise an error for object dtypes.
 def encode_zarr_variable(
@@ -1348,6 +1368,15 @@ class ZarrStore(AbstractWritableDataStore):
             if self._mode != "w" and name in existing_keys:
                 # existing variable
                 zarr_array = self._open_existing_array(name=name)
+                if encoding.get("shards") == "auto":
+                    try:
+                        existing_shards = zarr_array.shards
+                    except NotImplementedError:
+                        existing_shards = None
+                    if existing_shards is not None:
+                        encoding["shards"] = existing_shards
+                    else:
+                        encoding.pop("shards", None)
                 if self._append_dim is not None and self._append_dim in dims:
                     # resize existing variable
                     append_axis = dims.index(self._append_dim)
@@ -1364,6 +1393,21 @@ class ZarrStore(AbstractWritableDataStore):
                     zarr_array.resize(new_shape)
 
                 zarr_shape = zarr_array.shape
+            elif (
+                is_zarr_v3_format
+                and v.chunks is not None
+                and (self._align_chunks or self._safe_chunks)
+                and encoding.get("shards") == "auto"
+            ):
+                resolved_shards = _resolve_auto_shards(
+                    shape=v.shape,
+                    dtype=dtype,
+                    chunks=encoding["chunks"],
+                )
+                if resolved_shards is not None:
+                    encoding["shards"] = resolved_shards
+                else:
+                    encoding.pop("shards", None)
             region = tuple(write_region[dim] for dim in dims)
 
             # When shards are specified, dask chunks must align with shard boundaries
