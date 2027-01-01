@@ -52,15 +52,14 @@ def make_tree_dict(shape: str, size: int) -> dict[str, xr.Dataset]:
         raise ValueError(shape)
 
 
-# Keep the "deep" size small: copying a deep tree was exponential in its depth
-# before GH9511, so larger sizes would effectively hang when benchmarking
-# older commits.
+# Limit the depth of both chains and balanced trees so copies on older
+# commits (exponential in depth before GH9511) fit within the ASV timeout.
 COPY_CASES = [
     ("flat", 100),
     ("flat", 1000),
     ("deep", 15),
+    ("balanced", 6),
     ("balanced", 8),
-    ("balanced", 10),
 ]
 
 
