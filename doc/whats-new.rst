@@ -139,6 +139,12 @@ Bug Fixes
   warnings (such as Zarr's object-dtype warning) report the variable name
   instead of ``None`` (:pull:`11669`).
   By `Abhisek Behera <https://github.com/abhisek343>`_.
+- Non-integer windows passed to :py:meth:`DataArray.rolling` or
+  :py:meth:`Dataset.rolling` now raise a ``TypeError`` that names the dimension
+  and explains that a window is a number of steps, instead of an unrelated error
+  from the comparison with zero or from the array backend. Time-based windows
+  such as ``rolling(time="1D")`` are not supported (:pull:`12190`).
+  By `Simranjeet Singh <https://github.com/thesimranjeet>`_.
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
