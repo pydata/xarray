@@ -418,14 +418,17 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
             v = u * nw - h + 1
             w = np.diff(v)
 
-            # Apply the weights. A zero weight must not turn an infinite sample
-            # into NaN (inf * 0 is NaN), which would make the whole quantile NaN
-            # (GH12184). Zero-weight samples contribute nothing, so they are
-            # zeroed out after the multiplication; this keeps the dtype that
-            # numpy picks for data * w, including timedelta and integer data.
-            weighted = data * w
-            if np.issubdtype(np.asarray(data).dtype, np.inexact):
-                weighted = np.where(w != 0, weighted, 0)
+            # Apply the weights. Multiplying an infinite sample by a zero weight
+            # gives NaN and would turn the whole quantile into NaN (GH12184), so
+            # for inexact data the multiplication skips zero-weight samples
+            # instead of ever computing inf * 0. Integer and timedelta data
+            # cannot hold infinities and keep the plain product, so numpy's
+            # dtype choice for data * w is unchanged there.
+            if np.issubdtype(data.dtype, np.inexact):
+                weighted = np.zeros_like(data, dtype=np.result_type(data.dtype, w.dtype))
+                np.multiply(data, w, out=weighted, where=w != 0)
+            else:
+                weighted = data * w
             return weighted.sum(axis=1)
 
         if skipna is None and da.dtype.kind in "cfO":
