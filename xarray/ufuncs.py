@@ -4,14 +4,17 @@ from typing import override
 
 import textwrap
 from abc import ABC, abstractmethod
+from types import ModuleType
+from typing import Any
 
 import numpy as np
 
 import xarray as xr
 from xarray.core.groupby import GroupBy
+from xarray.namedarray.pycompat import array_type
 
 
-def _walk_array_namespaces(obj, namespaces):
+def _walk_array_namespaces(obj: Any, namespaces: set[ModuleType]) -> set[ModuleType]:
     if isinstance(obj, xr.DataTree):
         for node in obj.subtree:
             _walk_array_namespaces(node.dataset, namespaces)
@@ -22,7 +25,8 @@ def _walk_array_namespaces(obj, namespaces):
         _walk_array_namespaces(next(iter(obj))[1], namespaces)
     elif isinstance(obj, xr.DataArray | xr.Variable):
         _walk_array_namespaces(obj.data, namespaces)
-    else:
+    elif not isinstance(obj, array_type("dask")):
+        # dask.array lacks some ufuncs, but numpy's ufuncs dispatch to dask
         namespace = getattr(obj, "__array_namespace__", None)
         if namespace is not None:
             namespaces.add(namespace())

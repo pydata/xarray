@@ -296,6 +296,23 @@ class TestXarrayUfuncs:
             actual = xu.sin(x)
             assert isinstance(actual.data._meta, DuckArray)
 
+    @requires_dask
+    @pytest.mark.parametrize("name", ["conjugate", "gcd", "heaviside"])
+    def test_ufunc_missing_in_dask(
+        self, name: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import dask.array as da
+
+        # only newer versions of dask define __array_namespace__
+        monkeypatch.setattr(
+            da.Array, "__array_namespace__", lambda self: da, raising=False
+        )
+        func = getattr(xu, name)
+        args = [self.x] if name == "conjugate" else [self.x, self.x]
+        actual = func(*[arg.chunk() for arg in args])
+        assert isinstance(actual.data, da.Array)
+        assert_identical(actual, func(*args))
+
     def test_ufunc_mixed_arrays_compatible(self):
         actual = xu.add(self.xd, self.x)
         assert isinstance(actual.data, DuckArray)
