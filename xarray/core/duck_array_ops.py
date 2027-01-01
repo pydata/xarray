@@ -550,6 +550,20 @@ def _create_nan_agg_method(name, coerce_strings=False, invariant_0d=False):
 
             xp = get_array_namespace(values)
             func = getattr(xp, name)
+            if name in ["std", "var"] and "ddof" in kwargs:
+                # The Array API spells ``ddof`` as ``correction``. NumPy,
+                # Dask and CuPy use ``ddof``, so only rename it for other
+                # array API namespaces (e.g. array-api-strict, sparse,
+                # cubed, PyTorch and JAX). NumPy-backed duck arrays such
+                # as Dask, masked and pint arrays resolve to the NumPy
+                # namespace above, but check for Dask explicitly in case
+                # it exposes its own namespace in the future.
+                if (
+                    xp is not np
+                    and not is_duck_dask_array(values)
+                    and getattr(xp, "__name__", None) != "cupy"
+                ):
+                    kwargs["correction"] = kwargs.pop("ddof")
 
         try:
             with warnings.catch_warnings():

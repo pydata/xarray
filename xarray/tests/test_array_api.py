@@ -61,6 +61,20 @@ def test_aggregation_skipna(arrays) -> None:
     assert_equal(actual_np, expected)
 
 
+@pytest.mark.parametrize("method", ["std", "var"])
+@pytest.mark.parametrize("ddof", [0, 1])
+def test_std_var_skipna_false(
+    arrays: tuple[xr.DataArray, xr.DataArray], method: str, ddof: int
+) -> None:
+    # The Array API spells ``ddof`` as ``correction`` (GH7243).
+    np_arr, xp_arr = arrays
+    expected = getattr(np_arr, method)("x", skipna=False, ddof=ddof)
+    actual = getattr(xp_arr, method)("x", skipna=False, ddof=ddof)
+    assert isinstance(actual.data, Array)
+    actual_np = actual.copy(data=np.asarray(actual.data))
+    assert_equal(actual_np, expected)
+
+
 # casting nan warns
 @pytest.mark.filterwarnings("ignore:invalid value encountered in cast")
 def test_astype(arrays) -> None:

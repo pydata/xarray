@@ -125,6 +125,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.std` and :py:meth:`DataArray.var` with ``skipna=False``
+  now work on Array API arrays, instead of raising ``TypeError`` because the
+  Array API spells ``ddof`` as ``correction`` (:issue:`7243`).
+  By `Akash Kumar <https://github.com/beyond-akash>`_.
 - Aligning objects that have a ``MultiIndex`` with the same labels but different
   level names raises an ``AlignmentError`` again, instead of mixing the levels of
   both (regression in v2026.09.0).
