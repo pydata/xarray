@@ -1295,7 +1295,7 @@ def _infer_meta_data(ds, x, y, hue, hue_style, add_guide, funcname):
     if hue is not None and hue not in dvars:
         raise ValueError(f"Expected 'hue' {error_msg}. Received {hue} instead.")
 
-    if hue:
+    if hue is not None:
         hue_is_numeric = _is_numeric(ds[hue].values)
 
         if hue_style is None:
@@ -1320,7 +1320,7 @@ def _infer_meta_data(ds, x, y, hue, hue_style, add_guide, funcname):
 
     if (add_guide or add_guide is None) and funcname == "quiver":
         add_quiverkey = True
-        if hue:
+        if hue is not None:
             add_colorbar = True
             if not hue_style:
                 hue_style = "continuous"
@@ -1332,7 +1332,11 @@ def _infer_meta_data(ds, x, y, hue, hue_style, add_guide, funcname):
     else:
         add_quiverkey = False
 
-    if (add_guide or add_guide is None) and funcname == "streamplot" and hue:
+    if (
+        (add_guide or add_guide is None)
+        and funcname == "streamplot"
+        and hue is not None
+    ):
         add_colorbar = True
         if not hue_style:
             hue_style = "continuous"
@@ -1345,7 +1349,7 @@ def _infer_meta_data(ds, x, y, hue, hue_style, add_guide, funcname):
     if hue_style is not None and hue_style not in ["discrete", "continuous"]:
         raise ValueError("hue_style must be either None, 'discrete' or 'continuous'.")
 
-    if hue:
+    if hue is not None:
         hue_label = label_from_attrs(ds[hue])
         hue = ds[hue]
     else:
