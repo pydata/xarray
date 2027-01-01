@@ -125,6 +125,10 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Names that are falsy, such as ``0`` or ``""``, are no longer treated as missing by
+  :py:meth:`DataArray.groupby`, the plotting methods, the Arrow export of
+  :py:class:`DataArray` and for the levels of a ``MultiIndex`` (:pull:`12237`).
+  By `Keerthana Mididoddi <https://github.com/keerthanam4>`_.
 - Aligning objects that have a ``MultiIndex`` with the same labels but different
   level names raises an ``AlignmentError`` again, instead of mixing the levels of
   both (regression in v2026.09.0).
