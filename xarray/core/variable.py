@@ -2311,6 +2311,12 @@ class Variable(
         xp = duck_array_ops.get_array_namespace(self.data)
 
         def _wrapper(npa, **kwargs):
+            if npa.size == 0:
+                # NumPy raises, or drops the quantile axis, for an empty array.
+                # Return NaN in the expected shape, as other reductions do.
+                reduced = npa.shape[: npa.ndim - len(kwargs["axis"])]
+                return xp.full(reduced + (len(kwargs["q"]),), np.nan)
+
             # move quantile axis to end. required for apply_ufunc
             with warnings.catch_warnings():
                 warnings.filterwarnings(
