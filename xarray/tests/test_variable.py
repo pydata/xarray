@@ -2674,10 +2674,14 @@ class TestIndexVariable(VariableSubclassobjects):
             ds = Dataset(coords={"x": midx})
         assert ds.one.variable.to_index().equals(midx.get_level_values("one"))
 
-    def test_multiindex_default_level_names(self):
+    def test_multiindex_default_level_names(self) -> None:
         midx = pd.MultiIndex.from_product([["a", "b"], [1, 2]])
         v = IndexVariable(["x"], midx, {"foo": "bar"})
         assert v.to_index().names == ("x_level_0", "x_level_1")
+
+        midx_zero = pd.MultiIndex.from_product([["a", "b"], [1, 2]], names=[0, None])
+        v_zero = IndexVariable(["x"], midx_zero)
+        assert v_zero.to_index().names == (0, "x_level_1")
 
     def test_data(self):  # type: ignore[override]
         x = IndexVariable("x", np.arange(3.0))

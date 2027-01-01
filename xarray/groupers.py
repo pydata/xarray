@@ -271,7 +271,7 @@ class UniqueGrouper(Grouper):
             codes=codes,
             full_index=pd.Index(self.labels),  # type: ignore[arg-type]
             unique_coord=Variable(
-                dims=codes.name,
+                dims=(codes.name,),
                 data=self.labels,
                 attrs=self.group.attrs,
             ),
@@ -287,7 +287,7 @@ class UniqueGrouper(Grouper):
             )
         codes = self.group.copy(data=codes_.reshape(self.group.shape), deep=False)
         unique_coord = Variable(
-            dims=codes.name, data=unique_values, attrs=self.group.attrs
+            dims=(codes.name,), data=unique_values, attrs=self.group.attrs
         )
         full_index = (
             unique_values
