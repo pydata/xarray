@@ -455,6 +455,35 @@ class ZarrBase(CFEncodedBase):
             pass
 
     @requires_dask
+    @skip_if_zarr_format_2("sharding requires zarr v3 format")
+    @pytest.mark.filterwarnings(
+        "ignore:Automatic shard shape inference is experimental"
+    )
+    def test_shard_auto_encoding_with_dask(self) -> None:
+        # Resolve shards="auto" before align_chunks / safe_chunks checks so
+        # overlapping dask chunks cannot silently corrupt sharded writes.
+        # See https://github.com/pydata/xarray/issues/11674
+        ds = xr.DataArray(
+            np.arange(1, 11, dtype="float32"), dims="x", name="var1"
+        ).to_dataset()
+
+        ds_overlap = ds.chunk({"x": 5})
+        ds_overlap["var1"].encoding = {"chunks": 1, "shards": "auto"}
+
+        with self.create_zarr_target() as target:
+            with pytest.raises(ValueError, match=r"would overlap"):
+                self.save(ds_overlap, target)
+            assert list(zarr.open_group(target, mode="a").array_keys()) == []
+
+        with self.roundtrip(ds_overlap, save_kwargs={"align_chunks": True}) as actual:
+            assert_identical(ds, actual)
+
+        ds_aligned = ds.chunk({"x": -1})
+        ds_aligned["var1"].encoding = {"chunks": 1, "shards": "auto"}
+        with self.roundtrip(ds_aligned) as actual:
+            assert_identical(ds, actual)
+
+    @requires_dask
     @pytest.mark.skipif(
         ON_WINDOWS,
         reason="Very flaky on Windows CI. Can re-enable assuming it starts consistently passing.",
