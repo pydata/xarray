@@ -425,7 +425,7 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
             # cannot hold infinities and keep the plain product, so numpy's
             # dtype choice for data * w is unchanged there.
             if np.issubdtype(data.dtype, np.inexact):
-                weighted = np.zeros_like(data, dtype=np.result_type(data.dtype, w.dtype))
+                weighted = np.zeros(w.shape, dtype=np.result_type(data.dtype, w.dtype))
                 np.multiply(data, w, out=weighted, where=w != 0)
             else:
                 weighted = data * w
