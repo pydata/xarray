@@ -3148,11 +3148,22 @@ class TestDataArray:
         assert_identical(expected, actual)
 
     def test_drop_multiindex_level(self) -> None:
-        # GH6505
-        expected = self.mda.drop_vars(["x", "level_1", "level_2"])
-        with pytest.warns(FutureWarning):
-            actual = self.mda.drop_vars("level_1")
-        assert_identical(expected, actual)
+        # GH6505 / GH6592 / GH11721
+        with pytest.raises(
+            ValueError,
+            match=r"cannot remove coordinate\(s\) 'level_1', which would corrupt the following index",
+        ):
+            self.mda.drop_vars("level_1")
+        with pytest.raises(
+            ValueError,
+            match=r"cannot remove coordinate\(s\) 'x', which would corrupt the following index",
+        ):
+            self.mda.drop_vars("x")
+        with pytest.raises(
+            ValueError,
+            match=r"cannot remove coordinate\(s\) .*, which would corrupt the following index",
+        ):
+            self.mda.drop_vars(["x", "level_1"])
 
     def test_drop_all_multiindex_levels(self) -> None:
         dim_levels = ["x", "level_1", "level_2"]
