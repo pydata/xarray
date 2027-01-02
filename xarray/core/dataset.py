@@ -3717,9 +3717,19 @@ class Dataset(
                 sparse=aligner.sparse,
             )
             new_variables.update(reindexed_vars)
-            new_coord_names = self._coord_names | set(new_indexes)
+            # Preserve the original variable and index order before appending any
+            # newly added index coordinates.
+            ordered_variables = {
+                k: new_variables[k] for k in self._variables if k in new_variables
+            }
+            ordered_variables.update(new_variables)
+            ordered_indexes = {
+                k: new_indexes[k] for k in self._indexes if k in new_indexes
+            }
+            ordered_indexes.update(new_indexes)
+            new_coord_names = self._coord_names | set(ordered_indexes)
             reindexed = self._replace_with_new_dims(
-                new_variables, new_coord_names, indexes=new_indexes
+                ordered_variables, new_coord_names, indexes=ordered_indexes
             )
 
         reindexed.encoding = self.encoding

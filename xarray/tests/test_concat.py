@@ -1496,6 +1496,35 @@ def test_concat_preserve_coordinate_order() -> None:
         assert_identical(actual.coords[act], expected.coords[exp])
 
 
+def test_concat_preserve_coordinate_order_when_reindexing() -> None:
+    # regression test for https://github.com/pydata/xarray/issues/9777
+    ds1 = Dataset(
+        {"v": (("date", "c", "d"), np.arange(4).reshape(1, 2, 2))},
+        coords={"date": [1], "c": [1, 2], "d": [3, 4]},
+    )
+    ds2 = Dataset(
+        {"v": (("date", "c", "d"), np.arange(4).reshape(1, 2, 2))},
+        coords={"date": [2], "c": [1, 3], "d": [3, 4]},
+    )
+
+    actual = concat([ds1, ds2], dim="date", join="outer")
+    assert list(actual.dims) == ["date", "c", "d"]
+    assert list(actual.coords) == ["date", "c", "d"]
+
+    # Differing input coordinate orders should preserve the first dataset's order
+    ds2_reordered = Dataset(
+        {"v": (("date", "c", "d"), np.arange(4).reshape(1, 2, 2))},
+        coords={"d": [3, 4], "c": [1, 3], "date": [2]},
+    )
+    actual_reordered = concat([ds1, ds2_reordered], dim="date", join="outer")
+    assert list(actual_reordered.dims) == ["date", "c", "d"]
+    assert list(actual_reordered.coords) == ["date", "c", "d"]
+
+    # DataArray concat should also preserve coordinate order
+    actual_da = concat([ds1["v"], ds2["v"]], dim="date", join="outer")
+    assert list(actual_da.coords) == ["date", "c", "d"]
+
+
 def test_concat_typing_check() -> None:
     ds = Dataset({"foo": 1}, {"bar": 2})
     da = Dataset({"foo": 3}, {"bar": 4}).to_dataarray(dim="foo")
