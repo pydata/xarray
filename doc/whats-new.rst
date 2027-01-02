@@ -127,7 +127,7 @@ Bug Fixes
 ~~~~~~~~~
 - :py:meth:`DataArray.str.split` and :py:meth:`DataArray.str.rsplit` no longer leave
   surrounding whitespace in the results when splitting on whitespace into a new dimension,
-  unless ``maxsplit`` stops the split early.
+  unless ``maxsplit`` stops the split early (:pull:`12261`).
 - Fix the degrees-of-freedom adjustment in :py:func:`cov` when weights
   cover only a subset of the data coordinates (:issue:`12232`).
   By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
