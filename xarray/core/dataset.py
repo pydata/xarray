@@ -2943,6 +2943,16 @@ class Dataset(
         method, except this method does not require knowing the order of
         each array's dimensions.
 
+        .. warning::
+
+          Do not try to assign values when using ``isel``::
+
+            ds = xr.Dataset({"a": ("x", [0, 1, 2, 3])})
+            # DO NOT do this; chained indexing with .isel fails silently
+            ds.isel(x=[0, 1, 2])[dict(x=1)] = -1
+            # Instead, assign directly using dictionary indexing
+            ds[dict(x=1)] = -1
+
         Parameters
         ----------
         indexers : dict, optional
@@ -3169,6 +3179,18 @@ class Dataset(
         (e.g., '2000-01' to select all values in January 2000). It also means
         that slices are treated as inclusive of both the start and stop values,
         unlike normal Python indexing.
+
+        .. warning::
+
+          Do not try to assign values when using ``sel``::
+
+            ds = xr.Dataset(
+                {"a": ("x", [0, 1, 2, 3])}, coords={"x": ["a", "b", "c", "d"]}
+            )
+            # DO NOT do this; chained indexing with .sel fails silently
+            ds.sel(x=["a", "b", "c"]).loc[dict(x="b")] = -1
+            # Instead, assign directly using .loc
+            ds.loc[dict(x="b")] = -1
 
         Parameters
         ----------
