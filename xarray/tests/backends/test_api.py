@@ -1520,6 +1520,21 @@ class TestDask(DatasetIOBase):
             ) as actual:
                 assert_identical(expected, actual)
 
+    def test_open_multi_dataset_pandas_index(self) -> None:
+        # A bare pd.Index must be treated as a single concat_dim.
+        original = Dataset({"foo": ("x", [1.0, 2.0])})
+        dim = pd.Index([100, 150], name="baz")
+        expected = Dataset(
+            {"foo": (("baz", "x"), [[1.0, 2.0], [1.0, 2.0]])}, {"baz": [100, 150]}
+        )
+        with create_tmp_file() as tmp1, create_tmp_file() as tmp2:
+            original.to_netcdf(tmp1)
+            original.to_netcdf(tmp2)
+            with open_mfdataset(
+                [tmp1, tmp2], concat_dim=dim, data_vars="all", combine="nested"
+            ) as actual:
+                assert_identical(expected, actual)
+
     @requires_cftime
     def test_open_dataset_cftime_autochunk(self) -> None:
         """Test that auto-chunking works correctly with cftime datetime objects."""
