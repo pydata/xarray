@@ -3,6 +3,8 @@ from __future__ import annotations
 import functools
 import operator
 import pickle
+from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -1419,6 +1421,78 @@ def test_apply_dask_parallelized_errors() -> None:
             input_core_dims=[("y",)],
             output_core_dims=[("y",)],
         )
+
+
+@pytest.mark.parametrize(
+    "func, expected_ndim",
+    [
+        pytest.param(np.mean, 0, id="fewer-dims"),
+        pytest.param(lambda x: x[..., None], 2, id="more-dims"),
+    ],
+)
+def test_apply_dask_parallelized_unexpected_output_ndim(
+    use_dask: bool,
+    func: Callable[[Any], Any],
+    expected_ndim: int,
+) -> None:
+    # GH 6372: dask="parallelized" should report the same ndim mismatch error as numpy
+    ds = xr.Dataset({"value": (["x"], [1, 1, 2, 2, 2, 3, 3, 3, 3, 3])})
+    match = (
+        r"applied function returned data with an unexpected number of dimensions\. "
+        rf"Received {expected_ndim} dimension\(s\) but expected 1 dimensions "
+        r"with names \('x',\)"
+    )
+    if use_dask:
+        ds = ds.chunk(x=(2, 3, 5))
+        result = apply_ufunc(
+            func,
+            ds,
+            dask="parallelized",
+            output_dtypes=[float],
+        )
+        assert isinstance(result["value"].data, dask_array_type)
+        with pytest.raises(ValueError, match=match):
+            result.compute()
+    else:
+        with pytest.raises(ValueError, match=match):
+            apply_ufunc(
+                func,
+                ds,
+                dask="parallelized",
+                output_dtypes=[float],
+            )
+
+
+@requires_dask
+def test_apply_dask_parallelized_unexpected_output_ndim_inferred_dtype() -> None:
+    # GH 6372: without output_dtypes, dask dtype inference surfaces the ndim mismatch
+    ds = xr.Dataset({"value": (["x"], [1, 1, 2, 2, 2, 3, 3, 3, 3, 3])}).chunk(
+        x=(2, 3, 5)
+    )
+    with pytest.raises(
+        ValueError,
+        match=r"unexpected number of dimensions.*Received 0 dimension\(s\) but expected 1 dimensions with names \('x',\)",
+    ):
+        apply_ufunc(np.mean, ds, dask="parallelized")
+
+
+@requires_dask
+def test_apply_dask_parallelized_multi_output_unexpected_ndim() -> None:
+    ds = xr.Dataset({"value": (["x"], [1, 1, 2, 2, 2, 3, 3, 3, 3, 3])}).chunk(
+        x=(2, 3, 5)
+    )
+    _first, second = apply_ufunc(
+        lambda x: (x, np.mean(x)),
+        ds,
+        output_core_dims=[[], []],
+        dask="parallelized",
+        output_dtypes=[float, float],
+    )
+    with pytest.raises(
+        ValueError,
+        match=r"unexpected number of dimensions.*Received 0 dimension\(s\) but expected 1 dimensions with names \('x',\)",
+    ):
+        second.compute()
 
 
 # it's currently impossible to silence these warnings from inside dask.array:
