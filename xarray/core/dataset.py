@@ -10076,7 +10076,7 @@ class Dataset(
             )
         )
 
-    def argmin(self, dim: Hashable | None = None, **kwargs) -> Self:
+    def argmin(self, dim: Hashable, **kwargs) -> Self:
         """Return the indices of the minima of the member variables.
 
         If there are multiple minima, the indices of the first one found will be
@@ -10084,12 +10084,8 @@ class Dataset(
 
         Parameters
         ----------
-        dim : Hashable, optional
-            The dimension over which to find the minimum. By default, finds minimum over
-            all dimensions - for now returning an int for backward compatibility, but
-            this is deprecated, in future will be an error, since DataArray.argmin will
-            return a dict with indices for all dimensions, which does not make sense for
-            a Dataset.
+        dim : Hashable
+            The dimension over which to find the minimum.
         keep_attrs : bool, optional
             If True, the attributes (`attrs`) will be copied from the original
             object to the new one.  If False (default), the new object will be
@@ -10153,24 +10149,14 @@ class Dataset(
             student  (test) <U7 84B 'Charlie' 'Bob' 'Charlie'
         """
         if dim is None:
-            emit_user_level_warning(
-                "Once the behaviour of DataArray.argmin() and Variable.argmin() without "
-                "dim changes to return a dict of indices of each dimension, for "
-                "consistency it will be an error to call Dataset.argmin() with no argument,"
-                "since we don't return a dict of Datasets.",
-                FutureWarning,
+            raise ValueError(
+                "Must supply a single dimension name for 'dim' in Dataset.argmin()."
             )
-        if (
-            dim is None
-            or (not isinstance(dim, Sequence) and dim is not ...)
-            or isinstance(dim, str)
-        ):
+        if (not isinstance(dim, Sequence) and dim is not ...) or isinstance(dim, str):
             # Return int index if single dimension is passed, and is not part of a
             # sequence
             argmin_func = duck_array_ops.argmin
-            return self.reduce(
-                argmin_func, dim=None if dim is None else [dim], **kwargs
-            )
+            return self.reduce(argmin_func, dim=[dim], **kwargs)
         else:
             raise ValueError(
                 "When dim is a sequence or ..., DataArray.argmin() returns a dict. "
@@ -10178,7 +10164,7 @@ class Dataset(
                 "Dataset.argmin() with a sequence or ... for dim"
             )
 
-    def argmax(self, dim: Hashable | None = None, **kwargs) -> Self:
+    def argmax(self, dim: Hashable, **kwargs) -> Self:
         """Return the indices of the maxima of the member variables.
 
         If there are multiple maxima, the indices of the first one found will be
@@ -10186,12 +10172,8 @@ class Dataset(
 
         Parameters
         ----------
-        dim : str, optional
-            The dimension over which to find the maximum. By default, finds maximum over
-            all dimensions - for now returning an int for backward compatibility, but
-            this is deprecated, in future will be an error, since DataArray.argmax will
-            return a dict with indices for all dimensions, which does not make sense for
-            a Dataset.
+        dim : Hashable
+            The dimension over which to find the maximum.
         keep_attrs : bool, optional
             If True, the attributes (`attrs`) will be copied from the original
             object to the new one.  If False (default), the new object will be
@@ -10244,24 +10226,14 @@ class Dataset(
 
         """
         if dim is None:
-            emit_user_level_warning(
-                "Once the behaviour of DataArray.argmax() and Variable.argmax() without "
-                "dim changes to return a dict of indices of each dimension, for "
-                "consistency it will be an error to call Dataset.argmax() with no argument,"
-                "since we don't return a dict of Datasets.",
-                FutureWarning,
+            raise ValueError(
+                "Must supply a single dimension name for 'dim' in Dataset.argmax()."
             )
-        if (
-            dim is None
-            or (not isinstance(dim, Sequence) and dim is not ...)
-            or isinstance(dim, str)
-        ):
+        if (not isinstance(dim, Sequence) and dim is not ...) or isinstance(dim, str):
             # Return int index if single dimension is passed, and is not part of a
             # sequence
             argmax_func = duck_array_ops.argmax
-            return self.reduce(
-                argmax_func, dim=None if dim is None else [dim], **kwargs
-            )
+            return self.reduce(argmax_func, dim=[dim], **kwargs)
         else:
             raise ValueError(
                 "When dim is a sequence or ..., DataArray.argmax() returns a dict. "

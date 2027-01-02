@@ -7057,7 +7057,6 @@ class TestDataset:
         assert_equal(data1.mean(dim="dim1"), data2.mean(dim="dim1"))
         assert "var6" not in data1.mean(dim="dim2") and "var7" in data1.mean(dim="dim2")
 
-    @pytest.mark.filterwarnings("ignore:Once the behaviour of DataArray:FutureWarning")
     def test_reduce_strings(self) -> None:
         expected = Dataset({"x": "a"})
         ds = Dataset({"x": ("y", ["a", "b"])})
@@ -7070,11 +7069,11 @@ class TestDataset:
         assert_identical(expected, actual)
 
         expected = Dataset({"x": 0})
-        actual = ds.argmin()
+        actual = ds.argmin("y")
         assert_identical(expected, actual)
 
         expected = Dataset({"x": 1})
-        actual = ds.argmax()
+        actual = ds.argmax("y")
         assert_identical(expected, actual)
 
         expected = Dataset({"x": -10})
@@ -7147,16 +7146,25 @@ class TestDataset:
         for v in ds.data_vars.values():
             assert v.attrs == {}
 
-    @pytest.mark.filterwarnings("ignore:Once the behaviour of DataArray:FutureWarning")
     def test_reduce_argmin(self) -> None:
         # regression test for #205
         ds = Dataset({"a": ("x", [0, 1])})
         expected = Dataset({"a": ([], 0)})
-        actual = ds.argmin()
-        assert_identical(expected, actual)
-
         actual = ds.argmin("x")
         assert_identical(expected, actual)
+
+    @pytest.mark.parametrize("func", ["argmin", "argmax"])
+    def test_argminmax_without_dim_raises(self, func: str) -> None:
+        ds = Dataset({"a": ("x", [0, 1])})
+        with pytest.raises(TypeError, match="missing 1 required positional argument"):
+            getattr(ds, func)()
+        with pytest.raises(ValueError, match="Must supply a single dimension name"):
+            getattr(ds, func)(None)
+        with pytest.raises(ValueError, match="Must supply a single dimension name"):
+            getattr(ds, func)(dim=None)
+        for invalid_dim in (["x"], ("x",), ...):
+            with pytest.raises(ValueError, match="returns a dict"):
+                getattr(ds, func)(invalid_dim)
 
     def test_reduce_scalars(self) -> None:
         ds = Dataset({"x": ("a", [2, 2]), "y": 2, "z": ("b", [2])})

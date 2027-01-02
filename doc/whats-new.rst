@@ -45,6 +45,10 @@ New Features
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
+- Calling :py:meth:`Dataset.argmin` or :py:meth:`Dataset.argmax` without
+  ``dim`` (or with ``dim=None``), deprecated since v0.16.0, now raises an
+  error. Pass a single dimension name via ``dim`` instead (:issue:`11721`).
+  By `Shashank <https://github.com/shashank2401>`_.
 - Supplying chunks as a dimension-ordered tuple or list to
   :py:meth:`Dataset.chunk` or :py:meth:`DataArray.chunk`, deprecated since
   v2023.11.0, now raises a ``TypeError``. Use a dict with dimension names as
