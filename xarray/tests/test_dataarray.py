@@ -707,6 +707,17 @@ class TestDataArray:
         assert not expected.equals(actual)
         assert not expected.identical(actual)
 
+    def test_attrs_dict_with_array(self) -> None:
+        import numpy as np
+
+        da1 = DataArray([1, 2], dims="x", attrs={"a": {"b": np.array([1, 2])}})
+        da2 = DataArray([1, 2], dims="x", attrs={"a": {"b": np.array([1, 2])}})
+        assert da1.identical(da2)
+        assert da1.equals(da2)
+
+        da3 = DataArray([1, 2], dims="x", attrs={"a": {"b": np.array([3, 4])}})
+        assert not da1.identical(da3)
+
     def test_equals_failures(self) -> None:
         orig = DataArray(np.arange(5.0), {"a": 42}, dims="x")
         assert not orig.equals(np.arange(5))  # type: ignore[arg-type]
