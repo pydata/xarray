@@ -163,6 +163,10 @@ Bug Fixes
   ``Int64``, instead of raising ``TypeError`` or returning a broken index
   (:issue:`11300`).
   By `Master-Norna <https://github.com/Master-Norna>`_.
+- :py:meth:`Dataset.from_dataframe` and :py:meth:`DataArray.from_series` now
+  raise ``ValueError`` for missing labels in a pandas ``MultiIndex`` instead of
+  silently assigning values to the last coordinate (:pull:`12160`).
+  By `Valexander7 <https://github.com/Valexander7>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
