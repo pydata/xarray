@@ -12,7 +12,7 @@ from xarray.core.duck_array_ops import lazy_array_equiv
 from xarray.core.indexes import Index, PandasIndex
 from xarray.core.types import T_DataArray, T_Dataset, T_Variable
 from xarray.core.utils import emit_user_level_warning
-from xarray.core.variable import Variable, _as_shared_dtype
+from xarray.core.variable import Variable, _as_shared_dtype, _DecodedStringEncoding
 from xarray.core.variable import concat as concat_vars
 from xarray.structure.alignment import align, reindex_variables
 from xarray.structure.merge import (
@@ -602,6 +602,20 @@ def _parse_datasets(
     )
 
 
+def _update_string_encoding(result: Variable) -> None:
+    encoding = result.encoding
+    if not isinstance(encoding, _DecodedStringEncoding) or not encoding.inherited:
+        return
+    dtype = encoding.get("dtype")
+    if (
+        dtype is not None
+        and dtype.kind == result.dtype.kind
+        and dtype.itemsize < result.dtype.itemsize
+    ):
+        # The widened dtype is still inherited for subsequent concatenations.
+        dict.__setitem__(encoding, "dtype", result.dtype)
+
+
 def _dataset_concat(
     datasets: Iterable[T_Dataset],
     dim: Hashable | T_Variable | T_DataArray | pd.Index,
@@ -797,6 +811,7 @@ def _dataset_concat(
                 result_indexes.update(dict.fromkeys(idx_vars, combined_idx))
                 combined_idx_vars = combined_idx.create_variables(idx_vars)
                 for k, v in combined_idx_vars.items():
+                    _update_string_encoding(v)
                     v.attrs = merge_attrs(
                         [ds.variables[k].attrs for ds in datasets],
                         combine_attrs=combine_attrs,
@@ -825,6 +840,7 @@ def _dataset_concat(
                         dim_pos_indexers={dim_name: variable_reindexer},
                         fill_value=fill_value,
                     )[name]
+                _update_string_encoding(combined_var)
                 result_vars[name] = combined_var
 
         elif name in result_vars:

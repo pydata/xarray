@@ -1127,7 +1127,7 @@ class DataArray(
 
     @encoding.setter
     def encoding(self, value: Mapping[Any, Any]) -> None:
-        self.variable.encoding = dict(value)
+        self.variable.encoding = value
 
     def drop_encoding(self) -> Self:
         """Return a new DataArray without encoding on the array or any coords."""

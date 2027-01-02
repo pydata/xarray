@@ -16,7 +16,7 @@ from xarray.core.common import (
     contains_cftime_datetimes,
 )
 from xarray.core.utils import emit_user_level_warning
-from xarray.core.variable import IndexVariable, Variable
+from xarray.core.variable import IndexVariable, Variable, _DecodedStringEncoding
 from xarray.namedarray.utils import is_duck_array
 
 CF_RELATED_DATA = (
@@ -247,7 +247,10 @@ def decode_cf_variable(
 
     dimensions, data, attributes, encoding = variables.unpack_for_decoding(var)
 
-    encoding.setdefault("dtype", original_dtype)
+    if "dtype" not in encoding:
+        encoding["dtype"] = original_dtype
+        if original_dtype.kind in "SU" and "char_dim_name" not in encoding:
+            encoding = _DecodedStringEncoding(encoding)
 
     if (
         # we don't need to lazily index duck arrays
