@@ -2906,6 +2906,14 @@ def test_split_whitespace_dim(
     assert_equal(actual, expected_da)
 
 
+def test_split_whitespace_boundaries(dtype: type[np.str_ | np.bytes_]) -> None:
+    values = xr.DataArray([" a b "], dims="x").astype(dtype)
+    expected = xr.DataArray([["a", "b"]], dims=["x", "part"]).astype(dtype)
+
+    assert_equal(values.str.split(dim="part"), expected)
+    assert_equal(values.str.rsplit(dim="part"), expected)
+
+
 @pytest.mark.parametrize(
     ["func", "expected"],
     [

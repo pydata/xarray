@@ -2637,7 +2637,7 @@ class StringAccessor[T_DataArray: DataArray]:
         dtype = self._obj.dtype
 
         def _dosplit(mystr: str | bytes, sep: str | bytes | None) -> np.ndarray:
-            res = func(mystr, sep, nparts - 1)
+            res = func(mystr, sep, maxsplit)
             if len(res) < nparts:
                 pad = [""] * (nparts - len(res))
                 if pre:
