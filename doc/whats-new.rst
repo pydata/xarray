@@ -125,6 +125,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Writing a lazily loaded Zarr group back over itself with ``mode="w"`` in
+  :py:meth:`Dataset.to_zarr` and :py:meth:`DataTree.to_zarr` now raises a
+  ``ValueError``, instead of silently replacing the data with fill values. This
+  check does not cover dask-backed variables (:issue:`10487`).
+  By `Yug Bathla <https://github.com/yugbathla30>`_.
 - Fix the degrees-of-freedom adjustment in :py:func:`cov` when weights
   cover only a subset of the data coordinates (:issue:`12232`).
   By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.

@@ -1930,6 +1930,53 @@ def _iter_zarr_groups(root: ZarrGroup, parent: str = "/") -> Iterable[str]:
         yield from _iter_zarr_groups(group, parent=str(gpath))
 
 
+def _check_lazy_data_not_overwritten(
+    variables: Mapping[Any, Variable],
+    store: ZarrStoreLike | None,
+    group: str | None,
+    storage_options: dict[str, str] | None,
+) -> None:
+    """Raise if ``mode="w"`` would erase data that are yet to be read (GH10487)."""
+    sources: dict[Any, Any] = {}
+    for name, variable in variables.items():
+        array: Any = variable._data
+        while isinstance(array, indexing.ExplicitlyIndexed):
+            if isinstance(array, ZarrArrayWrapper):
+                sources[name] = array.get_array().store_path
+            array = getattr(array, "array", None)
+    if not sources:
+        return
+
+    import zarr
+    from zarr.storage import MemoryStore
+
+    kwargs, mapper = _get_mappers(storage_options=storage_options, store=store)
+    try:
+        target = zarr.open_group(
+            mapper, mode="r", path=group, use_consolidated=False, **kwargs
+        ).store_path
+    except (FileNotFoundError, ValueError):
+        return  # nothing comparable to erase, leave any error to the write
+
+    erased = []
+    for name, source in sources.items():
+        a, b = source.store, target.store
+        # MemoryStore.__eq__ compares contents, so compare the dicts by identity
+        if isinstance(a, MemoryStore) and isinstance(b, MemoryStore):
+            same = a._store_dict is b._store_dict
+        else:
+            same = a == b
+        if same and source.path.startswith(f"{target.path}/" if target.path else ""):
+            erased.append(name)
+
+    if erased:
+        raise ValueError(
+            f"cannot overwrite with mode='w': variables {sorted(erased, key=str)} "
+            "are lazily loaded from the Zarr group that would be erased before "
+            "they are read. Call .load() first, or write somewhere else."
+        )
+
+
 def _get_open_params(
     store,
     mode,

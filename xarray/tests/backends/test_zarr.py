@@ -2816,6 +2816,95 @@ def _write_encoded_times(store_path, values, units, zarr_format) -> None:
     )
 
 
+def _save_and_open(store: Any, **kwargs: Any) -> Dataset:
+    ds = Dataset({"c1": ("m", [1, 2, 3]), "c2": ("m", ["aa", "be", "cefe"])})
+    ds.to_zarr(store, consolidated=False, **kwargs)
+    return open_dataset(store, engine="zarr", consolidated=False, **kwargs)
+
+
+@requires_zarr
+def test_zarr_overwrite_lazy_source_same_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    ds = _save_and_open(tmp_path / "store.zarr")
+
+    # mode="w" erases the store before the lazy data are read (GH10487)
+    with pytest.raises(ValueError, match="lazily loaded from the Zarr group"):
+        ds.to_zarr("store.zarr", mode="w")
+
+    actual = open_dataset("store.zarr", engine="zarr", consolidated=False)
+    assert_identical(actual.load(), ds.load())
+
+
+@requires_zarr
+def test_zarr_overwrite_lazy_source_same_store_object() -> None:
+    store = KVStore()
+    ds = _save_and_open(store)
+
+    with pytest.raises(ValueError, match=re.escape("variables ['c1', 'c2']")):
+        ds.to_zarr(store, mode="w")
+
+
+@requires_zarr
+@pytest.mark.parametrize(
+    "source, target, erased",
+    [
+        ("a", "a", True),
+        ("a/b", "a", True),
+        ("a", None, True),
+        ("a", "a/b", False),
+        ("a", "c", False),
+        ("ab", "a", False),
+    ],
+)
+def test_zarr_overwrite_lazy_source_groups(
+    tmp_path: Path, source: str, target: str | None, erased: bool
+) -> None:
+    ds = _save_and_open(tmp_path / "store.zarr", group=source)
+
+    context = (
+        pytest.raises(ValueError, match="lazily loaded")
+        if erased
+        else contextlib.nullcontext()
+    )
+    with context:
+        ds.to_zarr(tmp_path / "store.zarr", group=target, mode="w", consolidated=False)
+
+
+@requires_zarr
+def test_zarr_overwrite_lazy_source_sliced_and_decoded(tmp_path: Path) -> None:
+    original = Dataset(
+        {"time": ("m", date_range("2000-01-01", periods=3)), "b": ("m", [True] * 3)}
+    )
+    original.to_zarr(tmp_path / "store.zarr")
+    ds = open_dataset(tmp_path / "store.zarr", engine="zarr").isel(m=[2, 0])
+
+    with pytest.raises(ValueError, match=re.escape("variables ['b', 'time']")):
+        ds.to_zarr(tmp_path / "store.zarr", mode="w")
+
+
+@requires_zarr
+def test_zarr_overwrite_loaded_source(tmp_path: Path) -> None:
+    ds = _save_and_open(tmp_path / "store.zarr").load()
+
+    ds.to_zarr(tmp_path / "store.zarr", mode="w")
+
+    assert_identical(open_dataset(tmp_path / "store.zarr", engine="zarr").load(), ds)
+
+
+@requires_zarr
+def test_zarr_overwrite_other_store_with_equal_contents() -> None:
+    source, target = KVStore(), KVStore()
+    ds = _save_and_open(source)
+    _save_and_open(target)
+
+    ds.to_zarr(target, mode="w")
+
+    actual = open_dataset(target, engine="zarr", consolidated=False)
+    assert_identical(actual.load(), ds.load())
+
+
 @requires_zarr
 @requires_dask
 @requires_cftime

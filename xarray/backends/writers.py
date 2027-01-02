@@ -20,6 +20,7 @@ from xarray.backends.api import (
 from xarray.backends.common import AbstractWritableDataStore, ArrayWriter, BytesIOProxy
 from xarray.backends.locks import get_dask_scheduler
 from xarray.backends.store import AbstractDataStore
+from xarray.backends.zarr import _check_lazy_data_not_overwritten
 from xarray.core.dataset import Dataset
 from xarray.core.datatree import DataTree
 from xarray.core.options import OPTIONS
@@ -755,6 +756,11 @@ def to_zarr(
     if encoding is None:
         encoding = {}
 
+    if mode == "w":
+        _check_lazy_data_not_overwritten(
+            dataset.variables, store, group, storage_options
+        )
+
     zstore = get_writable_zarr_store(
         store,
         mode=mode,
@@ -946,6 +952,14 @@ def _datatree_to_zarr(
         raise ValueError(
             f"unexpected encoding group name(s) provided: {set(encoding) - set(dt.groups)}"
         )
+
+    if mode == "w":
+        variables = {
+            f"{node.path.rstrip('/')}/{name}": variable
+            for node in dt.subtree
+            for name, variable in node.to_dataset(inherit=False).variables.items()
+        }
+        _check_lazy_data_not_overwritten(variables, store, group, storage_options)
 
     root_store = get_writable_zarr_store(
         store,
