@@ -1103,7 +1103,12 @@ with `mode='a'`.
 There are many different [options for compression and filtering possible with
 zarr](https://zarr.readthedocs.io/en/stable/user-guide/arrays.html#compressors).
 
-These options can be passed to the `to_zarr` method as variable encoding.
+Pass these options in each variable's `encoding` dictionary when calling
+`to_zarr`. For Zarr v3, use `serializer` to convert arrays to bytes and
+`compressors` to compress the resulting bytes. Use codec objects supported by
+zarr-python. Other Zarr v3 encoding options include `filters`, `shards`,
+`fill_value`, and `chunk_key_encoding`.
+
 For example:
 
 ```{code-cell}
