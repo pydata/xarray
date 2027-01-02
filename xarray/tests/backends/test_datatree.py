@@ -781,6 +781,17 @@ class TestZarrDatatreeIO:
         with open_datatree(filepath, engine="zarr") as roundtrip_dt:
             assert_equal(original_dt, roundtrip_dt)
 
+    def test_to_zarr_overwrite_lazy_source(self, tmp_path: Path, zarr_format) -> None:
+        filepath = tmp_path / "test.zarr"
+        original = DataTree.from_dict(
+            {"/": xr.Dataset({"a": ("x", [1, 2])}), "/child/b": ("y", [3, 4])}
+        )
+        original.to_zarr(filepath, zarr_format=zarr_format)
+
+        with open_datatree(filepath, engine="zarr") as dt:
+            with pytest.raises(ValueError, match=re.escape("['/a', '/child/b']")):
+                dt.to_zarr(filepath, mode="w", zarr_format=zarr_format)
+
     @pytest.mark.filterwarnings(
         "ignore:Numcodecs codecs are not in the Zarr version 3 specification"
     )
