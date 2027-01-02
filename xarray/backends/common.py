@@ -5,6 +5,7 @@ import logging
 import os
 import reprlib
 import sys
+import threading
 import time
 import traceback
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
@@ -444,6 +445,47 @@ type T_PathFileOrDataStore = (
 )
 
 
+def _unwrap_target(target: Any) -> Any:
+    """Restore the wrapped write target when pickled for out-of-process workers."""
+    return target
+
+
+class _WriteGate:
+    """Coordinate in-flight synchronous chunk writes with store cleanup."""
+
+    __slots__ = ("closed", "lock")
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.closed = False
+
+    def close(self) -> None:
+        with self.lock:
+            self.closed = True
+
+
+class _AbortableTarget:
+    """Target proxy that suppresses late chunk writes after sync(compute=True) exits."""
+
+    __slots__ = ("_gate", "_target")
+
+    def __init__(self, target: Any, gate: _WriteGate) -> None:
+        self._target = target
+        self._gate = gate
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        with self._gate.lock:
+            if self._gate.closed:
+                return
+            self._target[key] = value
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._target, name)
+
+    def __reduce__(self) -> tuple[Callable[[Any], Any], tuple[Any]]:
+        return (_unwrap_target, (self._target,))
+
+
 class ArrayWriter:
     __slots__ = ("lock", "regions", "sources", "targets")
 
@@ -474,15 +516,27 @@ class ArrayWriter:
             if chunkmanager_store_kwargs is None:
                 chunkmanager_store_kwargs = {}
 
-            delayed_store = chunkmanager.store(
-                self.sources,
-                self.targets,
-                lock=self.lock,
-                compute=compute,
-                flush=True,
-                regions=self.regions,
-                **chunkmanager_store_kwargs,
-            )
+            if compute:
+                gate = _WriteGate()
+                targets = [_AbortableTarget(target, gate) for target in self.targets]
+            else:
+                gate = None
+                targets = self.targets
+
+            try:
+                delayed_store = chunkmanager.store(
+                    self.sources,
+                    targets,
+                    lock=self.lock,
+                    compute=compute,
+                    flush=True,
+                    regions=self.regions,
+                    **chunkmanager_store_kwargs,
+                )
+            finally:
+                if gate is not None:
+                    gate.close()
+
             self.sources = []
             self.targets = []
             self.regions = []
