@@ -424,6 +424,12 @@ Bug Fixes
   when it is evicted from the file cache while dask reads other files, no longer
   raises a ``BufferError`` on free-threaded Python (:issue:`11710`, :pull:`12124`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`Dataset.interp` and :py:meth:`DataArray.interp` work along
+  dimensions with a single coordinate value: a new coordinate equal to it gets
+  the data there, and other new coordinates are out of range. Previously this
+  often returned NaN with a ``RuntimeWarning`` from SciPy, or raised a
+  ``ValueError`` (:issue:`10747`).
+  By `Vanshaj Poonia <https://github.com/VanshajPoonia>`_.
 - :py:meth:`DataArray.var` and :py:meth:`DataArray.std` on ``object`` arrays now
   give the right result when reducing the last axis of a 2-D array, return NaN when
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer

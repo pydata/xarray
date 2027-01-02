@@ -1494,3 +1494,255 @@ def test_interp_lazy_backend_array(method: InterpOptions) -> None:
     assert not any(
         isinstance(key, indexing.VectorizedIndexer) for key in backend_array.keys
     )
+
+
+@requires_scipy
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize("method", ["linear", "nearest", "cubic", "pchip"])
+def test_interp_single_point(method: InterpOptions, use_dask: bool) -> None:
+    # GH10747: the interpolants need two points or more along each dimension
+    da = xr.DataArray(
+        [[4.0, 7.0, 9.0, 12.0, 15.0]],
+        dims=("x", "y"),
+        coords={"x": [0.3], "y": [0, 1, 2, 3, 4]},
+    )
+    if use_dask:
+        da = da.chunk()
+
+    with raise_if_dask_computes():
+        actual = da.interp(x=[-1.0, 0.3, 0.8, np.nan], y=[1, 3], method=method)
+    expected = xr.DataArray(
+        [[np.nan, np.nan], [7.0, 12.0], [np.nan, np.nan], [np.nan, np.nan]],
+        dims=("x", "y"),
+        coords={"x": [-1.0, 0.3, 0.8, np.nan], "y": [1, 3]},
+    )
+    # cubic can be off by one ulp
+    assert_allclose(actual.compute(), expected)
+
+    # the dimension order of the data is kept
+    actual = da.transpose().interp(x=[0.3], y=[1, 3], method=method)
+    assert_allclose(actual.compute(), expected.isel(x=[1]).transpose())
+
+
+@requires_scipy
+@pytest.mark.filterwarnings("error")
+def test_interp_single_point_scalar() -> None:
+    # GH10747
+    da = xr.DataArray([[4, 7, 9]], dims=("x", "y"), coords={"x": [0.3], "y": [0, 1, 2]})
+    actual = da.interp(x=0.3, y=1.5)
+    assert_identical(actual, xr.DataArray(8.0, coords={"x": 0.3, "y": 1.5}))
+
+    actual = da.interp(x=0.3)
+    expected = xr.DataArray(
+        [4.0, 7.0, 9.0], dims="y", coords={"x": 0.3, "y": [0, 1, 2]}
+    )
+    assert_identical(actual, expected)
+
+    actual = da.interp(x=0.8, y=1.5)
+    assert np.isnan(actual.item())
+
+
+@requires_scipy
+@pytest.mark.parametrize(
+    "method, kwargs, below, above",
+    [
+        ("linear", {"fill_value": -1.0}, [-1.0, -1.0], [-1.0, -1.0]),
+        ("linear", {"fill_value": (-1.0, -3.0)}, [-1.0, -1.0], [-3.0, -3.0]),
+        # array fill values broadcast against y, and only a tuple splits them
+        (
+            "linear",
+            {"fill_value": (np.array([-1.0, -3.0]), np.array([-2.0, -4.0]))},
+            [-1.0, -3.0],
+            [-2.0, -4.0],
+        ),
+        ("linear", {"fill_value": [-1.0, -3.0]}, [-1.0, -3.0], [-1.0, -3.0]),
+        ("linear", {"fill_value": np.array([-1.0, -3.0])}, [-1.0, -3.0], [-1.0, -3.0]),
+        ("linear", {"fill_value": "extrapolate"}, [2.0, 5.0], [2.0, 5.0]),
+        ("pchip", {"extrapolate": True}, [2.0, 5.0], [2.0, 5.0]),
+        ("krogh", {}, [2.0, 5.0], [2.0, 5.0]),
+    ],
+)
+def test_interp_single_point_out_of_range(
+    method: InterpOptions,
+    kwargs: dict,
+    below: list[float],
+    above: list[float],
+    use_dask: bool,
+) -> None:
+    # GH10747: other new coordinates are out of range, and the only way to
+    # extrapolate from one point is a constant
+    da = xr.DataArray([[2.0, 5.0]], dims=("x", "y"), coords={"x": [6], "y": [0, 1]})
+    if use_dask:
+        da = da.chunk()
+    new_x = [4.0, 6.0, 8.0, np.nan]
+    with raise_if_dask_computes():
+        actual = da.interp(x=new_x, method=method, kwargs=kwargs)
+    expected = xr.DataArray(
+        [below, [2.0, 5.0], above, [np.nan, np.nan]],
+        dims=("x", "y"),
+        coords={"x": new_x, "y": [0, 1]},
+    )
+    assert_identical(actual.compute(), expected)
+
+
+@requires_scipy
+def test_interp_single_point_bounds_error() -> None:
+    da = xr.DataArray([[2.0, 5.0]], dims=("x", "y"), coords={"x": [6], "y": [0, 1]})
+    actual = da.interp(x=[6.0], kwargs={"bounds_error": True})
+    assert_identical(actual, da.astype(float).assign_coords(x=[6.0]))
+    with pytest.raises(ValueError, match="single point 6"):
+        da.interp(x=[6.0, 7.0], kwargs={"bounds_error": True})
+
+
+@requires_scipy
+@pytest.mark.parametrize(
+    "dtype, expected",
+    [
+        ("float32", "float32"),
+        ("complex64", "complex64"),
+        ("int32", "float64"),
+        ("datetime64[ns]", "datetime64[ns]"),
+    ],
+)
+@pytest.mark.parametrize("kwargs", [{}, {"fill_value": 1.0}])
+def test_interp_single_point_dtype(
+    dtype: str, expected: str, kwargs: dict, use_dask: bool
+) -> None:
+    # GH10747: the same dtype as along a longer dimension
+    da = xr.DataArray(
+        np.array([[2, 5]]).astype(dtype),
+        dims=("x", "y"),
+        coords={"x": [6], "y": [0, 1]},
+    )
+    if use_dask:
+        da = da.chunk()
+    with raise_if_dask_computes():
+        actual = da.interp(x=[6.0, 8.0], kwargs=kwargs)
+    assert actual.dtype == expected
+    assert actual.compute().dtype == expected
+
+
+@requires_scipy
+@pytest.mark.parametrize(
+    "method, y, expected",
+    [
+        ("linear", [0, 1, 2], [4.0, 4.0, 4.0, 0.0, 12.0, 12.0, np.nan]),
+        ("slinear", [0, 1, 2], [4.0, 4.0, 4.0, 0.0, 12.0, 12.0, np.nan]),
+        ("nearest", [0, 1, 2], [4.0, 4.0, 4.0, 2.0, 8.0, 8.0, np.nan]),
+        ("linear", [1], [4.0, 4.0, 4.0, 4.0, 4.0, 4.0, np.nan]),
+        ("nearest", [1], [4.0, 4.0, 4.0, 4.0, 4.0, 4.0, np.nan]),
+    ],
+)
+@pytest.mark.parametrize(
+    "dtype, expected_dtype", [("int64", "float64"), ("float32", "float32")]
+)
+def test_interp_single_point_paired_extrapolate(
+    method: InterpOptions,
+    y: list[int],
+    expected: list[float],
+    dtype: str,
+    expected_dtype: str,
+    use_dask: bool,
+) -> None:
+    # GH10747: fill_value=None extrapolates paired targets, a constant for one point
+    values = np.array([[2, 4, 8]] if len(y) > 1 else [[4]], dtype=dtype)
+    da = xr.DataArray(values, dims=("x", "y"), coords={"x": [6], "y": y})
+    if use_dask:
+        da = da.chunk()
+    new_x = xr.DataArray([6.0, 4.0, 8.0, 6.0, 6.0, 8.0, np.nan], dims="points")
+    new_y = xr.DataArray([1.0, 1.0, 1.0, -1.0, 3.0, 3.0, 1.0], dims="points")
+    with raise_if_dask_computes():
+        actual = da.interp(x=new_x, y=new_y, method=method, kwargs={"fill_value": None})
+    assert actual.dtype == expected_dtype
+    assert_identical(
+        actual.compute(),
+        xr.DataArray(expected, dims="points", coords={"x": new_x, "y": new_y}),
+    )
+
+
+@requires_scipy
+@pytest.mark.parametrize("method", ["linear", "nearest"])
+def test_interp_single_point_paired_and_orthogonal(method: InterpOptions) -> None:
+    # GH10747: fill_value=None extrapolates the paired dimensions only
+    da = xr.DataArray(
+        [[[4.0]]], coords={"x": [6], "y": [1], "z": [0]}, dims=["x", "y", "z"]
+    )
+    new_x = xr.DataArray([6.0, 8.0], dims="points")
+    new_y = xr.DataArray([1.0, 3.0], dims="points")
+    actual = da.interp(
+        x=new_x, y=new_y, z=[0, 5], method=method, kwargs={"fill_value": None}
+    )
+    np.testing.assert_array_equal(actual, [[4.0, np.nan], [4.0, np.nan]])
+
+
+@requires_scipy
+@pytest.mark.parametrize("method", ["linear", "nearest"])
+def test_interp_single_point_paired_bounds_error(method: InterpOptions) -> None:
+    # GH10747: bounds_error wins over fill_value=None, as in interpn
+    da = xr.DataArray([[4.0]], coords={"x": [6], "y": [1]}, dims=["x", "y"])
+    new_x = xr.DataArray([6.0, 8.0], dims="points")
+    new_y = xr.DataArray([1.0, 1.0], dims="points")
+    with pytest.raises(ValueError, match="out of the interpolation range"):
+        da.interp(
+            x=new_x,
+            y=new_y,
+            method=method,
+            kwargs={"fill_value": None, "bounds_error": True},
+        )
+
+
+@requires_scipy
+@pytest.mark.parametrize("method", ["linear", "nearest"])
+@pytest.mark.parametrize("y", [[0, 1, 2], [1]])
+@pytest.mark.parametrize(
+    "kwargs, below, above",
+    [
+        ({}, np.nan, np.nan),
+        ({"fill_value": -1.0}, -1.0, -1.0),
+        ({"fill_value": (-1.0, -3.0)}, -1.0, -3.0),
+    ],
+)
+def test_interp_single_point_paired_fill(
+    method: InterpOptions,
+    y: list[int],
+    kwargs: dict,
+    below: float,
+    above: float,
+    use_dask: bool,
+) -> None:
+    # GH10747: paired targets are out of range just like orthogonal ones
+    values = np.array([[2, 4, 8]] if len(y) > 1 else [[4]])
+    da = xr.DataArray(values, dims=("x", "y"), coords={"x": [6], "y": y})
+    if use_dask:
+        da = da.chunk()
+    new_x = xr.DataArray([6.0, 4.0, 8.0, 6.0, 6.0, 8.0, np.nan], dims="points")
+    new_y = xr.DataArray([1.0, 1.0, 1.0, -1.0, 3.0, 3.0, 1.0], dims="points")
+    with raise_if_dask_computes():
+        actual = da.interp(x=new_x, y=new_y, method=method, kwargs=kwargs)
+    assert_identical(
+        actual.compute(),
+        xr.DataArray(
+            [4.0, below, above, below, above, above, np.nan],
+            dims="points",
+            coords={"x": new_x, "y": new_y},
+        ),
+    )
+
+
+@requires_scipy
+def test_interp_single_point_beside_paired_extrapolate() -> None:
+    # GH10747: w is interpolated on its own while x and y are paired
+    da = xr.DataArray(
+        [[[2.0, 4.0]]],
+        dims=("w", "x", "y"),
+        coords={"w": [5], "x": [6], "y": [0, 1]},
+    )
+    new_x = xr.DataArray([6.0, 8.0], dims="points")
+    new_y = xr.DataArray([0.5, 2.0], dims="points")
+    actual = da.interp(w=[5, 7], x=new_x, y=new_y, kwargs={"fill_value": None})
+    expected = xr.DataArray(
+        [[3.0, 6.0], [np.nan, np.nan]],
+        dims=("w", "points"),
+        coords={"w": [5, 7], "x": new_x, "y": new_y},
+    )
+    assert_identical(actual, expected)
