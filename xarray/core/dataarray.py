@@ -2832,6 +2832,44 @@ class DataArray(
         --------
         Dataset.rename
         DataArray.swap_dims
+
+        Examples
+        --------
+        >>> da = xr.DataArray(
+        ...     [1.0, 2.0],
+        ...     dims="x",
+        ...     coords={"x": ["a", "b"]},
+        ...     name="foo",
+        ... )
+        >>> da
+        <xarray.DataArray 'foo' (x: 2)> Size: 16B
+        array([1., 2.])
+        Coordinates:
+          * x        (x) <U1 8B 'a' 'b'
+
+        Rename the ``DataArray`` itself:
+
+        >>> da.rename("bar")
+        <xarray.DataArray 'bar' (x: 2)> Size: 16B
+        array([1., 2.])
+        Coordinates:
+          * x        (x) <U1 8B 'a' 'b'
+
+        Rename a dimension and its coordinate using a mapping:
+
+        >>> da.rename({"x": "y"})
+        <xarray.DataArray 'foo' (y: 2)> Size: 16B
+        array([1., 2.])
+        Coordinates:
+          * y        (y) <U1 8B 'a' 'b'
+
+        Rename both the ``DataArray`` and its dimensions/coordinates at once:
+
+        >>> da.rename("bar", x="y")
+        <xarray.DataArray 'bar' (y: 2)> Size: 16B
+        array([1., 2.])
+        Coordinates:
+          * y        (y) <U1 8B 'a' 'b'
         """
         if new_name_or_name_dict is None and not names:
             # change name to None?
