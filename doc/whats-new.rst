@@ -128,6 +128,9 @@ Bug Fixes
 - :py:meth:`DataArray.str.split` and :py:meth:`DataArray.str.rsplit` no longer leave
   surrounding whitespace in the results when splitting on whitespace into a new dimension,
   unless ``maxsplit`` stops the split early.
+- Fix the degrees-of-freedom adjustment in :py:func:`cov` when weights
+  cover only a subset of the data coordinates (:issue:`12232`).
+  By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
 - :py:meth:`DataArray.rank` and :py:meth:`Dataset.rank` now preserve missing
   values when ranking datetime, timedelta and complex data. Previously, missing values
   were incorrectly assigned a rank (:pull:`12144`).
@@ -449,6 +452,8 @@ Bug Fixes
 
 Documentation
 ~~~~~~~~~~~~~
+- Convert the "How do I ..." page from reStructuredText to MyST markdown (:issue:`7924`).
+  By `Sufiyan Kazi <https://github.com/kazisufiyan-k2>`_.
 - Note in the docstrings of the weighted reductions and in the user guide that
   the weights are not normalized (:pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
