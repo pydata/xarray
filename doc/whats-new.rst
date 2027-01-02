@@ -150,6 +150,9 @@ Bug Fixes
   warnings (such as Zarr's object-dtype warning) report the variable name
   instead of ``None`` (:pull:`11669`).
   By `Abhisek Behera <https://github.com/abhisek343>`_.
+- :py:meth:`Dataset.to_zarr` now warns before an append would leave variables
+  with conflicting lengths along ``append_dim``. A subsequent append can extend
+  the shorter variables to restore a consistent dataset (:issue:`10766`).
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise

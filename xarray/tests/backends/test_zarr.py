@@ -30,6 +30,7 @@ from xarray import (
     open_dataset,
     open_mfdataset,
 )
+from xarray.backends.common import ArrayWriter
 from xarray.backends.zarr import ZarrArrayWrapper, ZarrStore
 from xarray.coders import CFDatetimeCoder, CFTimedeltaCoder
 from xarray.coding.cftime_offsets import date_range
@@ -1572,6 +1573,144 @@ def test_stringdtype_with_na_object_uses_the_compatibility_path() -> None:
 
 @requires_zarr
 class TestZarrDictStore(ZarrBase):
+    @pytest.mark.parametrize("mode", ["a", "a-"])
+    @pytest.mark.parametrize("indexed", [False, True])
+    def test_incomplete_append_warns_before_writing(
+        self, mode: Literal["a", "a-"], indexed: bool
+    ) -> None:
+        # GH10766
+        original = Dataset({"a": ("x", [1, 2]), "b": (("y", "x"), [[10, 20]])})
+        update = Dataset({"a": ("x", [3, 4])}, attrs={"changed": True})
+        if indexed:
+            original["x"] = [0, 1]
+            update["x"] = [2, 3]
+
+        with self.create_zarr_target() as store:
+            original.to_zarr(store, consolidated=False)
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", UserWarning)
+                with pytest.raises(UserWarning, match=r"dimension 'x'.*'b'"):
+                    update.to_zarr(store, mode=mode, append_dim="x", consolidated=False)
+            with xr.open_zarr(store, consolidated=False) as actual:
+                assert_identical(actual, original)
+
+    @pytest.mark.parametrize("indexed", [False, True])
+    def test_append_conflict_on_other_dimension(self, indexed: bool) -> None:
+        original = Dataset({"a": ("x", [1]), "b": ("y", [2]), "c": ("y", [3])})
+        update = Dataset({"a": ("x", [5])}, attrs={"changed": True})
+        if indexed:
+            original["x"] = [0]
+            update["x"] = [1]
+        with self.create_zarr_target() as store:
+            original.to_zarr(store)
+            with pytest.warns(UserWarning, match="dimension 'y'"):
+                Dataset({"b": ("y", [4])}).to_zarr(store, append_dim="y")
+            with pytest.raises(ValueError, match="conflicting lengths for dimension y"):
+                update.to_zarr(store, append_dim="x")
+            with xr.open_zarr(store, drop_variables="b") as actual:
+                assert_identical(actual, original.drop_vars("b"))
+
+    def test_append_all_variables_after_partial_append(self) -> None:
+        original = Dataset({"a": ("x", [1]), "b": ("x", [2])}, coords={"x": [0]})
+        with self.create_zarr_target() as store:
+            original.to_zarr(store)
+            with pytest.warns(UserWarning, match="dimension 'x'"):
+                original[["a"]].assign_coords(x=[1]).to_zarr(store, append_dim="x")
+            with pytest.warns(UserWarning, match="dimension 'x'"):
+                original.assign_coords(x=[2]).to_zarr(store, append_dim="x")
+
+    @pytest.mark.parametrize("cache_members", [False, True])
+    def test_append_member_lookups(self, cache_members: bool) -> None:
+        original = Dataset({"a": ("x", [1]), "b": ("x", [2])}, coords={"x": [0]})
+        update = original[["a"]].assign_coords(x=[1])
+        with self.create_zarr_target() as store:
+            original.to_zarr(store, consolidated=False)
+            with patch.object(
+                zarr.Group, "members", autospec=True, side_effect=zarr.Group.members
+            ) as members:
+                backend = ZarrStore.open_group(
+                    store,
+                    mode="a",
+                    append_dim="x",
+                    consolidated=False,
+                    cache_members=cache_members,
+                )
+                writer = ArrayWriter()
+                with pytest.warns(UserWarning, match="dimension 'x'"):
+                    backend.store(update.variables, {}, writer=writer)
+                writer.sync()
+            # Without caching, allow the two key listings and one lookup per
+            # updated array. Checking omitted arrays must not list the group again.
+            assert members.call_count <= (
+                1 if cache_members else 2 + len(update.variables)
+            )
+
+    def test_append_unrelated_variables_uses_cached_metadata(self) -> None:
+        original = Dataset({"a": ("x", [1]), "b": ("y", [10])}, coords={"x": [0]})
+        update = Dataset({"a": ("x", [2])}, coords={"x": [1]})
+        with self.create_zarr_target() as store:
+            original.to_zarr(store, consolidated=False)
+            with (
+                patch.object(store, "get", wraps=store.get) as get,
+                assert_no_warnings(),
+            ):
+                update.to_zarr(store, append_dim="x", consolidated=False)
+
+            # The omitted array's metadata is fetched only when listing the group.
+            reads = [
+                call.args[0] if call.args else call.kwargs["key"]
+                for call in get.call_args_list
+            ]
+            metadata = [key for key in reads if key.startswith("b/")]
+            assert metadata
+            assert len(metadata) == len(set(metadata))
+            with xr.open_zarr(store, consolidated=False) as actual:
+                assert_identical(
+                    actual,
+                    Dataset(
+                        {"a": ("x", [1, 2]), "b": ("y", [10])}, coords={"x": [0, 1]}
+                    ),
+                )
+
+    def test_incomplete_append_new_variable(self) -> None:
+        with self.create_zarr_target() as store:
+            Dataset({"a": ("x", [1])}).to_zarr(store)
+            update = Dataset({"a": ("x", [2]), "b": ("x", [20])})
+            with pytest.warns(UserWarning, match=r"dimension 'x'.*conflicting lengths"):
+                update.to_zarr(store, append_dim="x")
+
+    def test_append_empty_slice(self) -> None:
+        original = Dataset({"a": ("x", [1]), "b": ("x", [2])})
+        with self.create_zarr_target() as store:
+            original.to_zarr(store)
+            with assert_no_warnings():
+                original[["a"]].isel(x=slice(0, 0)).to_zarr(store, append_dim="x")
+            with xr.open_zarr(store) as actual:
+                assert_identical(actual, original)
+
+    @pytest.mark.parametrize("indexed", [False, True])
+    def test_incomplete_append_in_stages(self, indexed: bool) -> None:
+        # GH10766: the second append restores the common dimension length.
+        original = Dataset({"a": ("x", [1, 2]), "b": ("x", [10, 20]), "c": 5})
+        first = Dataset({"a": ("x", [3, 4])})
+        expected = Dataset(
+            {"a": ("x", [1, 2, 3, 4]), "b": ("x", [10, 20, 30, 40]), "c": 5}
+        )
+        if indexed:
+            original["x"] = [0, 1]
+            first["x"] = [2, 3]
+            expected["x"] = [0, 1, 2, 3]
+        with self.create_zarr_target() as store:
+            original.to_zarr(store)
+            with pytest.warns(UserWarning, match=r"dimension 'x'.*'b'"):
+                first.to_zarr(store, append_dim="x")
+            with pytest.raises(ValueError, match="conflicting sizes"):
+                xr.open_zarr(store)
+            with assert_no_warnings():
+                Dataset({"b": ("x", [30, 40])}).to_zarr(store, append_dim="x")
+            with xr.open_zarr(store) as actual:
+                assert_identical(actual, expected)
+
     @contextlib.contextmanager
     def create_zarr_target(self):
         yield zarr.storage.MemoryStore({}, read_only=False)
