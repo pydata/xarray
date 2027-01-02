@@ -146,6 +146,10 @@ Bug Fixes
   Unsafe casts still raise ``ValueError`` (now at write time rather than during
   encoding).
   By `Abhisek Behera <https://github.com/abhisek343>`_.
+- Avoid computing chunked int64 arrays with time-like units while preparing a
+  netCDF3 or ``NETCDF4_CLASSIC`` write if they have an integer ``_FillValue``
+  (:issue:`10826`).
+  By `Ayush Thakur <https://github.com/ayush-thakur02>`_.
 - Pass variable names when encoding datastore variables, so backend encoding
   warnings (such as Zarr's object-dtype warning) report the variable name
   instead of ``None`` (:pull:`11669`).

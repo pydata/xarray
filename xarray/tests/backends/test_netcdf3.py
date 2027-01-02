@@ -121,6 +121,39 @@ def test_nc3_time_sentinel(dtype, fill_value) -> None:
 
 
 @requires_dask
+def test_nc3_time_sentinel_integer_fill_lazy() -> None:
+    values = np.array([1, np.iinfo("int64").min, 3])
+    var = xr.Variable(
+        "x",
+        dask_array_api.from_array(values, chunks=1),
+        {"units": "days", "_FillValue": -1},
+    )
+    with raise_if_dask_computes():
+        encoded = encode_nc3_variable(var)
+    assert encoded.dtype == np.dtype("int32")
+    assert_array_equal(encoded.data.compute(), [1, -1, 3])
+
+
+@requires_dask
+@requires_netCDF4
+@pytest.mark.parametrize("format", ["NETCDF3_CLASSIC", "NETCDF4_CLASSIC"])
+def test_nc3_write_datetime_compute_false(tmp_path, format) -> None:
+    times = np.array(["2000-01-01", "NaT", "2000-01-04"], dtype="datetime64[ns]")
+    dataset = xr.Dataset({"time": ("x", dask_array_api.from_array(times, chunks=1))})
+    encoding = {
+        "time": {"units": "days since 2000-01-01", "dtype": "int64", "_FillValue": -1}
+    }
+    path = tmp_path / "lazy.nc"
+    with raise_if_dask_computes():
+        write = dataset.to_netcdf(
+            path, engine="netcdf4", format=format, encoding=encoding, compute=False
+        )
+    write.compute()
+    with xr.open_dataset(path) as actual:
+        assert_array_equal(actual["time"].values, times)
+
+
+@requires_dask
 @requires_netCDF4
 @pytest.mark.parametrize("format", ["NETCDF3_CLASSIC", "NETCDF4_CLASSIC"])
 @pytest.mark.parametrize("dtype,units", [("int64", None), ("int32", "days")])
