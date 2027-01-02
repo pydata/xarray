@@ -2899,6 +2899,16 @@ class TestDataset:
         assert_identical(expected_b, actual_b)
         assert expected_b.x.dtype == actual_b.x.dtype
 
+    @pytest.mark.parametrize("names", [("a", "c"), ("b", "a")])
+    def test_align_conflicting_multiindex_levels(self, names: tuple[str, str]) -> None:
+        # same labels, but different level names
+        def create_dataset(names: tuple[str, str]) -> Dataset:
+            midx = pd.MultiIndex.from_product([[1, 2], [1, 2]], names=names)
+            return Dataset(coords=Coordinates.from_pandas_multiindex(midx, "x"))
+
+        with pytest.raises(AlignmentError, match=r"cannot align.*conflicting indexes"):
+            xr.align(create_dataset(("a", "b")), create_dataset(names))
+
     @pytest.mark.parametrize("join", ["left", "override"])
     def test_align_index_var_attrs(self, join) -> None:
         # regression test https://github.com/pydata/xarray/issues/6852
@@ -5741,6 +5751,56 @@ class TestDataset:
             ValueError, match=r"cannot set or update variable.*corrupt.*index "
         ):
             data["level_1"] = range(4)
+        with pytest.raises(
+            ValueError, match=r"cannot set or update variable.*corrupt.*index "
+        ):
+            data["level_1"] = data["level_1"]
+
+    @pytest.mark.parametrize(
+        ("positions", "values"),
+        [
+            ([0, 1, 2, 3], [1, 2, 3, 4]),
+            ([3, 2, 1, 0], [1, 2, 3, 4]),
+            ([3, 1], [np.nan, 2, np.nan, 4]),
+        ],
+    )
+    def test_setitem_aligns_multiindex(
+        self, positions: list[int], values: list[float]
+    ) -> None:
+        ds = create_test_multiindex()
+        ds["one"] = ("x", [1, 2, 3, 4])
+        other = ds["one"].isel(x=positions)
+
+        expected = ds.copy()
+        expected["two"] = ("x", values)
+        ds["two"] = other
+
+        assert_identical(ds, expected)
+
+    @pytest.mark.parametrize("names", [("a", "c"), ("b", "a")])
+    def test_setitem_conflicting_multiindex(self, names: tuple[str, str]) -> None:
+        labels = [(1, 1), (2, 2)]
+        target = pd.MultiIndex.from_tuples(labels, names=["a", "b"])
+        source = pd.MultiIndex.from_tuples(labels, names=names)
+        ds = Dataset(
+            {"one": ("x", [1, 2])}, Coordinates.from_pandas_multiindex(target, "x")
+        )
+        other = DataArray(
+            [10, 20], dims="x", coords=Coordinates.from_pandas_multiindex(source, "x")
+        )
+
+        with pytest.raises(AlignmentError, match="conflicting indexes"):
+            ds["two"] = other
+
+        assert "two" not in ds
+
+    def test_setitem_aligns_non_dimension_index(self) -> None:
+        ds = Dataset({"one": ("x", [1, 2, 3])}, {"a": ("x", [4, 5, 6])}).set_xindex("a")
+
+        expected = ds.assign(two=("x", [1, 2, 3]))
+        ds["two"] = ds["one"].isel(x=[2, 0, 1])
+
+        assert_identical(ds, expected, check_default_indexes=False)
 
     def test_delitem(self) -> None:
         data = create_test_data()

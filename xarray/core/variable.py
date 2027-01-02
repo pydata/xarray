@@ -2375,7 +2375,7 @@ class Variable(
 
         import bottleneck as bn
 
-        func = bn.nanrankdata if self.dtype.kind == "f" else bn.rankdata
+        func = bn.nanrankdata if self.dtype.kind in "fcmM" else bn.rankdata
         ranked = xr.apply_ufunc(
             func,
             self,
@@ -3355,7 +3355,7 @@ class IndexVariable(Variable[ShapeType_co, DType_co, DimType_co]):
             # set default names for multi-index unnamed levels so that
             # we can safely rename dimension / coordinate later
             valid_level_names = [
-                name or f"{self.dims[0]}_level_{i}"
+                f"{self.dims[0]}_level_{i}" if name is None else name
                 for i, name in enumerate(index.names)
             ]
             index = index.set_names(valid_level_names)

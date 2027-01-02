@@ -230,15 +230,15 @@ no keyword arguments are passed to the interpolation routine, no extrapolation
 is performed resulting in a `nan` value.
 
 If you want to add a coordinate to the new dimension `z`, you can supply
-{py:class}`~xarray.DataArray` s with a coordinate. Extrapolation can be achieved
-by passing additional arguments to SciPy's `interpnd` function,
+{py:class}`~xarray.DataArray` s with a coordinate. To extrapolate beyond the original
+coordinates, pass `fill_value="extrapolate"` as shown below.
 
 ```{code-cell}
 x = xr.DataArray([0.5, 1.5, 2.5, 3.5], dims="z", coords={"z": ["a", "b", "c", "d"]})
 y = xr.DataArray(
     [0.15, 0.25, 0.35, 0.45], dims="z", coords={"z": ["a", "b", "c", "d"]}
 )
-da.interp(x=x, y=y, kwargs={"fill_value": None})
+da.interp(x=x, y=y, kwargs={"fill_value": "extrapolate"})
 ```
 
 For the details of the advanced indexing,
