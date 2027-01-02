@@ -1540,6 +1540,159 @@ def test_apply_dask_new_output_sizes_not_supplied_same_dim_names() -> None:
         )
 
 
+@requires_dask
+@pytest.mark.parametrize("vectorize", [False, True])
+def test_apply_ufunc_dataset_output_dtypes(vectorize: bool) -> None:
+    ds = xr.Dataset(
+        {
+            "a": ("x", np.array([1, 3, 2, 4], dtype="i4")),
+            "b": ("x", np.array([1.5, 3.5, 2, 4], dtype="f4")),
+        },
+        coords={"x": [10, 20, 30, 40]},
+    )
+    calls = []
+
+    def kernel(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        calls.append(x.shape)
+        return np.minimum(x, 2), x > 2
+
+    actual, flags = apply_ufunc(
+        kernel,
+        ds.chunk(x=2),
+        dask="parallelized",
+        output_core_dims=[[], []],
+        vectorize=vectorize,
+        dataset_output_dtypes=[ds.dtypes, np.bool_],
+    )
+    assert not calls
+    assert actual.dtypes == ds.dtypes
+    assert flags.dtypes == {"a": np.dtype("bool"), "b": np.dtype("bool")}
+    assert actual.chunks == flags.chunks == {"x": (2, 2)}
+    assert_identical(actual.compute(), ds.clip(max=2))
+    assert_identical(flags.compute(), ds > 2)
+
+
+@requires_dask
+def test_apply_ufunc_dataset_output_dtypes_structured_dtype() -> None:
+    ds = xr.Dataset({"names": ("x", [1, 2]), "formats": ("x", [3, 4])}).chunk()
+    spec = {"names": ["value"], "formats": ["i4"]}
+    expected_dtype = np.dtype([("value", "i4")])
+
+    def pack(x: np.ndarray) -> np.ndarray:
+        return x.astype(expected_dtype)
+
+    actual = apply_ufunc(pack, ds, dask="parallelized", output_dtypes=[spec])
+    assert all(dtype == expected_dtype for dtype in actual.dtypes.values())
+    assert_identical(actual.compute(), ds.compute().map(pack))
+
+
+@requires_dask
+def test_apply_ufunc_dataset_output_dtypes_missing_variable() -> None:
+    ds = xr.Dataset({"a": ("x", [1, 2]), "b": ("x", [3, 4])}).chunk()
+    with pytest.raises(ValueError, match=r"b.*output 0"):
+        apply_ufunc(
+            identity, ds, dask="parallelized", dataset_output_dtypes=[{"a": int}]
+        )
+
+
+@requires_dask
+def test_apply_ufunc_dataset_output_dtypes_missing_core_dim() -> None:
+    ds = xr.Dataset({"a": ("x", [1, 2]), "b": ("y", [3, 4])}).chunk()
+    actual = apply_ufunc(
+        identity,
+        ds,
+        input_core_dims=[["x"]],
+        output_core_dims=[["x"]],
+        dask="parallelized",
+        dataset_output_dtypes=[{"a": int}],
+        on_missing_core_dim="copy",
+    )
+    assert_identical(actual.compute(), ds.compute())
+
+
+@requires_dask
+def test_apply_ufunc_dataset_output_dtypes_outer_join() -> None:
+    a = xr.Dataset({"a": ("x", np.array([1, 2], dtype="i4"))}).chunk(x=1)
+    b = xr.Dataset({"b": ("x", np.array([1.5, 2.5], dtype="f4"))}).chunk(x=1)
+    actual = apply_ufunc(
+        np.add,
+        a,
+        b,
+        dask="parallelized",
+        dataset_join="outer",
+        dataset_fill_value=0,
+        dataset_output_dtypes=[{"a": np.int32, "b": np.float32}],
+    )
+    expected = xr.merge([a, b])
+    assert actual.dtypes == expected.dtypes
+    assert_identical(actual.compute(), expected.compute())
+
+
+@requires_dask
+@pytest.mark.parametrize("container", ["groupby", "datatree"])
+def test_apply_ufunc_dataset_output_dtypes_recursion(container: str) -> None:
+    ds = (
+        xr.Dataset(
+            {
+                "a": ("x", np.array([1, 2, 3, 4], dtype="i4")),
+                "b": ("x", np.array([1, 2, 3, 4], dtype="f4")),
+            },
+        )
+        .chunk(x=2)
+        .assign_coords(group=("x", [0, 0, 1, 1]))
+    )
+
+    if container == "groupby":
+        actual = apply_ufunc(
+            identity,
+            ds.groupby("group"),
+            dask="parallelized",
+            dataset_output_dtypes=[ds.dtypes],
+        )
+        assert actual.dtypes == ds.dtypes
+        assert_identical(actual.compute(), ds.compute())
+    else:
+        tree = xr.DataTree.from_dict({"/child": ds})
+        actual = apply_ufunc(
+            identity, tree, dask="parallelized", dataset_output_dtypes=[ds.dtypes]
+        )
+        assert actual["child"].dataset.dtypes == ds.dtypes
+        assert_identical(actual.compute(), tree.compute())
+
+
+@requires_dask
+def test_apply_ufunc_dataset_output_dtypes_meta_conflict() -> None:
+    ds = xr.Dataset({"a": ("x", [1, 2])}).chunk()
+    with pytest.raises(ValueError, match="meta"):
+        apply_ufunc(
+            identity,
+            ds,
+            dask="parallelized",
+            dask_gufunc_kwargs={"meta": np.array([], dtype=int)},
+            dataset_output_dtypes=[{"a": int}],
+        )
+
+
+def test_apply_ufunc_dataset_output_dtypes_invalid_arguments() -> None:
+    ds = xr.Dataset({"a": ("x", [1, 2])})
+    with pytest.raises(ValueError, match="parallelized"):
+        apply_ufunc(identity, ds, dataset_output_dtypes=[{"a": int}])
+    with pytest.raises(ValueError, match="output_dtypes"):
+        apply_ufunc(
+            identity,
+            ds,
+            dask="parallelized",
+            output_dtypes=[int],
+            dataset_output_dtypes=[{"a": int}],
+        )
+    with pytest.raises(ValueError, match="number of outputs"):
+        apply_ufunc(identity, ds, dask="parallelized", dataset_output_dtypes=[])
+    with pytest.raises(ValueError, match="Dataset"):
+        apply_ufunc(
+            identity, ds.a, dask="parallelized", dataset_output_dtypes=[{"a": int}]
+        )
+
+
 def pandas_median(x):
     return pd.Series(x).median()
 
