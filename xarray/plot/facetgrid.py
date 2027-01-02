@@ -147,7 +147,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
     figlegend: Legend | None
     quiverkey: QuiverKey | None
     cbar: Colorbar | None
-    _single_group: bool | Hashable
+    _single_group: Hashable | None
     _nrow: int
     _row_var: Hashable | None
     _ncol: int
@@ -218,9 +218,9 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
             )
 
         # single_group is the grouping variable, if there is exactly one
-        single_group: bool | Hashable
-        if col and row:
-            single_group = False
+        single_group: Hashable | None
+        if col is not None and row is not None:
+            single_group = None
             nrow = len(data[row])
             ncol = len(data[col])
             nfacet = nrow * ncol
@@ -228,9 +228,9 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
                 emit_user_level_warning(
                     "Ignoring col_wrap since both col and row were passed"
                 )
-        elif row and not col:
+        elif row is not None and col is None:
             single_group = row
-        elif not row and col:
+        elif row is None and col is not None:
             single_group = col
         else:
             raise ValueError("Pass a coordinate name as an argument for row or col")
@@ -252,12 +252,12 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
             figsize = tuple(figsize)
 
         # Compute grid shape
-        if single_group:
+        if single_group is not None:
             nfacet = len(data[single_group])
             if col_wrap == "auto":
                 ncol, nrow = _auto_grid(nfacet, figsize, aspect)
             elif col_wrap is None:
-                ncol = nfacet if col else 1
+                ncol = 1 if col is None else nfacet
                 nrow = int(np.ceil(nfacet / ncol))
             else:
                 ncol = col_wrap
@@ -284,10 +284,10 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
         )
 
         # Set up the lists of names for the row and column facet variables
-        col_names = list(data[col].to_numpy()) if col else []
-        row_names = list(data[row].to_numpy()) if row else []
+        col_names = [] if col is None else list(data[col].to_numpy())
+        row_names = [] if row is None else list(data[row].to_numpy())
 
-        if single_group:
+        if single_group is not None:
             full: list[dict[Hashable, Any] | None] = [
                 {single_group: x} for x in data[single_group].to_numpy()
             ]
@@ -484,7 +484,8 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
 
         # Handle hues:
         hue = coords_to_plot["hue"]
-        hueplt = self.data.coords[hue] if hue else None  # TODO: _infer_line_data2 ?
+        # TODO: _infer_line_data2 ?
+        hueplt = None if hue is None else self.data.coords[hue]
         hueplt_norm = _Normalize(hueplt)
         self._hue_var = hueplt
         cbar_kwargs = kwargs.pop("cbar_kwargs", {})
@@ -508,7 +509,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
 
         # Handle sizes:
         size_ = coords_to_plot["size"]
-        sizeplt = self.data.coords[size_] if size_ else None
+        sizeplt = None if size_ is None else self.data.coords[size_]
         sizeplt_norm = _Normalize(data=sizeplt, width=size_r)
         if sizeplt_norm.data is not None:
             self.data[size_] = sizeplt_norm.values
@@ -536,7 +537,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
             add_labels_[:, 0, 1] = True  # y
 
         # Set up the lists of names for the row and column facet variables:
-        if self._single_group:
+        if self._single_group is not None:
             full = tuple(
                 {self._single_group: v}
                 for v in range(self.data[self._single_group].size)
@@ -668,7 +669,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
 
         kwargs["add_guide"] = False
 
-        if kwargs.get("markersize"):
+        if kwargs.get("markersize") is not None:
             kwargs["size_mapping"] = _parse_size(
                 self.data[kwargs["markersize"]], kwargs.pop("size_norm", None)
             )
@@ -678,7 +679,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
         )
         kwargs["meta_data"] = meta_data
 
-        if hue and meta_data["hue_style"] == "continuous":
+        if hue is not None and meta_data["hue_style"] == "continuous":
             cmap_params, cbar_kwargs = _process_cmap_cbar_kwargs(
                 func, self.data[hue].to_numpy(), **kwargs
             )
@@ -704,7 +705,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
 
         self._finalize_grid(meta_data["xlabel"], meta_data["ylabel"])
 
-        if hue:
+        if hue is not None:
             hue_label = meta_data.pop("hue_label", None)
             self._hue_label = hue_label
             if meta_data["add_legend"]:
@@ -989,7 +990,7 @@ class FacetGrid[T_DataArrayOrSet: Dataset | DataArray]:
 
         nicetitle = functools.partial(_nicetitle, maxchar=maxchar, template=template)
 
-        if self._single_group:
+        if self._single_group is not None:
             for d, ax in zip(self.name_dicts.flat, self.axs.flat, strict=True):
                 # Only label the ones with data
                 if d is not None:

@@ -307,7 +307,7 @@ def plot(
     if ndims == 0 or darray.size == 0:
         raise TypeError("No numeric data to plot.")
     if ndims in (1, 2):
-        if row or col:
+        if row is not None or col is not None:
             kwargs["subplot_kws"] = subplot_kws
             kwargs["row"] = row
             kwargs["col"] = col
@@ -316,14 +316,14 @@ def plot(
             plotfunc = line
             kwargs["hue"] = hue
         elif ndims == 2:
-            if hue:
+            if hue is not None:
                 plotfunc = line
                 kwargs["hue"] = hue
             else:
                 plotfunc = pcolormesh
                 kwargs["subplot_kws"] = subplot_kws
     else:
-        if row or col or hue:
+        if row is not None or col is not None or hue is not None:
             raise ValueError(
                 "Only 1d and 2d plots are supported for facets in xarray. "
                 "See the package `Seaborn` for more options."
@@ -503,7 +503,7 @@ def line(
         Efficient plotting of many lines.
     """
     # Handle facetgrids first
-    if row or col:
+    if row is not None or col is not None:
         allargs = locals().copy()
         allargs.update(allargs.pop("kwargs"))
         allargs.pop("darray")
@@ -933,7 +933,7 @@ artist :
         _check_col_wrap(col_wrap, row, col)
 
         # Handle facetgrids first
-        if row or col:
+        if row is not None or col is not None:
             if z is not None:
                 subplot_kws.update(projection="3d")
 
@@ -1654,7 +1654,7 @@ artist :
         _check_col_wrap(col_wrap, row, col)
 
         # Handle facetgrids first
-        if row or col:
+        if row is not None or col is not None:
             allargs = locals().copy()
             del allargs["darray"]
             del allargs["imshow_rgb"]
