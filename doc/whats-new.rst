@@ -451,6 +451,9 @@ Documentation
 ~~~~~~~~~~~~~
 - Convert the "How do I ..." page from reStructuredText to MyST markdown (:issue:`7924`).
   By `Sufiyan Kazi <https://github.com/kazisufiyan-k2>`_.
+- Clarify when ``decode_timedelta=None`` decodes variables with timedelta
+  units in the ``open_*`` functions and :py:func:`decode_cf` (:issue:`11507`, :pull:`11734`).
+  By `zhaoruizhe81 <https://github.com/zhaoruizhe81>`_.
 - Note in the docstrings of the weighted reductions and in the user guide that
   the weights are not normalized (:pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.

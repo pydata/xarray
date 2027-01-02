@@ -500,10 +500,12 @@ def open_dataset(
         If True, decode variables and coordinates with time units in
         {"days", "hours", "minutes", "seconds", "milliseconds", "microseconds"}
         into timedelta objects. If False, leave them encoded as numbers.
-        If None (default), assume the same value of ``decode_times``; if
-        ``decode_times`` is a :py:class:`coders.CFDatetimeCoder` instance, this
-        takes the form of a :py:class:`coders.CFTimedeltaCoder` instance with a
-        matching ``time_unit``.
+        If None (default), decode timedeltas only when ``decode_times`` is not
+        False and the variable has both timedelta ``units`` and a ``dtype``
+        attribute like ``"timedelta64[s]"``, as written by xarray. If
+        ``decode_times`` is a :py:class:`coders.CFDatetimeCoder`, its ``time_unit``
+        is used. Set ``decode_timedelta=True`` to also decode variables with
+        only timedelta ``units``.
         Pass a mapping, e.g. ``{"my_variable": False}``,
         to toggle this feature per-variable individually.
         This keyword may not be supported by all the backends.
@@ -815,10 +817,12 @@ def open_dataarray(
         If True, decode variables and coordinates with time units in
         {"days", "hours", "minutes", "seconds", "milliseconds", "microseconds"}
         into timedelta objects. If False, leave them encoded as numbers.
-        If None (default), assume the same value of ``decode_times``; if
-        ``decode_times`` is a :py:class:`coders.CFDatetimeCoder` instance, this
-        takes the form of a :py:class:`coders.CFTimedeltaCoder` instance with a
-        matching ``time_unit``.
+        If None (default), decode timedeltas only when ``decode_times`` is not
+        False and the variable has both timedelta ``units`` and a ``dtype``
+        attribute like ``"timedelta64[s]"``, as written by xarray. If
+        ``decode_times`` is a :py:class:`coders.CFDatetimeCoder`, its ``time_unit``
+        is used. Set ``decode_timedelta=True`` to also decode variables with
+        only timedelta ``units``.
         This keyword may not be supported by all the backends.
     use_cftime: bool, optional
         Only relevant if encoded dates come from a standard calendar
@@ -1070,10 +1074,12 @@ def open_datatree(
         If True, decode variables and coordinates with time units in
         {"days", "hours", "minutes", "seconds", "milliseconds", "microseconds"}
         into timedelta objects. If False, leave them encoded as numbers.
-        If None (default), assume the same value of ``decode_times``; if
-        ``decode_times`` is a :py:class:`coders.CFDatetimeCoder` instance, this
-        takes the form of a :py:class:`coders.CFTimedeltaCoder` instance with a
-        matching ``time_unit``.
+        If None (default), decode timedeltas only when ``decode_times`` is not
+        False and the variable has both timedelta ``units`` and a ``dtype``
+        attribute like ``"timedelta64[s]"``, as written by xarray. If
+        ``decode_times`` is a :py:class:`coders.CFDatetimeCoder`, its ``time_unit``
+        is used. Set ``decode_timedelta=True`` to also decode variables with
+        only timedelta ``units``.
         Pass a mapping, e.g. ``{"my_variable": False}``,
         to toggle this feature per-variable individually.
         This keyword may not be supported by all the backends.
@@ -1327,10 +1333,12 @@ def open_groups(
         If True, decode variables and coordinates with time units in
         {"days", "hours", "minutes", "seconds", "milliseconds", "microseconds"}
         into timedelta objects. If False, leave them encoded as numbers.
-        If None (default), assume the same value of ``decode_times``; if
-        ``decode_times`` is a :py:class:`coders.CFDatetimeCoder` instance, this
-        takes the form of a :py:class:`coders.CFTimedeltaCoder` instance with a
-        matching ``time_unit``.
+        If None (default), decode timedeltas only when ``decode_times`` is not
+        False and the variable has both timedelta ``units`` and a ``dtype``
+        attribute like ``"timedelta64[s]"``, as written by xarray. If
+        ``decode_times`` is a :py:class:`coders.CFDatetimeCoder`, its ``time_unit``
+        is used. Set ``decode_timedelta=True`` to also decode variables with
+        only timedelta ``units``.
         This keyword may not be supported by all the backends.
     use_cftime: bool or dict-like, optional
         Only relevant if encoded dates come from a standard calendar

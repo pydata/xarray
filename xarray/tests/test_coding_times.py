@@ -1868,6 +1868,7 @@ def test_encode_cf_timedelta_small_dtype_missing_value(use_dask) -> None:
 
 _DECODE_TIMEDELTA_VIA_UNITS_TESTS = {
     "default": (True, None, np.dtype("int64")),
+    "decode_times=False": (False, None, np.dtype("int64")),
     "decode_timedelta=True": (True, True, np.dtype("timedelta64[ns]")),
     "decode_timedelta=False": (True, False, np.dtype("int64")),
     "set-time_unit-via-CFTimedeltaCoder-decode_times=True": (
