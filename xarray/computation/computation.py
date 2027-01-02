@@ -20,7 +20,7 @@ from xarray.core.common import zeros_like
 from xarray.core.duck_array_ops import datetime_to_numeric
 from xarray.core.options import OPTIONS, _get_keep_attrs
 from xarray.core.types import T_DataArray
-from xarray.core.utils import is_scalar, parse_dims_as_set
+from xarray.core.utils import emit_user_level_warning, is_scalar, parse_dims_as_set
 from xarray.core.variable import Variable
 from xarray.namedarray._typing import DimsLike
 from xarray.namedarray.parallelcompat import get_chunked_array_type
@@ -308,6 +308,43 @@ def _cov_corr(
         return cast(T_DataArray, corr)
 
 
+def _align_cross_components(
+    a: DataArray, b: DataArray, dim: Hashable
+) -> tuple[DataArray, DataArray]:
+    """Fill the missing components along ``dim`` with zeros."""
+    larger, smaller = (a, b) if a.sizes[dim] > b.sizes[dim] else (b, a)
+    labels, other_labels = larger.get_index(dim), smaller.get_index(dim)
+    single_chunks = [len(da.chunksizes.get(dim, ())) == 1 for da in (a, b)]
+
+    a, b = align(
+        a, b, fill_value=0, join="outer", exclude=(set(a.dims) | set(b.dims)) - {dim}
+    )
+
+    # The sign of the cross product depends on the order of the components, but
+    # an outer join sorts the labels.
+    positions = labels.get_indexer(other_labels)
+    if (positions >= 0).all() and (np.diff(positions) > 0).all():
+        a, b = a.sel({dim: labels}), b.sel({dim: labels})
+    elif a.sizes[dim] == 3:
+        emit_user_level_warning(
+            f"The order of the components along {dim!r} is ambiguous, got the labels "
+            f"{labels.tolist()} and {other_labels.tolist()}. Currently the sorted "
+            "labels are used, so the cross product may have the opposite sign. In "
+            "the future this will raise an error. Reindex both arrays to the same "
+            f"three labels, e.g. with `.reindex({{{dim!r}: [...]}}, fill_value=0)`, "
+            "to define the order.",
+            FutureWarning,
+        )
+
+    # Filling the missing components can add chunks, but apply_ufunc requires a single
+    # chunk along core dimensions. Arrays that already had several chunks still raise.
+    a, b = (
+        da.chunk({dim: -1}) if single_chunk else da
+        for da, single_chunk in zip((a, b), single_chunks, strict=True)
+    )
+    return a, b
+
+
 def cross(
     a: DataArray | Variable, b: DataArray | Variable, *, dim: Hashable
 ) -> DataArray | Variable:
@@ -328,7 +365,9 @@ def cross(
         Components of the first and second vector(s).
     dim : hashable
         The dimension along which the cross product will be computed.
-        Must be available in both vectors.
+        Must be available in both vectors. If it has coordinate labels, they
+        must be in the same order in both vectors, since the order of the
+        components determines the sign of the result.
 
     See Also
     --------
@@ -431,13 +470,7 @@ def cross(
         ):
             # If the arrays have coords we know which indexes to fill
             # with zeros:
-            a, b = align(
-                a,
-                b,
-                fill_value=0,
-                join="outer",
-                exclude=set(all_dims) - {dim},
-            )
+            a, b = _align_cross_components(a, b, dim)
         elif min(a.sizes[dim], b.sizes[dim]) == 2:
             # If the array doesn't have coords we can only infer
             # that it has composite values if the size is at least 2.
