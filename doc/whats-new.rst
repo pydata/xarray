@@ -160,6 +160,11 @@ Bug Fixes
   ``Int64``, instead of raising ``TypeError`` or returning a broken index
   (:issue:`11300`).
   By `Master-Norna <https://github.com/Master-Norna>`_.
+- :py:func:`align` with ``join="override"`` now keeps the attributes and encoding
+  of each object's own index coordinates, instead of copying (for
+  :py:class:`DataArray`) or merging in (for :py:class:`Dataset`) those of the
+  first object (:issue:`6860`, :pull:`11990`).
+  By `Pierce Luu <https://github.com/pierceluu10>`_.
 - Fix rolling reductions raising ``ValueError: window not in valid range`` when
   numbagg is installed and the window is larger than the array; they now return
   NaN where the window is not filled, like the other backends
