@@ -125,6 +125,17 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Fix the degrees-of-freedom adjustment in :py:func:`cov` when weights
+  cover only a subset of the data coordinates (:issue:`12232`).
+  By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
+- :py:meth:`DataArray.rank` and :py:meth:`Dataset.rank` now preserve missing
+  values when ranking datetime, timedelta and complex data. Previously, missing values
+  were incorrectly assigned a rank (:pull:`12144`).
+  By `Mallipeddi Bhavagna Sai <https://github.com/MBS-V>`_.
+- Names that are falsy, such as ``0`` or ``""``, are no longer treated as missing by
+  :py:meth:`DataArray.groupby`, the plotting methods, the Arrow export of
+  :py:class:`DataArray` and for the levels of a ``MultiIndex`` (:pull:`12237`).
+  By `Keerthana Mididoddi <https://github.com/keerthanam4>`_.
 - Aligning objects that have a ``MultiIndex`` with the same labels but different
   level names raises an ``AlignmentError`` again, instead of mixing the levels of
   both (regression in v2026.09.0).
@@ -157,6 +168,10 @@ Bug Fixes
   NaN where the window is not filled, like the other backends
   (:pull:`11977`).
   By `sohailshk <https://github.com/sohailshk>`_.
+- Support ``fill_value="extrapolate"`` in multidimensional interpolation with
+  :py:meth:`DataArray.interp` and :py:meth:`Dataset.interp`, including mixed
+  1-D and N-D interpolation stages (:issue:`9261`, :pull:`12020`).
+  By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
@@ -174,6 +189,11 @@ Bug Fixes
   reducing over all dimensions and there are fewer than ``min_count`` valid values,
   instead of ignoring ``min_count`` (:pull:`11998`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- Assigning a :py:class:`DataArray` to a :py:class:`Dataset` now also aligns it by
+  label along a ``MultiIndex`` and along indexes of non-dimension coordinates,
+  instead of silently ignoring these indexes. Conflicting indexes raise an
+  ``AlignmentError`` (:issue:`7921`, :pull:`12040`).
+  By `Samarth Sharma <https://github.com/samarth-7-cpu>`_.
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
 - :py:meth:`DataArray.median` and :py:meth:`Dataset.median` no longer raise on
@@ -239,6 +259,14 @@ Bug Fixes
   drop the timezone; they return timezone-aware ``Timestamp`` objects, like
   ``.to_numpy()`` (:issue:`12030`, :pull:`12037`).
   By `Lucas Mateo Tabares Franco <https://github.com/iglm>`_.
+- Comparing attributes containing nested dictionaries of NumPy arrays no longer
+  raises ``ValueError`` in :py:meth:`DataArray.identical`,
+  :py:meth:`Dataset.identical`, and :py:func:`~xarray.testing.assert_identical`,
+  and preserves attributes when merging with ``combine_attrs="drop_conflicts"``
+  or ``combine_attrs="no_conflicts"``. A list is no longer considered equal to a
+  dict or string with the same elements, and comparing it with e.g. a number no
+  longer raises ``TypeError`` (:issue:`11777`, :pull:`11782`).
+  By `Soham Mitra <https://github.com/SohamXYZDev>`_.
 - String accessor methods on dask arrays no longer truncate their results to a
   single character or to the width of the first chunk. With dask, their string
   results are now variable-width ``StringDType`` strings (objects for bytes),
@@ -421,6 +449,8 @@ Bug Fixes
 
 Documentation
 ~~~~~~~~~~~~~
+- Convert the "How do I ..." page from reStructuredText to MyST markdown (:issue:`7924`).
+  By `Sufiyan Kazi <https://github.com/kazisufiyan-k2>`_.
 - Note in the docstrings of the weighted reductions and in the user guide that
   the weights are not normalized (:pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
