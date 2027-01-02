@@ -4218,6 +4218,15 @@ def test_groupby_multi_map():
     xr.testing.assert_equal(d, d.groupby(("lon", "lat")).map(lambda x: x))
 
 
+def test_groupby_zero_name_dataarray() -> None:
+    da = DataArray([10, 20, 30], dims="x")
+    by_zero = DataArray([0, 1, 0], dims="x", name=0)
+    by_none = DataArray([0, 1, 0], dims="x")
+
+    assert 0 in da.groupby(by_zero).mean().coords
+    assert "group" in da.groupby(by_none).mean().coords
+
+
 # TODO: Possible property tests to add to this module
 # 1. lambda x: x
 # 2. grouped-reduce on unique coords is identical to array

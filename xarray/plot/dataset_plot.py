@@ -208,7 +208,7 @@ levels : int or array-like, optional
         _check_col_wrap(col_wrap, row, col)
 
         # handle facetgrids first
-        if col or row:
+        if col is not None or row is not None:
             allargs = locals().copy()
             allargs["plotfunc"] = globals()[plotfunc.__name__]
             allargs["data"] = ds
@@ -438,7 +438,7 @@ def quiver(
     hue = kwargs.pop("hue")
     cmap_params = kwargs.pop("cmap_params")
 
-    if hue:
+    if hue is not None:
         args.append(ds[hue].broadcast_like(dx).values)
 
         # TODO: Fix this by always returning a norm with vmin, vmax in cmap_params
@@ -611,7 +611,7 @@ def streamplot(
     hue = kwargs.pop("hue")
     cmap_params = kwargs.pop("cmap_params")
 
-    if hue:
+    if hue is not None:
         if xdim is not None and ydim is not None:
             ds[hue] = ds[hue].transpose(ydim, xdim)
         kwargs["color"] = ds[hue].values

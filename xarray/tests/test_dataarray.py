@@ -8299,6 +8299,16 @@ class TestArrowPyCapsule:
 
         assert "values" in table.column_names
 
+    @requires_pyarrow
+    @pytest.mark.parametrize("name,expected", [(0, "0"), ("", "")])
+    def test_data_array_falsy_name(self, name: Hashable, expected: str) -> None:
+        import pyarrow as pa
+
+        da = xr.DataArray([1, 2, 3], dims=["x"], coords={"x": [0, 1, 2]}, name=name)
+        table = pa.table(da)
+
+        assert expected in table.column_names
+
     @requires_polars
     def test_polars_dataframe_1d(self):
         import polars as pl

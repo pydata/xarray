@@ -259,8 +259,11 @@ def _cov_corr(
     Internal method for xr.cov() and xr.corr() so we only have to
     sanitize the input arrays once and we don't repeat code.
     """
-    # 1. Broadcast the two arrays
-    da_a, da_b = align(da_a, da_b, join="inner", copy=False)
+    # 1. Align the arrays, including the weights, so that all steps use the same labels
+    if weights is not None:
+        da_a, da_b, weights = align(da_a, da_b, weights, join="inner", copy=False)
+    else:
+        da_a, da_b = align(da_a, da_b, join="inner", copy=False)
 
     # 2. Ignore the nans
     valid_values = da_a.notnull() & da_b.notnull()
