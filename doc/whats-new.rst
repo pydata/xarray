@@ -503,6 +503,11 @@ Internal Changes
 - Run the test suite on free-threaded Python 3.15 with the GIL disabled in CI
   (:issue:`11710`, :pull:`12104`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Expand CI ``stubtest`` coverage to ``xarray.typing``,
+  ``xarray.core.coordinates``, ``xarray.core.indexes``,
+  ``xarray.core.resample``, and ``xarray.structure.alignment``, and make the
+  ``stubtest`` job blocking (:issue:`11086`).
+  By `Uday Raj <https://github.com/udayraj1238>`_.
 
 .. _whats-new.2026.12.0:
 
