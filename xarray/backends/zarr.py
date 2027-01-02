@@ -1553,7 +1553,6 @@ def open_zarr(
     decode_timedelta: (
         bool | CFTimedeltaCoder | Mapping[str, bool | CFTimedeltaCoder] | None
     ) = None,
-    use_cftime: bool | Mapping[str, bool] | None = None,
     zarr_format: ZarrFormat | None = None,
     use_zarr_fill_value_as_mask: bool | None = None,
     chunked_array_type: str | None = None,
@@ -1651,17 +1650,6 @@ def open_zarr(
         takes the form of a :py:class:`coders.CFTimedeltaCoder` instance with a
         matching ``time_unit``. Pass a mapping, e.g. ``{"my_variable": False}``,
         to toggle this feature per-variable individually.
-    use_cftime : bool or dict-like, optional
-        Only relevant if encoded dates come from a standard calendar
-        (e.g. "gregorian", "proleptic_gregorian", "standard", or not
-        specified).  If None (default), attempt to decode times to
-        ``np.datetime64[ns]`` objects; if this is not possible, decode times to
-        ``cftime.datetime`` objects. If True, always decode times to
-        ``cftime.datetime`` objects, regardless of whether or not they can be
-        represented using ``np.datetime64[ns]`` objects.  If False, always
-        decode times to ``np.datetime64[ns]`` objects; if this is not possible
-        raise an error. Pass a mapping, e.g. ``{"my_variable": False}``,
-        to toggle this feature per-variable individually.
     zarr_format : {2, 3} or None, optional
         The desired zarr format to target. The default
         of None will attempt to determine the zarr version from ``store`` when
@@ -1741,7 +1729,6 @@ def open_zarr(
         from_array_kwargs=from_array_kwargs,
         backend_kwargs=backend_kwargs,
         decode_timedelta=decode_timedelta,
-        use_cftime=use_cftime,
         use_zarr_fill_value_as_mask=use_zarr_fill_value_as_mask,
     )
     return ds
@@ -1782,7 +1769,6 @@ class ZarrBackendEntrypoint(BackendEntrypoint):
         concat_characters=True,
         decode_coords=True,
         drop_variables: str | Iterable[str] | None = None,
-        use_cftime=None,
         decode_timedelta=None,
         group=None,
         mode="r",
@@ -1817,7 +1803,6 @@ class ZarrBackendEntrypoint(BackendEntrypoint):
                 concat_characters=concat_characters,
                 decode_coords=decode_coords,
                 drop_variables=drop_variables,
-                use_cftime=use_cftime,
                 decode_timedelta=decode_timedelta,
             )
         return ds
@@ -1832,7 +1817,6 @@ class ZarrBackendEntrypoint(BackendEntrypoint):
         concat_characters=True,
         decode_coords=True,
         drop_variables: str | Iterable[str] | None = None,
-        use_cftime=None,
         decode_timedelta=None,
         group: str | None = None,
         mode="r",
@@ -1849,7 +1833,6 @@ class ZarrBackendEntrypoint(BackendEntrypoint):
             concat_characters=concat_characters,
             decode_coords=decode_coords,
             drop_variables=drop_variables,
-            use_cftime=use_cftime,
             decode_timedelta=decode_timedelta,
             group=group,
             mode=mode,
@@ -1871,7 +1854,6 @@ class ZarrBackendEntrypoint(BackendEntrypoint):
         concat_characters=True,
         decode_coords=True,
         drop_variables: str | Iterable[str] | None = None,
-        use_cftime=None,
         decode_timedelta=None,
         group: str | None = None,
         mode="r",
@@ -1911,7 +1893,6 @@ class ZarrBackendEntrypoint(BackendEntrypoint):
                     concat_characters=concat_characters,
                     decode_coords=decode_coords,
                     drop_variables=drop_variables,
-                    use_cftime=use_cftime,
                     decode_timedelta=decode_timedelta,
                 )
             if group:

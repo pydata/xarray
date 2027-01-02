@@ -911,7 +911,6 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
         concat_characters=True,
         decode_coords=True,
         drop_variables: str | Iterable[str] | None = None,
-        use_cftime=None,
         decode_timedelta=None,
         group=None,
         mode="r",
@@ -952,7 +951,6 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
                 concat_characters=concat_characters,
                 decode_coords=decode_coords,
                 drop_variables=drop_variables,
-                use_cftime=use_cftime,
                 decode_timedelta=decode_timedelta,
             )
         return ds
@@ -967,7 +965,6 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
         concat_characters=True,
         decode_coords=True,
         drop_variables: str | Iterable[str] | None = None,
-        use_cftime=None,
         decode_timedelta=None,
         group: str | None = None,
         format="NETCDF4",
@@ -986,7 +983,6 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
             concat_characters=concat_characters,
             decode_coords=decode_coords,
             drop_variables=drop_variables,
-            use_cftime=use_cftime,
             decode_timedelta=decode_timedelta,
             group=group,
             format=format,
@@ -1011,7 +1007,6 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
         concat_characters=True,
         decode_coords=True,
         drop_variables: str | Iterable[str] | None = None,
-        use_cftime=None,
         decode_timedelta=None,
         group: str | None = None,
         format="NETCDF4",
@@ -1061,7 +1056,6 @@ class NetCDF4BackendEntrypoint(BackendEntrypoint):
                         concat_characters=concat_characters,
                         decode_coords=decode_coords,
                         drop_variables=drop_variables,
-                        use_cftime=use_cftime,
                         decode_timedelta=decode_timedelta,
                     )
                 if group:

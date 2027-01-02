@@ -420,7 +420,6 @@ def open_dataset(
     decode_timedelta: (
         bool | CFTimedeltaCoder | Mapping[str, bool | CFTimedeltaCoder] | None
     ) = None,
-    use_cftime: bool | Mapping[str, bool] | None = None,
     concat_characters: bool | Mapping[str, bool] | None = None,
     decode_coords: Literal["coordinates", "all"] | bool | None = None,
     drop_variables: str | Iterable[str] | None = None,
@@ -507,22 +506,6 @@ def open_dataset(
         Pass a mapping, e.g. ``{"my_variable": False}``,
         to toggle this feature per-variable individually.
         This keyword may not be supported by all the backends.
-    use_cftime: bool or dict-like, optional
-        Only relevant if encoded dates come from a standard calendar
-        (e.g. "gregorian", "proleptic_gregorian", "standard", or not
-        specified).  If None (default), attempt to decode times to
-        ``np.datetime64[ns]`` objects; if this is not possible, decode times to
-        ``cftime.datetime`` objects. If True, always decode times to
-        ``cftime.datetime`` objects, regardless of whether or not they can be
-        represented using ``np.datetime64[ns]`` objects.  If False, always
-        decode times to ``np.datetime64[ns]`` objects; if this is not possible
-        raise an error. Pass a mapping, e.g. ``{"my_variable": False}``,
-        to toggle this feature per-variable individually.
-        This keyword may not be supported by all the backends.
-
-        .. deprecated:: 2025.01.1
-           Please pass a :py:class:`coders.CFDatetimeCoder` instance initialized with ``use_cftime`` to the ``decode_times`` kwarg instead.
-
     concat_characters : bool or dict-like, optional
         If True, concatenate along the last dimension of character arrays to
         form string arrays. Dimensions will only be concatenated over (and
@@ -693,7 +676,6 @@ def open_dataset(
         decode_times=decode_times,
         decode_timedelta=decode_timedelta,
         concat_characters=concat_characters,
-        use_cftime=use_cftime,
         decode_coords=decode_coords,
     )
 
@@ -734,7 +716,6 @@ def open_dataarray(
         bool | CFDatetimeCoder | Mapping[str, bool | CFDatetimeCoder] | None
     ) = None,
     decode_timedelta: bool | CFTimedeltaCoder | None = None,
-    use_cftime: bool | None = None,
     concat_characters: bool | None = None,
     decode_coords: Literal["coordinates", "all"] | bool | None = None,
     drop_variables: str | Iterable[str] | None = None,
@@ -820,20 +801,6 @@ def open_dataarray(
         takes the form of a :py:class:`coders.CFTimedeltaCoder` instance with a
         matching ``time_unit``.
         This keyword may not be supported by all the backends.
-    use_cftime: bool, optional
-        Only relevant if encoded dates come from a standard calendar
-        (e.g. "gregorian", "proleptic_gregorian", "standard", or not
-        specified).  If None (default), attempt to decode times to
-        ``np.datetime64[ns]`` objects; if this is not possible, decode times to
-        ``cftime.datetime`` objects. If True, always decode times to
-        ``cftime.datetime`` objects, regardless of whether or not they can be
-        represented using ``np.datetime64[ns]`` objects.  If False, always
-        decode times to ``np.datetime64[ns]`` objects; if this is not possible
-        raise an error. This keyword may not be supported by all the backends.
-
-        .. deprecated:: 2025.01.1
-           Please pass a :py:class:`coders.CFDatetimeCoder` instance initialized with ``use_cftime`` to the ``decode_times`` kwarg instead.
-
     concat_characters : bool, optional
         If True, concatenate along the last dimension of character arrays to
         form string arrays. Dimensions will only be concatenated over (and
@@ -948,7 +915,6 @@ def open_dataarray(
         chunked_array_type=chunked_array_type,
         from_array_kwargs=from_array_kwargs,
         backend_kwargs=backend_kwargs,
-        use_cftime=use_cftime,
         decode_timedelta=decode_timedelta,
         **kwargs,
     )
@@ -994,7 +960,6 @@ def open_datatree(
     decode_timedelta: (
         bool | CFTimedeltaCoder | Mapping[str, bool | CFTimedeltaCoder] | None
     ) = None,
-    use_cftime: bool | Mapping[str, bool] | None = None,
     concat_characters: bool | Mapping[str, bool] | None = None,
     decode_coords: Literal["coordinates", "all"] | bool | None = None,
     drop_variables: str | Iterable[str] | None = None,
@@ -1077,22 +1042,6 @@ def open_datatree(
         Pass a mapping, e.g. ``{"my_variable": False}``,
         to toggle this feature per-variable individually.
         This keyword may not be supported by all the backends.
-    use_cftime: bool or dict-like, optional
-        Only relevant if encoded dates come from a standard calendar
-        (e.g. "gregorian", "proleptic_gregorian", "standard", or not
-        specified).  If None (default), attempt to decode times to
-        ``np.datetime64[ns]`` objects; if this is not possible, decode times to
-        ``cftime.datetime`` objects. If True, always decode times to
-        ``cftime.datetime`` objects, regardless of whether or not they can be
-        represented using ``np.datetime64[ns]`` objects.  If False, always
-        decode times to ``np.datetime64[ns]`` objects; if this is not possible
-        raise an error. Pass a mapping, e.g. ``{"my_variable": False}``,
-        to toggle this feature per-variable individually.
-        This keyword may not be supported by all the backends.
-
-        .. deprecated:: 2025.01.1
-           Please pass a :py:class:`coders.CFDatetimeCoder` instance initialized with ``use_cftime`` to the ``decode_times`` kwarg instead.
-
     concat_characters : bool or dict-like, optional
         If True, concatenate along the last dimension of character arrays to
         form string arrays. Dimensions will only be concatenated over (and
@@ -1201,7 +1150,6 @@ def open_datatree(
         decode_times=decode_times,
         decode_timedelta=decode_timedelta,
         concat_characters=concat_characters,
-        use_cftime=use_cftime,
         decode_coords=decode_coords,
     )
     overwrite_encoded_chunks = kwargs.pop("overwrite_encoded_chunks", None)
@@ -1246,7 +1194,6 @@ def open_groups(
     decode_timedelta: (
         bool | CFTimedeltaCoder | Mapping[str, bool | CFTimedeltaCoder] | None
     ) = None,
-    use_cftime: bool | Mapping[str, bool] | None = None,
     concat_characters: bool | Mapping[str, bool] | None = None,
     decode_coords: Literal["coordinates", "all"] | bool | None = None,
     drop_variables: str | Iterable[str] | None = None,
@@ -1332,22 +1279,6 @@ def open_groups(
         takes the form of a :py:class:`coders.CFTimedeltaCoder` instance with a
         matching ``time_unit``.
         This keyword may not be supported by all the backends.
-    use_cftime: bool or dict-like, optional
-        Only relevant if encoded dates come from a standard calendar
-        (e.g. "gregorian", "proleptic_gregorian", "standard", or not
-        specified).  If None (default), attempt to decode times to
-        ``np.datetime64[ns]`` objects; if this is not possible, decode times to
-        ``cftime.datetime`` objects. If True, always decode times to
-        ``cftime.datetime`` objects, regardless of whether or not they can be
-        represented using ``np.datetime64[ns]`` objects.  If False, always
-        decode times to ``np.datetime64[ns]`` objects; if this is not possible
-        raise an error. Pass a mapping, e.g. ``{"my_variable": False}``,
-        to toggle this feature per-variable individually.
-        This keyword may not be supported by all the backends.
-
-        .. deprecated:: 2025.01.1
-           Please pass a :py:class:`coders.CFDatetimeCoder` instance initialized with ``use_cftime`` to the ``decode_times`` kwarg instead.
-
     concat_characters : bool or dict-like, optional
         If True, concatenate along the last dimension of character arrays to
         form string arrays. Dimensions will only be concatenated over (and
@@ -1482,7 +1413,6 @@ def open_groups(
         decode_times=decode_times,
         decode_timedelta=decode_timedelta,
         concat_characters=concat_characters,
-        use_cftime=use_cftime,
         decode_coords=decode_coords,
     )
     overwrite_encoded_chunks = kwargs.pop("overwrite_encoded_chunks", None)

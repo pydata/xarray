@@ -546,7 +546,6 @@ class ScipyBackendEntrypoint(BackendEntrypoint):
         concat_characters: bool = True,
         decode_coords: bool = True,
         drop_variables: str | Iterable[str] | None = None,
-        use_cftime: bool | None = None,
         decode_timedelta: bool | None = None,
         mode: Literal["r", "w", "a"] = "r",
         format: str | None = None,
@@ -568,7 +567,6 @@ class ScipyBackendEntrypoint(BackendEntrypoint):
                 concat_characters=concat_characters,
                 decode_coords=decode_coords,
                 drop_variables=drop_variables,
-                use_cftime=use_cftime,
                 decode_timedelta=decode_timedelta,
             )
         return ds

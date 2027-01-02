@@ -33,7 +33,6 @@ class StoreBackendEntrypoint(BackendEntrypoint):
         decode_coords=True,
         drop_variables: str | Iterable[str] | None = None,
         set_indexes: bool = True,
-        use_cftime=None,
         decode_timedelta=None,
     ) -> Dataset:
         assert isinstance(filename_or_obj, AbstractDataStore)
@@ -49,7 +48,6 @@ class StoreBackendEntrypoint(BackendEntrypoint):
             concat_characters=concat_characters,
             decode_coords=decode_coords,
             drop_variables=drop_variables,
-            use_cftime=use_cftime,
             decode_timedelta=decode_timedelta,
         )
 

@@ -494,7 +494,6 @@ def decode_cf(
     decode_times: bool | CFDatetimeCoder | Mapping[str, bool | CFDatetimeCoder] = True,
     decode_coords: bool | Literal["coordinates", "all"] = True,
     drop_variables: T_DropVariables = None,
-    use_cftime: bool | None = None,
     decode_timedelta: bool
     | CFTimedeltaCoder
     | Mapping[str, bool | CFTimedeltaCoder]
@@ -529,20 +528,6 @@ def decode_cf(
         A variable or list of variables to exclude from being parsed from the
         dataset. This may be useful to drop variables with problems or
         inconsistent values.
-    use_cftime : bool, optional
-        Only relevant if encoded dates come from a standard calendar
-        (e.g. "gregorian", "proleptic_gregorian", "standard", or not
-        specified).  If None (default), attempt to decode times to
-        ``np.datetime64[ns]`` objects; if this is not possible, decode times to
-        ``cftime.datetime`` objects. If True, always decode times to
-        ``cftime.datetime`` objects, regardless of whether or not they can be
-        represented using ``np.datetime64[ns]`` objects.  If False, always
-        decode times to ``np.datetime64[ns]`` objects; if this is not possible
-        raise an error.
-
-        .. deprecated:: 2025.01.1
-           Please pass a :py:class:`coders.CFDatetimeCoder` instance initialized with ``use_cftime`` to the ``decode_times`` kwarg instead.
-
     decode_timedelta : bool | CFTimedeltaCoder | Mapping[str, bool | CFTimedeltaCoder], optional
         If True or :py:class:`CFTimedeltaCoder`, decode variables and
         coordinates with time units in
@@ -624,7 +609,6 @@ def decode_cf(
         decode_times,
         decode_coords,
         drop_variables=drop_variables,
-        use_cftime=use_cftime,
         decode_timedelta=decode_timedelta,
     )
     ds = Dataset(vars, attrs=attrs)

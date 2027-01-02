@@ -748,7 +748,6 @@ class IOReadCustomEngine:
                 decode_times=True,
                 concat_characters=True,
                 decode_coords=True,
-                use_cftime=None,
                 decode_timedelta=None,
                 lock=None,
                 **kwargs,
@@ -765,7 +764,6 @@ class IOReadCustomEngine:
                     concat_characters=concat_characters,
                     decode_coords=decode_coords,
                     drop_variables=drop_variables,
-                    use_cftime=use_cftime,
                     decode_timedelta=decode_timedelta,
                 )
                 return ds
