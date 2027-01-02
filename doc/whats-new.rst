@@ -449,6 +449,8 @@ Bug Fixes
 
 Documentation
 ~~~~~~~~~~~~~
+- Convert the "Getting Help" page from reStructuredText to MyST markdown (:issue:`7924`).
+  By `Sufiyan Kazi <https://github.com/kazisufiyan-k2>`_.
 - Convert the "How do I ..." page from reStructuredText to MyST markdown (:issue:`7924`).
   By `Sufiyan Kazi <https://github.com/kazisufiyan-k2>`_.
 - Note in the docstrings of the weighted reductions and in the user guide that
