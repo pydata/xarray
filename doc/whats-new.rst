@@ -125,8 +125,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
-- :py:meth:`DataArray.str.split` and :py:meth:`DataArray.str.rsplit` now strip
-  surrounding whitespace consistently when splitting on whitespace into a new dimension.
+- :py:meth:`DataArray.str.split` and :py:meth:`DataArray.str.rsplit` no longer leave
+  surrounding whitespace in the results when splitting on whitespace into a new dimension,
+  unless ``maxsplit`` stops the split early.
 - :py:meth:`DataArray.rank` and :py:meth:`Dataset.rank` now preserve missing
   values when ranking datetime, timedelta and complex data. Previously, missing values
   were incorrectly assigned a rank (:pull:`12144`).

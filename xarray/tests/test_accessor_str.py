@@ -2906,12 +2906,15 @@ def test_split_whitespace_dim(
     assert_equal(actual, expected_da)
 
 
-def test_split_whitespace_boundaries(dtype: type[np.str_ | np.bytes_]) -> None:
+@pytest.mark.parametrize("maxsplit", [-1, 5])
+def test_split_whitespace_boundaries(
+    dtype: type[np.str_ | np.bytes_], maxsplit: int
+) -> None:
     values = xr.DataArray([" a b "], dims="x").astype(dtype)
     expected = xr.DataArray([["a", "b"]], dims=["x", "part"]).astype(dtype)
 
-    assert_equal(values.str.split(dim="part"), expected)
-    assert_equal(values.str.rsplit(dim="part"), expected)
+    assert_equal(values.str.split(dim="part", maxsplit=maxsplit), expected)
+    assert_equal(values.str.rsplit(dim="part", maxsplit=maxsplit), expected)
 
 
 @pytest.mark.parametrize(
