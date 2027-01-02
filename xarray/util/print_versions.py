@@ -8,7 +8,7 @@ import struct
 import subprocess
 import sys
 from html import escape
-from typing import TextIO
+from typing import Any, TextIO
 
 from xarray.util._report import (
     html_columns,
@@ -19,9 +19,9 @@ from xarray.util._report import (
 )
 
 
-def get_sys_info():
+def get_sys_info() -> list[tuple[str, Any]]:
     """Return system information as a dict."""
-    blob = []
+    blob: list[tuple[str, Any]] = []
 
     # get full commit hash
     commit = None
@@ -37,10 +37,8 @@ def get_sys_info():
             pass
         else:
             if pipe.returncode == 0:
-                commit = so
-                with contextlib.suppress(ValueError):
-                    commit = so.decode("utf-8")
-                commit = commit.strip().strip('"')
+                with contextlib.suppress(UnicodeDecodeError):
+                    commit = so.decode("utf-8").strip().strip('"')
 
     blob.append(("commit", commit))
 

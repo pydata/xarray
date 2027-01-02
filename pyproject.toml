@@ -205,11 +205,13 @@ module = ["pint.*"]
 check_untyped_defs = true
 module = [
   "xarray.backends.scipy_",
+  "xarray.coding.*",
   "xarray.core.accessor_dt",
   "xarray.core.accessor_str",
-  "xarray.structure.alignment",
+  "xarray.structure.*",
   "xarray.computation.*",
   "xarray.indexes.*",
+  "xarray.util.*",
   "xarray.tests.*",
 ]
 

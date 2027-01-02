@@ -74,7 +74,7 @@ def _infer_tile_ids_from_nested_list[T](
             yield position, cast(T, item)
 
 
-def _ensure_same_types(series, dim):
+def _ensure_same_types(series: pd.Series, dim: Hashable) -> None:
     if series.dtype == object:
         types = set(series.map(type))
         if len(types) > 1:
@@ -85,11 +85,11 @@ def _ensure_same_types(series, dim):
             except ImportError:
                 cftimes = False
 
-            types = ", ".join(t.__name__ for t in types)
+            types_str = ", ".join(t.__name__ for t in types)
 
             error_msg = (
                 f"Cannot combine along dimension '{dim}' with mixed types."
-                f" Found: {types}."
+                f" Found: {types_str}."
             )
             if cftimes:
                 error_msg = (

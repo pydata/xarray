@@ -1694,3 +1694,8 @@ def test_offset_day_option_end_accounts_for_has_year_zero(has_year_zero):
         assert result.day == 28
     else:
         assert result.day == 29
+
+
+def test_base_cftime_offset_get_offset_day_not_implemented() -> None:
+    with pytest.raises(NotImplementedError):
+        BaseCFTimeOffset()._get_offset_day(None)

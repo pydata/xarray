@@ -104,3 +104,23 @@ def test_html_table() -> None:
         '<div><strong>T&lt;</strong><table><tr><td style="text-align: left">a</td>'
         '<td style="text-align: left">&lt;b&gt;</td></tr></table></div>'
     )
+
+
+def test_get_sys_info_non_utf8_commit(monkeypatch) -> None:
+    from xarray.util import print_versions
+
+    fake_proc = mock.Mock()
+    fake_proc.returncode = 0
+    fake_proc.communicate.return_value = (b"\xff\xfe", b"")
+
+    monkeypatch.setattr(
+        print_versions.os.path, "isdir", lambda p: p in {".git", "xarray"}
+    )
+    monkeypatch.setattr(
+        print_versions.subprocess,
+        "Popen",
+        lambda *args, **kwargs: fake_proc,
+    )
+
+    info = dict(print_versions.get_sys_info())
+    assert info["commit"] is None

@@ -219,7 +219,7 @@ def format_times(
     return representation
 
 
-def format_attrs(index, separator=", "):
+def format_attrs(index: CFTimeIndex, separator: str = ", ") -> str:
     """Format attributes of CFTimeIndex for __repr__."""
     attrs = {
         "dtype": f"'{index.dtype}'",
@@ -229,8 +229,7 @@ def format_attrs(index, separator=", "):
     }
 
     attrs_str = [f"{k}={v}" for k, v in attrs.items()]
-    attrs_str = f"{separator}".join(attrs_str)
-    return attrs_str
+    return f"{separator}".join(attrs_str)
 
 
 class CFTimeIndex(pd.Index):
@@ -251,6 +250,7 @@ class CFTimeIndex(pd.Index):
     """
 
     _data: np.ndarray
+    _cache: dict[str, Any]
 
     year = _field_accessor("year", "The year of the datetime")
     month = _field_accessor("month", "The month of the datetime")

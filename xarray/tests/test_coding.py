@@ -254,3 +254,15 @@ def test_decode_signed_from_unsigned(bits) -> None:
     decoded = coder.decode(encoded)
     assert decoded.dtype == signed_dtype
     assert decoded.values == original_values
+
+
+def test_not_implemented_coder_methods() -> None:
+    var = xr.Variable(("x",), [1, 2])
+    with pytest.raises(NotImplementedError):
+        variables.EndianCoder().encode(var, name="x")
+    with pytest.raises(NotImplementedError):
+        variables.NonStringCoder().decode(var, name="x")
+    with pytest.raises(NotImplementedError):
+        variables.ObjectVLenStringCoder().encode(var, name="x")
+    with pytest.raises(NotImplementedError):
+        variables.Numpy2StringDTypeCoder().encode(var, name="x")

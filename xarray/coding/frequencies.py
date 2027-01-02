@@ -130,7 +130,7 @@ def infer_freq(index):
         return inferer.get_freq()
 
     if Version(pd.__version__) >= Version("3.1.0.dev0"):
-        with pd.option_context({"future.infer_freq_returns_offset": False}):
+        with pd.option_context("future.infer_freq_returns_offset", False):
             return pd.infer_freq(index)
     else:
         return pd.infer_freq(index)
