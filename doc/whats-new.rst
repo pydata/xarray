@@ -478,6 +478,9 @@ Documentation
 - Add an example to the docstrings of :py:meth:`DataArray.astype` and
   :py:meth:`Dataset.astype` (:issue:`5816`, :pull:`12147`).
   By `Om Satpute <https://github.com/omsatpute61-afk>`_.
+- Add an example to the docstrings of :py:meth:`DataArray.transpose` and
+  :py:meth:`Dataset.transpose` (:issue:`5816`, :pull:`12247`).
+  By `Amanat Singh <https://github.com/deolamanat8-blip>`_.
 
 
 Performance

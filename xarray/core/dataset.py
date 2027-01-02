@@ -6780,6 +6780,33 @@ class Dataset(
         This operation returns a view of each array's data. It is
         lazy for dask-backed DataArrays but not for numpy-backed DataArrays
         -- the data will be fully loaded into memory.
+
+        Examples
+        --------
+        >>> ds = xr.Dataset(
+        ...     {"temperature": (("x", "y"), [[1, 2, 3], [4, 5, 6]])},
+        ...     coords={"x": [10, 20], "y": ["a", "b", "c"]},
+        ... )
+        >>> ds
+        <xarray.Dataset> Size: 76B
+        Dimensions:      (x: 2, y: 3)
+        Coordinates:
+          * x            (x) int64 16B 10 20
+          * y            (y) <U1 12B 'a' 'b' 'c'
+        Data variables:
+            temperature  (x, y) int64 48B 1 2 3 4 5 6
+
+        Reorder the dimensions of each variable so that ``y`` comes
+        before ``x``:
+
+        >>> ds.transpose("y", "x")
+        <xarray.Dataset> Size: 76B
+        Dimensions:      (x: 2, y: 3)
+        Coordinates:
+          * x            (x) int64 16B 10 20
+          * y            (y) <U1 12B 'a' 'b' 'c'
+        Data variables:
+            temperature  (y, x) int64 48B 1 4 2 5 3 6
         """
         # Raise error if list is passed as dim
         if (len(dim) > 0) and (isinstance(dim[0], list)):
