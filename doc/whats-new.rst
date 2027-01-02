@@ -125,6 +125,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Fix the degrees-of-freedom adjustment in :py:func:`cov` when weights
+  cover only a subset of the data coordinates (:issue:`12232`).
+  By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
 - :py:meth:`DataArray.rank` and :py:meth:`Dataset.rank` now preserve missing
   values when ranking datetime, timedelta and complex data. Previously, missing values
   were incorrectly assigned a rank (:pull:`12144`).
