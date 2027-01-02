@@ -430,6 +430,9 @@ Bug Fixes
   :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
   when grouping by a chunked array (:issue:`12152`, :pull:`12153`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Rolling ``std`` and ``var`` no longer ignore ``ddof`` when they are computed with
+  bottleneck (:issue:`12228`).
+  By `Krishna Pandey <https://github.com/kpandey8128>`_.
 - Fix ``OverflowError`` when displaying a ``timedelta64`` array whose values are
   outside the range of ``timedelta64[ns]``, e.g. a ``timedelta64[s]``
   coordinate spanning more than ~292 years. The repr used to cast to
