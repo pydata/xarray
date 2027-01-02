@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import operator
 import pickle
+from collections.abc import Callable
+from typing import Any
 from unittest.mock import patch
 
 import numpy as np
@@ -303,3 +306,293 @@ class TestXarrayUfuncs:
     def test_ufunc_mixed_arrays_incompatible(self):
         with pytest.raises(ValueError, match=r"Mixed array types"):
             xu.add(self.xd, self.xd2)
+
+
+class ArrayAPIDuckArray:
+    """Minimal duck array without ``__array_ufunc__`` (modeled after ``jax.Array``)."""
+
+    __array_priority__ = 100
+
+    def __init__(self, data: Any) -> None:
+        self._data = np.asarray(data)
+
+    @property
+    def shape(self) -> tuple[int, ...]:
+        return self._data.shape
+
+    @property
+    def ndim(self) -> int:
+        return self._data.ndim
+
+    @property
+    def dtype(self) -> np.dtype[Any]:
+        return self._data.dtype
+
+    @property
+    def size(self) -> int:
+        return self._data.size
+
+    def __array_namespace__(self, *, api_version: str | None = None) -> Any:
+        return np
+
+    def __array__(
+        self, dtype: npt.DTypeLike | None = None, /, *, copy: bool | None = None
+    ) -> np.ndarray[Any, Any]:
+        return np.asarray(self._data, dtype=dtype)
+
+    def _binary(
+        self, other: Any, op: Callable[[Any, Any], Any], *, reflected: bool = False
+    ) -> Any:
+        other_data = other._data if isinstance(other, ArrayAPIDuckArray) else other
+        lhs, rhs = (other_data, self._data) if reflected else (self._data, other_data)
+        result = op(lhs, rhs)
+        if isinstance(result, tuple):
+            return tuple(type(self)(r) for r in result)
+        return type(self)(result)
+
+    def __lt__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.lt)
+
+    def __le__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.le)
+
+    def __eq__(self, other: object) -> ArrayAPIDuckArray:  # type: ignore[override]
+        return self._binary(other, operator.eq)
+
+    def __ne__(self, other: object) -> ArrayAPIDuckArray:  # type: ignore[override]
+        return self._binary(other, operator.ne)
+
+    def __gt__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.gt)
+
+    def __ge__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.ge)
+
+    def __add__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.add)
+
+    def __radd__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.add, reflected=True)
+
+    def __sub__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.sub)
+
+    def __rsub__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.sub, reflected=True)
+
+    def __mul__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.mul)
+
+    def __rmul__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.mul, reflected=True)
+
+    def __truediv__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.truediv)
+
+    def __rtruediv__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.truediv, reflected=True)
+
+    def __floordiv__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.floordiv)
+
+    def __rfloordiv__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.floordiv, reflected=True)
+
+    def __mod__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.mod)
+
+    def __rmod__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.mod, reflected=True)
+
+    def __divmod__(self, other: Any) -> tuple[ArrayAPIDuckArray, ArrayAPIDuckArray]:
+        return self._binary(other, divmod)
+
+    def __rdivmod__(self, other: Any) -> tuple[ArrayAPIDuckArray, ArrayAPIDuckArray]:
+        return self._binary(other, divmod, reflected=True)
+
+    def __pow__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.pow)
+
+    def __rpow__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.pow, reflected=True)
+
+    def __lshift__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.lshift)
+
+    def __rlshift__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.lshift, reflected=True)
+
+    def __rshift__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.rshift)
+
+    def __rrshift__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.rshift, reflected=True)
+
+    def __and__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.and_)
+
+    def __rand__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.and_, reflected=True)
+
+    def __xor__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.xor)
+
+    def __rxor__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.xor, reflected=True)
+
+    def __or__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.or_)
+
+    def __ror__(self, other: Any) -> ArrayAPIDuckArray:
+        return self._binary(other, operator.or_, reflected=True)
+
+    def __neg__(self) -> ArrayAPIDuckArray:
+        return type(self)(-self._data)
+
+    def __pos__(self) -> ArrayAPIDuckArray:
+        return type(self)(+self._data)
+
+    def __abs__(self) -> ArrayAPIDuckArray:
+        return type(self)(abs(self._data))
+
+    def __invert__(self) -> ArrayAPIDuckArray:
+        return type(self)(~self._data)
+
+
+class NoUfuncDuckArray(ArrayAPIDuckArray):
+    """Duck array that explicitly opts out of ``__array_ufunc__``."""
+
+    __array_ufunc__ = None
+
+
+class TestArrayUfuncOperatorDispatch:
+    """Tests for GH9952: preserving duck-array precedence in ``__array_ufunc__``."""
+
+    @pytest.mark.parametrize("duck_cls", [ArrayAPIDuckArray, NoUfuncDuckArray])
+    @pytest.mark.parametrize(
+        "op",
+        [
+            operator.add,
+            operator.sub,
+            operator.mul,
+            operator.truediv,
+            operator.floordiv,
+            operator.mod,
+            operator.pow,
+            operator.lt,
+            operator.le,
+            operator.eq,
+            operator.ne,
+            operator.gt,
+            operator.ge,
+        ],
+    )
+    def test_numpy_lhs_binary_float_preserves_duck_array(
+        self, duck_cls: type[ArrayAPIDuckArray], op: Callable[[Any, Any], Any]
+    ) -> None:
+        raw = np.array([2.0, 4.0])
+        lhs = np.array(3.0)
+        da = xr.DataArray(duck_cls(raw), dims="x")
+
+        actual = op(lhs, da)
+        assert isinstance(actual.data, duck_cls)
+        assert_array_equal(np.asarray(actual.data), op(lhs, raw))
+
+        actual_rhs = op(da, lhs)
+        assert isinstance(actual_rhs.data, duck_cls)
+        assert_array_equal(np.asarray(actual_rhs.data), op(raw, lhs))
+
+    @pytest.mark.parametrize("duck_cls", [ArrayAPIDuckArray, NoUfuncDuckArray])
+    @pytest.mark.parametrize(
+        "op",
+        [
+            operator.lshift,
+            operator.rshift,
+            operator.and_,
+            operator.xor,
+            operator.or_,
+        ],
+    )
+    def test_numpy_lhs_bitwise_preserves_duck_array(
+        self, duck_cls: type[ArrayAPIDuckArray], op: Callable[[Any, Any], Any]
+    ) -> None:
+        raw = np.array([1, 2])
+        lhs = np.array(6)
+        da = xr.DataArray(duck_cls(raw), dims="x")
+
+        actual = op(lhs, da)
+        assert isinstance(actual.data, duck_cls)
+        assert_array_equal(np.asarray(actual.data), op(lhs, raw))
+
+    @pytest.mark.parametrize("duck_cls", [ArrayAPIDuckArray, NoUfuncDuckArray])
+    def test_divmod_preserves_duck_array(
+        self, duck_cls: type[ArrayAPIDuckArray]
+    ) -> None:
+        raw = np.array([2.0, 4.0])
+        lhs = np.array(7.0)
+        da = xr.DataArray(duck_cls(raw), dims="x")
+
+        quot, rem = np.divmod(lhs, da)
+        exp_quot, exp_rem = divmod(lhs, raw)
+        assert isinstance(quot.data, duck_cls)
+        assert isinstance(rem.data, duck_cls)
+        assert_array_equal(np.asarray(quot.data), exp_quot)
+        assert_array_equal(np.asarray(rem.data), exp_rem)
+
+    @pytest.mark.parametrize("duck_cls", [ArrayAPIDuckArray, NoUfuncDuckArray])
+    @pytest.mark.parametrize(
+        ("ufunc", "op", "raw"),
+        [
+            (np.negative, operator.neg, np.array([-2.0, 3.0])),
+            (np.positive, operator.pos, np.array([-2.0, 3.0])),
+            (np.absolute, operator.abs, np.array([-2.0, 3.0])),
+            (np.invert, operator.invert, np.array([1, 2])),
+        ],
+    )
+    def test_unary_ufuncs_preserve_duck_array(
+        self,
+        duck_cls: type[ArrayAPIDuckArray],
+        ufunc: np.ufunc,
+        op: Callable[[Any], Any],
+        raw: np.ndarray[Any, Any],
+    ) -> None:
+        da = xr.DataArray(duck_cls(raw), dims="x")
+        actual = ufunc(da)
+        assert isinstance(actual.data, duck_cls)
+        assert_array_equal(np.asarray(actual.data), op(raw))
+
+    @pytest.mark.parametrize("lhs", [np.array(2.0), np.float64(2.0)])
+    def test_numpy_lhs_variable_dataarray_dataset(
+        self, lhs: np.ndarray[Any, Any] | np.float64
+    ) -> None:
+        raw = np.array([1.0, 3.0])
+        var = xr.Variable("x", ArrayAPIDuckArray(raw))
+        da = xr.DataArray(ArrayAPIDuckArray(raw), dims="x")
+        ds = xr.Dataset({"a": da})
+
+        res_var = lhs * var
+        res_da = lhs * da
+        res_ds = lhs * ds
+
+        assert isinstance(res_var.data, ArrayAPIDuckArray)
+        assert isinstance(res_da.data, ArrayAPIDuckArray)
+        assert isinstance(res_ds["a"].data, ArrayAPIDuckArray)
+        assert_array_equal(np.asarray(res_var.data), lhs * raw)
+        assert_array_equal(np.asarray(res_da.data), lhs * raw)
+        assert_array_equal(np.asarray(res_ds["a"].data), lhs * raw)
+
+    def test_ufunc_kwargs_still_forwarded(self) -> None:
+        raw = np.array([1.0, 2.0])
+        da = xr.DataArray(ArrayAPIDuckArray(raw), dims="x")
+        result = np.add(da, 1, dtype=np.float32)
+        assert isinstance(result, xr.DataArray)
+        assert result.dtype == np.float32
+        assert_array_equal(result.values, np.array([2.0, 3.0], dtype=np.float32))
+
+    @requires_dask
+    def test_dask_invert_float_via_ufunc_raises_type_error(self) -> None:
+        import dask.array as da
+
+        arr = xr.DataArray(da.ones((4,), chunks=2), dims="x")
+        with pytest.raises(TypeError, match=r"unsupported operand type for invert"):
+            np.invert(arr)
