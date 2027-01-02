@@ -113,6 +113,12 @@ def build_engines(entrypoints: EntryPoints) -> dict[str, BackendEntrypoint]:
     return {name: backend() for name, backend in backend_entrypoints.items()}
 
 
+def _find_entrypoints(name: str | None = None) -> EntryPoints:
+    """Find the installed plugins, or only those called ``name``, without loading them."""
+    entrypoints = entry_points(group="xarray.backends")
+    return entrypoints if name is None else entrypoints.select(name=name)
+
+
 @functools.lru_cache(maxsize=1)
 def list_engines() -> dict[str, BackendEntrypoint]:
     """Return a dictionary of available engines and their BackendEntrypoint objects.
@@ -126,13 +132,31 @@ def list_engines() -> dict[str, BackendEntrypoint]:
     This function lives in the backends namespace (``engs=xr.backends.list_engines()``).
     If available, more information is available about each backend via ``engs["eng_name"]``.
     """
-    entrypoints = entry_points(group="xarray.backends")
-    return build_engines(entrypoints)
+    return build_engines(_find_entrypoints())
+
+
+@functools.cache
+def _load_external_engine(engine: str) -> BackendEntrypoint | None:
+    """Load the installed plugin named ``engine`` without importing the others.
+
+    Returns None if there is no such plugin or if it fails to load. The failure is
+    not reported here, because ``list_engines`` warns about it.
+    """
+    entrypoints = remove_duplicates(_find_entrypoints(engine))
+    if not entrypoints:
+        return None
+    try:
+        backend_cls = entrypoints[0].load()
+    except Exception:
+        return None
+    set_missing_parameters({engine: backend_cls})
+    return backend_cls()
 
 
 def refresh_engines() -> None:
     """Refresh the backend engines based on installed packages."""
     list_engines.cache_clear()
+    _load_external_engine.cache_clear()
 
 
 def _engine_sources() -> dict[str, tuple[str, str | None]]:
@@ -140,7 +164,7 @@ def _engine_sources() -> dict[str, tuple[str, str | None]]:
     sources: dict[str, tuple[str, str | None]] = dict.fromkeys(
         BACKEND_ENTRYPOINTS, ("xarray", None)
     )
-    for ep in entry_points(group="xarray.backends"):
+    for ep in _find_entrypoints():
         if ep.dist is not None:
             sources[ep.name] = (ep.dist.name, ep.dist.version)
         else:
@@ -307,6 +331,8 @@ def get_backend(engine: str | type[BackendEntrypoint]) -> BackendEntrypoint:
             backend_cls = BACKEND_ENTRYPOINTS[engine][1]
             set_missing_parameters({engine: backend_cls})
             backend = backend_cls()
+        elif (external_backend := _load_external_engine(engine)) is not None:
+            backend = external_backend
         else:
             engines = list_engines()
             if engine not in engines:

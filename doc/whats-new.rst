@@ -495,6 +495,10 @@ Performance
   that is lazily loaded from a file (not loaded into memory nor chunked) much
   slower and use much more memory (:issue:`12136`, :pull:`12140`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Opening a file with the ``engine`` of a third-party backend, e.g.
+  ``engine="cfgrib"``, only imports that backend instead of all installed ones
+  (:issue:`12241`, :pull:`12242`).
+  By `Alfonso Ladino <https://github.com/aladinor>`_.
 - :py:func:`date_range` with ``use_cftime=True`` and ``periods`` now applies
   ``inclusive`` to the bound that was not given, like :py:func:`pandas.date_range`.
   Previously ``inclusive="left"`` or ``"neither"`` kept the last date, and
