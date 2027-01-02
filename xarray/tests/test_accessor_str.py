@@ -2906,6 +2906,60 @@ def test_split_whitespace_dim(
     assert_equal(actual, expected_da)
 
 
+@pytest.mark.parametrize("maxsplit", [-1, 5])
+def test_split_whitespace_boundaries(
+    dtype: type[np.str_ | np.bytes_], maxsplit: int
+) -> None:
+    values = xr.DataArray([" a b "], dims="x").astype(dtype)
+    expected = xr.DataArray([["a", "b"]], dims=["x", "part"]).astype(dtype)
+
+    assert_equal(values.str.split(dim="part", maxsplit=maxsplit), expected)
+    assert_equal(values.str.rsplit(dim="part", maxsplit=maxsplit), expected)
+
+
+@pytest.mark.parametrize("method", ["split", "rsplit"])
+@pytest.mark.parametrize("maxsplit", [-1, 0, 1, 2, 10])
+@pytest.mark.parametrize(
+    ["value", "sep"],
+    [
+        pytest.param("", None, id="empty"),
+        pytest.param(" \t\n", None, id="only_whitespace"),
+        pytest.param("abc", None, id="no_whitespace"),
+        pytest.param(" a b ", None, id="outer_whitespace"),
+        pytest.param("  a   b  ", None, id="repeated_whitespace"),
+        pytest.param("\ta \n b\r\nc\x0b\x0c", None, id="mixed_whitespace"),
+        # only whitespace for str, not for bytes
+        pytest.param("a\x1cb\x1c", None, id="file_separator"),
+        pytest.param("", " ", id="empty_sep"),
+        pytest.param(" a  b ", " ", id="space_sep"),
+        pytest.param("a b", "_", id="sep_not_found"),
+        pytest.param("_", "_", id="only_sep"),
+        pytest.param("__a__b_", "_", id="repeated_sep"),
+        pytest.param(" a _ b ", "_", id="whitespace_around_sep"),
+        pytest.param("a___b__", "__", id="overlapping_sep"),
+    ],
+)
+def test_split_matches_python(
+    dtype: type[np.str_ | np.bytes_],
+    value: str,
+    sep: str | None,
+    maxsplit: int,
+    method: str,
+) -> None:
+    da = xr.DataArray([value], dims="x").astype(dtype)
+    element = da.values.tolist()[0]
+    python_sep = sep.encode() if sep and dtype is np.bytes_ else sep
+    expected = getattr(element, method)(python_sep, maxsplit)
+
+    actual = getattr(da.str, method)(dim=None, sep=sep, maxsplit=maxsplit)
+    assert actual.values.tolist() == [expected]
+
+    # a dimension of size 0 is not possible, so no parts give an empty string
+    actual = getattr(da.str, method)(dim="part", sep=sep, maxsplit=maxsplit)
+    assert actual.dtype.kind == da.dtype.kind
+    assert actual.values.tolist() == [expected or [type(element)()]]
+
+
 @pytest.mark.parametrize(
     ["func", "expected"],
     [
