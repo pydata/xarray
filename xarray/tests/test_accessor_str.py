@@ -2578,10 +2578,10 @@ def test_wrap_kwargs_passed() -> None:
 
 def test_wrap_bytes() -> None:
     values = xr.DataArray(
-        np.array([b"hello world!!", b"abcdefabcdefa", b"caf\xc3\xa9 au lait"])
+        np.array([b"hello world!!", b"abcdefabcdefa", b"calf\xc3\xa9 au lait"])
     )
     expected = xr.DataArray(
-        np.array([b"hello\nworld!!", b"abcdefabcdef\na", b"caf\xc3\xa9 au\nlait"])
+        np.array([b"hello\nworld!!", b"abcdefabcdef\na", b"calf\xc3\xa9 au\nlait"])
     )
 
     result = values.str.wrap(12)
