@@ -137,6 +137,9 @@ Bug Fixes
   level names raises an ``AlignmentError`` again, instead of mixing the levels of
   both (regression in v2026.09.0).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Fix rolling ``std`` and ``var`` ignoring ``ddof`` when using Bottleneck on
+  in-memory and Dask arrays (:issue:`12228`).
+  By `lkun45598-lgtm <https://github.com/lkun45598-lgtm>`_.
 - Defer NetCDF3 integer narrowing checks until data is written for both chunked
   and in-memory arrays, and avoid computing narrower integer arrays with
   time-like units while preparing the write (:issue:`10826`, :pull:`11669`).

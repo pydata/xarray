@@ -623,6 +623,23 @@ class TestDataArrayRolling:
         assert_allclose(computed, expected)
 
     @requires_bottleneck
+    @pytest.mark.parametrize("name", ["std", "var"])
+    @pytest.mark.parametrize("ddof", [1, 2, 3])
+    def test_rolling_bottleneck_ddof(
+        self, name: str, ddof: int, use_dask: bool
+    ) -> None:
+        # GH12228: windows with at most ddof valid values must return NaN.
+        da = DataArray([1.0, 2.0, 3.0, np.nan, 5.0, 6.0], dims="x")
+        with set_options(use_bottleneck=False, use_numbagg=False):
+            expected = getattr(da.rolling(x=3, min_periods=1), name)(ddof=ddof)
+
+        if use_dask:
+            da = da.chunk(x=2)
+        with set_options(use_bottleneck=True, use_numbagg=False):
+            actual = getattr(da.rolling(x=3, min_periods=1), name)(ddof=ddof)
+        assert_allclose(actual, expected)
+
+    @requires_bottleneck
     @pytest.mark.parametrize("window", [3, 4, 8])
     def test_rolling_bottleneck_vs_numpy(self, window: int, use_dask: bool) -> None:
         # bottleneck failed for windows larger than the array, or with dask than its
