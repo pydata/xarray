@@ -45,6 +45,12 @@ New Features
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
+- The ``DataTree.iter_lineage()`` method and ``DataTree.lineage`` /
+  ``DataTree.ancestors`` properties (deprecated since v2024.10.0) have been
+  removed. Use :py:attr:`DataTree.parents` instead (e.g. ``(node, *node.parents)``
+  for ``lineage`` / ``iter_lineage`` and ``(*reversed(node.parents), node)`` for
+  ``ancestors``) (:issue:`11721`).
+  By `Keerthana Mididoddi <https://github.com/keerthanam4>`_.
 - Supplying chunks as a dimension-ordered tuple or list to
   :py:meth:`Dataset.chunk` or :py:meth:`DataArray.chunk`, deprecated since
   v2023.11.0, now raises a ``TypeError``. Use a dict with dimension names as
@@ -704,7 +710,7 @@ Deprecations
 - ``reset_encoding`` of :py:class:`Dataset`, :py:class:`DataArray` and
   :py:class:`Variable` now emits a ``FutureWarning`` instead of a ``UserWarning``,
   like the other deprecations, and gives the right version (2023.10).
-  :py:attr:`DataTree.lineage` warns once instead of twice (:issue:`11721`,
+  ``DataTree.lineage`` warns once instead of twice (:issue:`11721`,
   :pull:`11724`).
   By `Daisy DAI <https://github.com/ShinoKana>`_.
 - :py:meth:`Dataset.apply`,

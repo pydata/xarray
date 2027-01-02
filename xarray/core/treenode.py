@@ -5,7 +5,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any, Self, override
 
-from xarray.core.utils import Frozen, emit_user_level_warning, is_dict_like
+from xarray.core.utils import Frozen, is_dict_like
 
 if TYPE_CHECKING:
     from xarray.core.dataarray import DataArray
@@ -304,39 +304,10 @@ class TreeNode:
             yield node
             node = node.parent
 
-    def iter_lineage(self) -> tuple[Self, ...]:
-        """Iterate up the tree, starting from the current node."""
-        emit_user_level_warning(
-            "`iter_lineage` has been deprecated, and in the future will raise an error."
-            "Please use `parents` from now on.",
-            FutureWarning,
-        )
-        return (self, *self.parents)
-
-    @property
-    def lineage(self) -> tuple[Self, ...]:
-        """All parent nodes and their parent nodes, starting with the closest."""
-        emit_user_level_warning(
-            "`lineage` has been deprecated, and in the future will raise an error."
-            "Please use `parents` from now on.",
-            FutureWarning,
-        )
-        return (self, *self.parents)
-
     @property
     def parents(self) -> tuple[Self, ...]:
         """All parent nodes and their parent nodes, starting with the closest."""
         return tuple(self._iter_parents())
-
-    @property
-    def ancestors(self) -> tuple[Self, ...]:
-        """All parent nodes and their parent nodes, starting with the most distant."""
-        emit_user_level_warning(
-            "`ancestors` has been deprecated, and in the future will raise an error."
-            "Please use `parents`. Example: `tuple(reversed(node.parents))`",
-            FutureWarning,
-        )
-        return (*reversed(self.parents), self)
 
     @property
     def root(self) -> Self:
