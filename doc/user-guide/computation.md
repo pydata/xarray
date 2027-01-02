@@ -327,12 +327,13 @@ r.mean()
 Note that rolling window aggregations are faster and use less memory when [bottleneck] is installed. This only applies to numpy-backed xarray objects with 1d-rolling.
 ```
 
-We can also manually iterate through `Rolling` objects:
+We can also manually iterate over `Rolling` objects with a single rolling
+dimension, which yields the label and the values of each window:
 
-```python
-for label, arr_window in r:
-    # arr_window is a view of x
-    ...
+```{code-cell}
+daily = xr.DataArray([2.0, 4.0, 6.0], dims="day", coords={"day": ["Mon", "Tue", "Wed"]})
+for label, arr_window in daily.rolling(day=2, min_periods=1):
+    print(label.values, arr_window.values)
 ```
 
 (compute-rolling-exp)=
