@@ -429,6 +429,11 @@ Bug Fixes
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- :py:func:`polyval`, ``polyfit`` and ``curvefit`` now convert ``timedelta64``
+  coordinates to nanoseconds, as they do for ``datetime64``. Before, the coefficients
+  depended on the resolution of the coordinate, so evaluating a fit on the same times
+  with another resolution gave wrong results (:pull:`12173`).
+  By `Jakub Omylak <https://github.com/jomylak>`_.
 - Fix :py:meth:`~xarray.core.groupby.DataArrayGroupBy.first` and
   :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
   when grouping by a chunked array (:issue:`12152`, :pull:`12153`).
