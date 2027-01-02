@@ -129,6 +129,11 @@ Bug Fixes
   values when ranking datetime, timedelta and complex data. Previously, missing values
   were incorrectly assigned a rank (:pull:`12144`).
   By `Mallipeddi Bhavagna Sai <https://github.com/MBS-V>`_.
+- Fix :py:func:`date_range` replacing the microseconds of ``start`` and ``end``
+  with the day of the week when they are ``datetime.datetime`` or
+  :py:class:`pandas.Timestamp` objects and the result consists of cftime objects
+  (:pull:`12186`).
+  By `Tushar Sharma <https://github.com/tushar-mahalya>`_.
 - Names that are falsy, such as ``0`` or ``""``, are no longer treated as missing by
   :py:meth:`DataArray.groupby`, the plotting methods, the Arrow export of
   :py:class:`DataArray` and for the levels of a ``MultiIndex`` (:pull:`12237`).
