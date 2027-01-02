@@ -2576,6 +2576,19 @@ def test_wrap_kwargs_passed() -> None:
     assert_equal(result, expected)
 
 
+def test_wrap_bytes() -> None:
+    values = xr.DataArray(
+        np.array([b"hello world!!", b"abcdefabcdefa", b"calf\xc3\xa9 au lait"])
+    )
+    expected = xr.DataArray(
+        np.array([b"hello\nworld!!", b"abcdefabcdef\na", b"calf\xc3\xa9 au\nlait"])
+    )
+
+    result = values.str.wrap(12)
+    assert result.dtype == expected.dtype
+    assert_equal(result, expected)
+
+
 def test_get(dtype) -> None:
     values = xr.DataArray(["a_b_c", "c_d_e", "f_g_h"]).astype(dtype)
 

@@ -125,6 +125,9 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`DataArray.str.wrap` now works on bytes arrays. It raised ``TypeError``
+  because :py:class:`textwrap.TextWrapper` only accepts ``str``.
+  By `Ooi Pin Jun <https://github.com/pinjun99>`_.
 - Fix the degrees-of-freedom adjustment in :py:func:`cov` when weights
   cover only a subset of the data coordinates (:issue:`12232`).
   By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
