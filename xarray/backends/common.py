@@ -474,15 +474,23 @@ class ArrayWriter:
             if chunkmanager_store_kwargs is None:
                 chunkmanager_store_kwargs = {}
 
-            delayed_store = chunkmanager.store(
-                self.sources,
-                self.targets,
-                lock=self.lock,
-                compute=compute,
-                flush=True,
-                regions=self.regions,
-                **chunkmanager_store_kwargs,
-            )
+            try:
+                delayed_store = chunkmanager.store(
+                    self.sources,
+                    self.targets,
+                    lock=self.lock,
+                    compute=compute,
+                    flush=True,
+                    regions=self.regions,
+                    **chunkmanager_store_kwargs,
+                )
+            except BaseException:
+                # Other dask threads may still be running. Detach the targets from
+                # the file, so that they can't open it again after we closed it.
+                for target in self.targets:
+                    if hasattr(target, "datastore"):
+                        target.datastore = None
+                raise
             self.sources = []
             self.targets = []
             self.regions = []
