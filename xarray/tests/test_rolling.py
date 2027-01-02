@@ -1214,3 +1214,16 @@ class TestDatasetRollingExp:
             match="Passing ``keep_attrs`` to ``rolling_exp`` has no effect.",
         ):
             ds_numpy.rolling_exp(time=10, keep_attrs=True)
+
+
+@requires_bottleneck
+@pytest.mark.parametrize("chunked", [False, pytest.param(True, marks=requires_dask)])
+def test_rolling_std_var_bottleneck_respects_ddof(chunked: bool) -> None:
+    da = DataArray([1.0, 2.0, 4.0, 6.0], dims="time")
+    if chunked:
+        da = da.chunk(time=2)
+
+    with set_options(use_bottleneck=True, use_numbagg=False):
+        rolling = da.rolling(time=3)
+        np.testing.assert_allclose(rolling.std(ddof=1).values[-1], 2.0)
+        np.testing.assert_allclose(rolling.var(ddof=1).values[-1], 4.0)

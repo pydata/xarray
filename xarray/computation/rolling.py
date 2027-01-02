@@ -705,6 +705,9 @@ class DataArrayRolling(Rolling["DataArray"]):
                 valid = (slice(None),) * axis + (slice(-shift, None),)
             padded = padded.pad({self.dim[0]: (0, -shift)}, mode="constant")
 
+        if func in (bottleneck.move_std, bottleneck.move_var) and "ddof" in kwargs:
+            func = functools.partial(func, ddof=kwargs["ddof"])
+
         if is_duck_dask_array(padded.data):
             input_dtype = self.obj.dtype if self.obj.dtype.kind == "b" else padded.dtype
             values = dask_array_ops.dask_rolling_wrapper(
