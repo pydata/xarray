@@ -140,6 +140,10 @@ Bug Fixes
   level names raises an ``AlignmentError`` again, instead of mixing the levels of
   both (regression in v2026.09.0).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:attr:`DataTree.children` setter now shallow-copies assigned child nodes,
+  matching :py:class:`DataTree` initialization and avoiding in-place mutation of
+  input nodes (:issue:`9489`).
+  By `Abhishek Tripathi <https://github.com/Abhishekhack2909>`_.
 - Defer NetCDF3 integer narrowing checks until data is written for both chunked
   and in-memory arrays, and avoid computing narrower integer arrays with
   time-like units while preparing the write (:issue:`10826`, :pull:`11669`).

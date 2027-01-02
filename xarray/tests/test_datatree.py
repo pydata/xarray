@@ -94,6 +94,42 @@ class TestFamilyTree:
         DataTree(children={"child": child})
         assert child.parent is None
 
+    def test_dont_modify_children_inplace_on_setter(self) -> None:
+        # GH issue 9489
+        bart = DataTree(name="Bart")
+        lisa = DataTree(name="Lisa")
+        homer = DataTree(name="Homer")
+        homer.children = {"Bart": bart, "Lisa": lisa}
+        assert bart.parent is None
+        assert lisa.parent is None
+        assert list(lisa.siblings) == []
+        assert list(homer["Lisa"].siblings) == ["Bart"]
+
+        # Assigning under a different key should not rename the input node
+        other = DataTree(name="Other")
+        other.children = {"Bartholomew": bart}
+        assert bart.name == "Bart"
+        assert bart.parent is None
+        assert other["Bartholomew"].name == "Bartholomew"
+
+        # Assigning a child from another tree should not detach it from its original tree
+        source = DataTree(name="Source", children={"Bart": bart})
+        target = DataTree(name="Target")
+        target.children = {"Bart": source.children["Bart"]}
+        assert "Bart" in source.children
+        assert target["Bart"].parent is target
+        assert source["Bart"].parent is source
+
+        # Failed attachment should preserve existing children
+        existing = DataTree(name="existing")
+        guarded = DataTree(
+            dataset=xr.Dataset({"a": 1}), children={"existing": existing}
+        )
+        with pytest.raises(KeyError, match="already contains a variable named a"):
+            guarded.children = {"a": DataTree()}
+        assert list(guarded.children) == ["existing"]
+        assert guarded["existing"].parent is guarded
+
     def test_create_two_children(self) -> None:
         root_data = xr.Dataset({"a": ("y", [6, 7, 8]), "set0": ("x", [9, 10])})
         set1_data = xr.Dataset({"a": 0, "b": 1})
