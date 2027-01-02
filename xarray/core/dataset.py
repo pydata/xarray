@@ -6933,7 +6933,7 @@ class Dataset(
 
         return self.isel({dim: mask})
 
-    def fillna(self, value: Any) -> Self:
+    def fillna(self, value: Any, compat: CompatOptions | None = None) -> Self:
         """Fill missing values in this object.
 
         This operation follows the normal broadcasting and alignment rules that
@@ -6949,6 +6949,9 @@ class Dataset(
             fill all data with aligned coordinates (for DataArrays).
             Dictionaries or datasets match data variables and then align
             coordinates if necessary.
+        compat : {"identical", "equals", "broadcast_equals", "no_conflicts", "override", "minimal"}, optional
+            How to compare non-index coordinates of the same name for potential
+            conflicts. Defaults to the ``"arithmetic_compat"`` global option.
 
         Returns
         -------
@@ -7010,7 +7013,7 @@ class Dataset(
                     "all variables in the argument to `fillna` "
                     "must be contained in the original dataset"
                 )
-        out = ops.fillna(self, value)
+        out = ops.fillna(self, value, compat=compat)
         return out
 
     def interpolate_na(

@@ -54,6 +54,7 @@ if TYPE_CHECKING:
     from xarray.core.indexes import Index
     from xarray.core.resample import Resample
     from xarray.core.types import (
+        CompatOptions,
         DatetimeLike,
         DTypeLikeSave,
         ScalarOrArray,
@@ -1120,7 +1121,13 @@ class DataWithCoords(AttrAccessMixin):
             restore_coord_dims=restore_coord_dims,
         )
 
-    def where(self, cond: Any, other: Any = dtypes.NA, drop: bool = False) -> Self:
+    def where(
+        self,
+        cond: Any,
+        other: Any = dtypes.NA,
+        drop: bool = False,
+        compat: CompatOptions | None = None,
+    ) -> Self:
         """Filter elements from this object according to a condition.
 
         Returns elements from 'DataArray', where 'cond' is True,
@@ -1142,6 +1149,9 @@ class DataWithCoords(AttrAccessMixin):
         drop : bool, default: False
             If True, coordinate labels that only correspond to False values of
             the condition are dropped from the result.
+        compat : {"identical", "equals", "broadcast_equals", "no_conflicts", "override", "minimal"}, optional
+            How to compare non-index coordinates of the same name for potential
+            conflicts. Defaults to the ``"arithmetic_compat"`` global option.
 
         Returns
         -------
@@ -1240,7 +1250,7 @@ class DataWithCoords(AttrAccessMixin):
 
         from xarray.computation import ops
 
-        return ops.where_method(self, cond, other)
+        return ops.where_method(self, cond, other, compat=compat)
 
     def set_close(self, close: Callable[[], None] | None) -> None:
         """Register the function that releases any resources linked to this object.

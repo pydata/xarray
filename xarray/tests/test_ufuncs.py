@@ -303,3 +303,32 @@ class TestXarrayUfuncs:
     def test_ufunc_mixed_arrays_incompatible(self):
         with pytest.raises(ValueError, match=r"Mixed array types"):
             xu.add(self.xd, self.xd2)
+
+    def test_ufunc_compat(self) -> None:
+        a = xr.DataArray(1, coords={"foo": 1})
+        b = xr.DataArray(1, coords={"foo": 2})
+
+        res_np = np.add(a, b)
+        assert isinstance(res_np, xr.DataArray)
+        assert "foo" not in res_np.coords
+        assert "foo" not in xu.add(a, b).coords
+
+        with xr.set_options(arithmetic_compat="override"):
+            res_np_override = np.add(a, b)
+            assert isinstance(res_np_override, xr.DataArray)
+            assert res_np_override.coords["foo"].item() == 1
+        with xr.set_options(arithmetic_compat="equals"):
+            with pytest.raises(xr.MergeError):
+                np.add(a, b)
+
+        assert xu.add(a, b, compat="override").coords["foo"].item() == 1
+        with xr.set_options(ufunc_compat="override"):
+            assert xu.add(a, b).coords["foo"].item() == 1
+
+        ds_a = a.to_dataset(name="v")
+        ds_b = b.to_dataset(name="v")
+        with xr.set_options(arithmetic_compat="override"):
+            res_ds_np = np.add(ds_a, ds_b)
+            assert isinstance(res_ds_np, xr.Dataset)
+            assert res_ds_np.coords["foo"].item() == 1
+        assert xu.add(ds_a, ds_b, compat="override").coords["foo"].item() == 1

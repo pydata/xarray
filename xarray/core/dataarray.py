@@ -95,6 +95,7 @@ if TYPE_CHECKING:
     from xarray.core.resample import DataArrayResample
     from xarray.core.types import (
         CoarsenBoundaryOptions,
+        CompatOptions,
         DatetimeLike,
         DatetimeUnitOptions,
         ErrorOptions,
@@ -3784,7 +3785,7 @@ class DataArray(
         ds = self._to_temp_dataset().dropna(dim, how=how, thresh=thresh)
         return self._from_temp_dataset(ds)
 
-    def fillna(self, value: Any) -> Self:
+    def fillna(self, value: Any, compat: CompatOptions | None = None) -> Self:
         """Fill missing values in this object.
 
         This operation follows the normal broadcasting and alignment rules that
@@ -3798,6 +3799,9 @@ class DataArray(
             Used to fill all matching missing values in this array. If the
             argument is a DataArray, it is first aligned with (reindexed to)
             this array.
+        compat : {"identical", "equals", "broadcast_equals", "no_conflicts", "override", "minimal"}, optional
+            How to compare non-index coordinates of the same name for potential
+            conflicts. Defaults to the ``"arithmetic_compat"`` global option.
 
         Returns
         -------
@@ -3842,7 +3846,7 @@ class DataArray(
             raise TypeError(
                 "cannot provide fill value as a dictionary with fillna on a DataArray"
             )
-        out = ops.fillna(self, value)
+        out = ops.fillna(self, value, compat=compat)
         return out
 
     def interpolate_na(
@@ -5488,6 +5492,8 @@ class DataArray(
         self,
         other: T_Xarray,
         dim: DimsLike = None,
+        *,
+        compat: CompatOptions | None = None,
     ) -> T_Xarray:
         """Perform dot product of two DataArrays along their shared dims.
 
@@ -5500,6 +5506,9 @@ class DataArray(
         dim : ..., str, Iterable of Hashable or None, optional
             Which dimensions to sum over. Ellipsis (`...`) sums over all dimensions.
             If not specified, then all the common dimensions are summed over.
+        compat : {"identical", "equals", "broadcast_equals", "no_conflicts", "override", "minimal"}, optional
+            How to compare non-index coordinates of the same name for potential
+            conflicts. Defaults to the ``"arithmetic_compat"`` global option.
 
         Returns
         -------
@@ -5549,7 +5558,7 @@ class DataArray(
         if not isinstance(other, DataArray):
             raise TypeError("dot only operates on DataArrays.")
 
-        return computation.dot(self, other, dim=dim)
+        return computation.dot(self, other, dim=dim, compat=compat)
 
     def sortby(
         self,

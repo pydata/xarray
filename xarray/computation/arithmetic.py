@@ -127,6 +127,7 @@ class SupportsArithmetic:
             join=join,
             dataset_join=dataset_join,
             dataset_fill_value=np.nan,
+            compat=OPTIONS["arithmetic_compat"],
             kwargs=kwargs,
             dask="allowed",
             keep_attrs=_get_keep_attrs(default=True),

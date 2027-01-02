@@ -32,6 +32,15 @@ def test_arithmetic_join() -> None:
         assert OPTIONS["arithmetic_join"] == "exact"
 
 
+def test_ufunc_compat() -> None:
+    assert OPTIONS["ufunc_compat"] == "minimal"
+    with pytest.raises(ValueError):
+        xarray.set_options(ufunc_compat="invalid")
+    with xarray.set_options(ufunc_compat="override"):
+        assert OPTIONS["ufunc_compat"] == "override"
+    assert OPTIONS["ufunc_compat"] == "minimal"
+
+
 def test_display_expand_groups_deprecated() -> None:
     with pytest.warns(FutureWarning, match="display_expand_groups") as record:
         with xarray.set_options(display_expand_groups=False):

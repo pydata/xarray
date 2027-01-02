@@ -35,7 +35,13 @@ from xarray.core.indexes import (
     filter_indexes_from_coords,
 )
 from xarray.core.options import OPTIONS, _get_keep_attrs
-from xarray.core.types import QuantileMethods, T_DataArray, T_DataWithCoords, T_Xarray
+from xarray.core.types import (
+    CompatOptions,
+    QuantileMethods,
+    T_DataArray,
+    T_DataWithCoords,
+    T_Xarray,
+)
 from xarray.core.utils import (
     FrozenMappingWarningOnValuesAccess,
     contains_only_chunked_or_numpy,
@@ -1337,7 +1343,7 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
 
         return actual
 
-    def fillna(self, value: Any) -> T_Xarray:
+    def fillna(self, value: Any, compat: CompatOptions | None = None) -> T_Xarray:
         """Fill missing values in this object by group.
 
         This operation follows the normal broadcasting and alignment rules that
@@ -1351,6 +1357,9 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
             Used to fill all matching missing values by group. Needs
             to be of a valid type for the wrapped object's fillna
             method.
+        compat : {"identical", "equals", "broadcast_equals", "no_conflicts", "override", "minimal"}, optional
+            How to compare non-index coordinates of the same name for potential
+            conflicts. Defaults to the ``"arithmetic_compat"`` global option.
 
         Returns
         -------
@@ -1361,7 +1370,7 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
         Dataset.fillna
         DataArray.fillna
         """
-        return ops.fillna(self, value)
+        return ops.fillna(self, value, compat=compat)
 
     def quantile(
         self,
@@ -1515,7 +1524,12 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
                 skipna=skipna,
             )
 
-    def where(self, cond, other=dtypes.NA) -> T_Xarray:
+    def where(
+        self,
+        cond: Any,
+        other: Any = dtypes.NA,
+        compat: CompatOptions | None = None,
+    ) -> T_Xarray:
         """Return elements from `self` or `other` depending on `cond`.
 
         Parameters
@@ -1525,6 +1539,9 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
         other : scalar, DataArray or Dataset, optional
             Value to use for locations in this object where ``cond`` is False.
             By default, inserts missing values.
+        compat : {"identical", "equals", "broadcast_equals", "no_conflicts", "override", "minimal"}, optional
+            How to compare non-index coordinates of the same name for potential
+            conflicts. Defaults to the ``"arithmetic_compat"`` global option.
 
         Returns
         -------
@@ -1534,7 +1551,7 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
         --------
         Dataset.where
         """
-        return ops.where_method(self, cond, other)
+        return ops.where_method(self, cond, other, compat=compat)
 
     def _first_or_last(
         self,
