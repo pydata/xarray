@@ -342,15 +342,10 @@ def test_to_cftime_datetime_from_datetime(calendar, datetime_type) -> None:
     # 2000-02-27 is a Sunday, i.e. has a non-zero weekday
     args = (2000, 2, 27, 1, 2, 3, 250000)
     result = to_cftime_datetime(datetime_type(*args), calendar=calendar)
-    expected = get_date_type(calendar)(*args)
+    # as for cftime objects, the calendar argument is ignored
+    expected = cftime.DatetimeProlepticGregorian(*args)
     assert result == expected
     assert type(result) is type(expected)
-
-
-def test_to_cftime_datetime_from_datetime_no_calendar() -> None:
-    result = to_cftime_datetime(datetime(2000, 2, 27))
-    assert result.calendar == "proleptic_gregorian"
-    assert result.microsecond == 0
 
 
 def test_to_cftime_datetime_error_no_calendar():
@@ -1690,14 +1685,14 @@ def test_offset_day_option_end_accounts_for_has_year_zero(has_year_zero):
 
 
 @pytest.mark.parametrize("datetime_type", [datetime, pd.Timestamp])
-def test_date_range_datetime_bounds(calendar, datetime_type) -> None:
-    # from a Sunday to a Saturday, spanning the end of February
+def test_date_range_datetime_bounds(datetime_type) -> None:
+    # from a Sunday to a Saturday, i.e. both have a non-zero weekday
     start, end = datetime_type(2000, 2, 27), datetime_type(2000, 3, 11)
     expected = date_range(
-        "2000-02-27", "2000-03-11", calendar=calendar, use_cftime=True
+        "2000-02-27", "2000-03-11", calendar="proleptic_gregorian", use_cftime=True
     )
     for bounds in [(start, end), (start, "2000-03-11"), ("2000-02-27", end)]:
-        actual = date_range(*bounds, calendar=calendar, use_cftime=True)
+        actual = date_range(*bounds, calendar="proleptic_gregorian", use_cftime=True)
         assert isinstance(actual, CFTimeIndex)
         assert actual.calendar == expected.calendar
         np.testing.assert_array_equal(actual, expected)

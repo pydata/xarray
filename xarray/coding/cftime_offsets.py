@@ -838,9 +838,7 @@ def to_cftime_datetime(date_str_or_date, calendar=None):
     elif isinstance(date_str_or_date, cftime.datetime):
         return date_str_or_date
     elif isinstance(date_str_or_date, datetime | pd.Timestamp):
-        if calendar is None:
-            calendar = "proleptic_gregorian"
-        return get_date_type(calendar)(
+        return cftime.DatetimeProlepticGregorian(
             date_str_or_date.year,
             date_str_or_date.month,
             date_str_or_date.day,
