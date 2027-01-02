@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Hashable, MutableMapping
 from functools import partial
-from typing import TYPE_CHECKING, Any, Self, Union, override
+from typing import TYPE_CHECKING, Any, NoReturn, Self, Union, override
 
 import numpy as np
 import pandas as pd
@@ -601,8 +601,8 @@ class DefaultFillvalueCoder(VariableCoder):
             return variable
 
     @override
-    def decode(self, variable: Variable, name: T_Name = None) -> Variable:
-        raise NotImplementedError()
+    def decode(self, variable: Variable, name: T_Name = None) -> NoReturn:
+        raise NotImplementedError
 
 
 class BooleanCoder(VariableCoder):
@@ -640,8 +640,8 @@ class EndianCoder(VariableCoder):
     """Decode Endianness to native."""
 
     @override
-    def encode(self, variable: Variable, name: T_Name = None) -> Variable:
-        raise NotImplementedError()
+    def encode(self, variable: Variable, name: T_Name = None) -> NoReturn:
+        raise NotImplementedError
 
     @override
     def decode(self, variable: Variable, name: T_Name = None) -> Variable:
@@ -692,13 +692,13 @@ class NonStringCoder(VariableCoder):
             return variable
 
     @override
-    def decode(self, variable: Variable, name: T_Name = None) -> Variable:
-        raise NotImplementedError()
+    def decode(self, variable: Variable, name: T_Name = None) -> NoReturn:
+        raise NotImplementedError
 
 
 class ObjectVLenStringCoder(VariableCoder):
     @override
-    def encode(self, variable: Variable, name: T_Name = None) -> Variable:
+    def encode(self, variable: Variable, name: T_Name = None) -> NoReturn:
         raise NotImplementedError
 
     @override
@@ -714,7 +714,7 @@ class Numpy2StringDTypeCoder(VariableCoder):
     # Convert Numpy 2 StringDType arrays to object arrays for backwards compatibility
     # TODO: remove this if / when we decide to allow StringDType arrays in Xarray
     @override
-    def encode(self, variable: Variable, name: T_Name = None) -> Variable:
+    def encode(self, variable: Variable, name: T_Name = None) -> NoReturn:
         raise NotImplementedError
 
     @override
@@ -744,5 +744,5 @@ class NativeEnumCoder(VariableCoder):
             return variable
 
     @override
-    def decode(self, variable: Variable, name: T_Name = None) -> Variable:
-        raise NotImplementedError()
+    def decode(self, variable: Variable, name: T_Name = None) -> NoReturn:
+        raise NotImplementedError
