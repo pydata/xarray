@@ -1836,6 +1836,49 @@ class TestDataArrayGroupBy:
             # make sure original array dims are unchanged
             assert len(array.dim_0) == 4
 
+    @pytest.mark.parametrize("use_flox", [True, False])
+    def test_groupby_bins_labels_false(self, use_flox: bool) -> None:
+        # GH12195
+        array = DataArray(np.arange(4), dims="x", coords={"x": range(4)}, name="a")
+        bins = [0, 2, 4]
+        expected = DataArray(
+            [3, 3],
+            dims="x_bins",
+            coords={"x_bins": [0, 1]},
+            name="a",
+        )
+        expected_none = DataArray(
+            [3, 3],
+            dims="x_bins",
+            coords={"x_bins": pd.IntervalIndex.from_breaks(bins)},
+            name="a",
+        )
+
+        with xr.set_options(use_flox=use_flox):
+            actual = array.groupby_bins("x", bins, labels=False).sum()
+            assert_identical(expected, actual)
+
+            actual_none = array.groupby_bins("x", bins, labels=None).sum()
+            assert_identical(expected_none, actual_none)
+
+            dataset = array.to_dataset()
+            actual_ds = dataset.groupby_bins("x", bins, labels=False).sum()
+            assert_identical(expected.to_dataset(), actual_ds)
+
+            actual_grouper = array.groupby(x=BinGrouper(bins=bins, labels=False)).sum()
+            assert_identical(expected, actual_grouper)
+
+            actual_int_bins = array.groupby_bins("x", bins=2, labels=False).sum()
+            np.testing.assert_array_equal(actual_int_bins["x_bins"].values, [0, 1])
+
+            interval_bins = pd.IntervalIndex.from_breaks(bins)
+            actual_interval = array.groupby_bins("x", interval_bins, labels=False).sum()
+            expected_interval = array.groupby_bins("x", interval_bins).sum()
+            assert_identical(expected_interval, actual_interval)
+
+        codes = pd.cut(array["x"].values, bins, labels=False)
+        np.testing.assert_array_equal(np.asarray(codes), [np.nan, 0, 0, 1])
+
     def test_groupby_bins_ellipsis(self) -> None:
         da = xr.DataArray(np.ones((2, 3, 4)))
         bins = [-1, 0, 1, 2]

@@ -147,6 +147,10 @@ Bug Fixes
   warnings (such as Zarr's object-dtype warning) report the variable name
   instead of ``None`` (:pull:`11669`).
   By `Abhisek Behera <https://github.com/abhisek343>`_.
+- :py:meth:`DataArray.groupby_bins` and :py:meth:`Dataset.groupby_bins` now
+  accept ``labels=False`` and return integer bin indicators, matching
+  :py:func:`pandas.cut` (:issue:`12195`).
+  By `sgbreh <https://github.com/sgbreh>`_.
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise

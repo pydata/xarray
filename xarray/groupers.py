@@ -412,11 +412,30 @@ class BinGrouper(Grouper):
             retbins=True,
         )
 
-    def _pandas_cut_wrapper(self, data, **kwargs):
+    def _uses_integer_bin_labels(self) -> bool:
+        # pandas.cut ignores labels when bins is an IntervalIndex.
+        return self.labels is False and not isinstance(self.bins, pd.IntervalIndex)
+
+    def _integer_bin_index(self) -> pd.Index:
+        if isinstance(self.bins, int):
+            n_bins = self.bins
+        else:
+            n_bins = len(self.bins) - 1
+        # Use a plain Index, not RangeIndex. GroupBy treats RangeIndex as
+        # already-factorized codes and drops the group coordinate.
+        return pd.Index(np.arange(n_bins, dtype=np.int64))
+
+    def _pandas_cut_wrapper(self, data: Any, **kwargs: Any) -> np.ndarray:
         binned, bins = self._cut(data)
         if isinstance(self.bins, int):
             # we are running eagerly, update self.bins with actual edges instead
             self.bins = bins
+        if self._uses_integer_bin_labels():
+            # pandas.cut(..., labels=False) returns integer indicators with NaN
+            # for values outside the bins. Grouping uses -1 as the missing code.
+            codes = np.asarray(binned)
+            codes = np.where(pd.isna(codes), -1, codes)
+            return codes.astype(np.int64, copy=False).reshape(data.shape)
         return binned.codes.reshape(data.shape)
 
     @override
@@ -446,11 +465,17 @@ class BinGrouper(Grouper):
         # This seems silly, but it lets us have Pandas handle the complexity
         # of `labels`, `precision`, and `include_lowest`, even when group is a chunked array
         # Pandas ignores labels when IntervalIndex is passed
-        if self.labels is None or not isinstance(self.bins, pd.IntervalIndex):
+        if isinstance(self.bins, pd.IntervalIndex):
+            if self.labels is None or self.labels is False:
+                dummy, _ = self._cut(np.array([0]).astype(group.dtype))
+                full_index = dummy.categories
+            else:
+                full_index = pd.Index(self.labels)
+        elif self.labels is False:
+            full_index = self._integer_bin_index()
+        else:
             dummy, _ = self._cut(np.array([0]).astype(group.dtype))
             full_index = dummy.categories
-        else:
-            full_index = pd.Index(self.labels)
 
         if not by_is_chunked:
             uniques = np.sort(pd.unique(codes.data.ravel()))
