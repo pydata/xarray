@@ -626,6 +626,11 @@ def decode_cf_datetime(
             dates = _decode_datetime_with_cftime(
                 flat_num_dates.astype(float), units, calendar
             )
+            if flat_num_dates.size == 0:
+                # no dates to check, cf. GH1329
+                if _is_standard_calendar(calendar):
+                    dates = np.empty(0, dtype=f"datetime64[{time_unit}]")
+                return reshape(np.asarray(dates), num_dates.shape)
             # retrieve cftype
             dates_min = dates[np.nanargmin(num_dates)]
             dates_max = dates[np.nanargmax(num_dates)]
