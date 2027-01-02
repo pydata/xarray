@@ -19,12 +19,12 @@ from xarray.util._report import (
 )
 
 
-def get_sys_info():
+def get_sys_info() -> list[tuple[str, Any]]:
     """Return system information as a dict."""
     blob: list[tuple[str, Any]] = []
 
     # get full commit hash
-    commit: str | None = None
+    commit = None
     if os.path.isdir(".git") and os.path.isdir("xarray"):
         try:
             pipe = subprocess.Popen(

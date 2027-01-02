@@ -480,7 +480,9 @@ def _check_date_for_units_since_refdate(
     return (ref_date + delta).as_unit(ref_date.unit)
 
 
-def _check_timedelta_range(value, data_unit, time_unit):
+def _check_timedelta_range(
+    value: Any, data_unit: NPDatetimeUnitOptions, time_unit: PDDatetimeUnitOptions
+) -> None:
     delta = _decode_to_timedelta(value, data_unit)
     if not np.isnat(delta):
         # this will raise on overflow if delta cannot be represented with the
@@ -1125,7 +1127,7 @@ def encode_cf_datetime(
         return _eagerly_encode_cf_datetime(dates, units, calendar, dtype)
 
 
-def _infer_needed_units_numpy(ref_date, data_units):
+def _infer_needed_units_numpy(ref_date: pd.Timestamp, data_units: str) -> str:
     numpy_unit, data_ref_date = _unpack_time_unit_and_ref_date(data_units)
     needed_units = _numpy_to_netcdf_timeunit(numpy_unit)
     ref_delta = abs(data_ref_date - ref_date).to_timedelta64()

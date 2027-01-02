@@ -333,7 +333,7 @@ def _decimal_year_numpy(time, year, days_in_year, *, dtype):
     return year + delta / days_in_year
 
 
-def _decimal_year(times):
+def _decimal_year(times: DataArray) -> DataArray:
     """Convert a datetime DataArray to decimal years according to its calendar.
 
     The decimal year of a timestamp is its year plus its sub-year component

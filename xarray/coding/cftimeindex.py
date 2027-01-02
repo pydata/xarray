@@ -219,7 +219,7 @@ def format_times(
     return representation
 
 
-def format_attrs(index, separator=", "):
+def format_attrs(index: CFTimeIndex, separator: str = ", ") -> str:
     """Format attributes of CFTimeIndex for __repr__."""
     attrs = {
         "dtype": f"'{index.dtype}'",

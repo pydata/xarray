@@ -70,6 +70,7 @@ from xarray.core.utils import attempt_import, emit_user_level_warning
 
 if TYPE_CHECKING:
     from xarray.core.types import (
+        CFTimeDatetime,
         PDDatetimeUnitOptions,
         Self,
         TypeAlias,
@@ -192,7 +193,7 @@ class BaseCFTimeOffset:
     def __repr__(self):
         return str(self)
 
-    def _get_offset_day(self, other):
+    def _get_offset_day(self, other: CFTimeDatetime) -> int:
         # subclass must implement `_day_option`; calling from the base class
         # will raise NotImplementedError.
         if self._day_option is None:
