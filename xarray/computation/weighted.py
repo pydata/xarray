@@ -393,16 +393,18 @@ class Weighted[T_Xarray: (DataArray, Dataset)]:
                 # Possibly empty after nan or zero weight filtering above
                 return np.full(q.size, np.nan)
 
+            # Normalize first, squaring the original weights could overflow or underflow
+            weights = weights / weights.sum(dtype=np.float64)
+
             # Kish's effective sample size
-            nw = weights.sum() ** 2 / (weights**2).sum()
+            nw = 1 / (weights**2).sum()
 
             # Sort data and weights
             sorter = np.argsort(data)
             data = data[sorter]
             weights = weights[sorter]
 
-            # Normalize and sum the weights
-            weights = weights / weights.sum()
+            # Sum the weights
             weights_cum = np.append(0, weights.cumsum())
 
             # Vectorize the computation by transposing q with respect to weights

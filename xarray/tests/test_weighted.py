@@ -270,6 +270,44 @@ def test_weighted_quantile_no_nan(weights, expected):
     assert_allclose(expected, result)
 
 
+@pytest.mark.parametrize(
+    "dtype, scale",
+    [
+        (np.uint8, 100),
+        (np.int8, 50),
+        (np.uint64, 2**62),
+        (np.int64, 2**60),
+        (np.float16, 1e4),
+        (np.float32, 1e20),
+        (np.float32, 1e-30),
+        (np.float64, 1e200),
+        (np.float64, 1e-200),
+        (np.float64, np.finfo(np.float64).smallest_subnormal),
+    ],
+)
+def test_weighted_quantile_weight_scale(
+    dtype: Any, scale: float, use_dask: bool
+) -> None:
+    # Proportional sampling weights must give the same quantiles, including
+    # when squaring the original weights would overflow or underflow.
+    data = DataArray([1.0, 10.0, 100.0], dims="x")
+    weights = DataArray(np.array([2, 2, 1], dtype=dtype) * dtype(scale), dims="x")
+    if use_dask:
+        data, weights = data.chunk(), weights.chunk()
+    original_weights = weights.copy(deep=True)
+    q = [0.0, 0.25, 0.5, 0.75, 1.0]
+    expected = DataArray([1.0, 4.0, 8.0, 20.0, 60.0], coords={"quantile": q})
+
+    with (
+        raise_if_dask_computes(),
+        np.errstate(over="raise", divide="raise", invalid="raise"),
+    ):
+        actual = data.weighted(weights).quantile(q)
+
+    assert_allclose(actual, expected)
+    assert_identical(weights, original_weights)
+
+
 def test_weighted_quantile_zero_weights():
     da = DataArray([0, 1, 2, 3])
     weights = DataArray([1, 0, 1, 0])

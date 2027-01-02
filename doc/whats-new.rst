@@ -218,6 +218,9 @@ Bug Fixes
   the mask, consistent with ``da + masked`` and ``ds += masked``
   (:pull:`11955`).
   By `Asadullah Maliyawala <https://github.com/AsadullahMaliyawala>`_.
+- Weighted quantiles no longer give wrong results or NaN if squaring the weights
+  overflows or underflows, e.g. for large integer weights (:pull:`11882`).
+  By `Bryce <https://github.com/woahwhattheheck>`_.
 - Weighted reductions of a :py:class:`Dataset` no longer raise for variables
   without some of the reduced dimensions: such variables are treated as if
   they had size 1 along them, without broadcasting their data against the
