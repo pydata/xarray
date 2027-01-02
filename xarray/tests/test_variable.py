@@ -3043,6 +3043,37 @@ class TestAsCompatibleData[T_DuckArray: Any]:
         assert isinstance(orig._data.item(), CustomWithValuesAttr)  # type: ignore[union-attr]
 
 
+@pytest.mark.parametrize(
+    "op", [operator.eq, operator.ne, operator.lt, operator.le, operator.gt, operator.ge]
+)
+def test_datetime64_ns_comparison(op: Callable, use_dask: bool) -> None:
+    # GH4917
+    target = datetime(2017, 2, 2)
+    times = Variable(
+        "t",
+        np.array([-1, 0, 1, "NaT"], dtype="timedelta64[ns]") + np.datetime64(target),
+    )
+    if use_dask:
+        times = times.chunk(t=2)
+
+    assert_identical(op(times, target), op(times, np.datetime64(target)))
+    assert_identical(op(target, times), op(np.datetime64(target), times))
+
+
+@pytest.mark.parametrize(
+    ("target", "op"),
+    [(datetime(1500, 1, 1), operator.gt), (datetime(2500, 1, 1), operator.lt)],
+)
+def test_datetime64_ns_comparison_out_of_bounds(target: datetime, op: Callable) -> None:
+    # Casting 2500-01-01 to nanoseconds can wrap around to this timestamp.
+    times = Variable(
+        "t", np.array(["1915-06-14T00:25:26.290448384", "NaT"], dtype="datetime64[ns]")
+    )
+    assert_identical(times == target, Variable("t", [False, False]))
+    assert_identical(times != target, Variable("t", [True, True]))
+    assert_identical(op(times, target), Variable("t", [True, False]))
+
+
 def test_raise_no_warning_for_nan_in_binary_ops():
     with assert_no_warnings():
         _ = Variable("x", [1, 2, np.nan]) > 0

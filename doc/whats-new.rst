@@ -196,6 +196,9 @@ Bug Fixes
   By `Samarth Sharma <https://github.com/samarth-7-cpu>`_.
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
+- Comparing ``datetime64[ns]`` values with a timezone-naive Python
+  ``datetime.datetime`` now preserves nanosecond precision and correctly
+  identifies matching timestamps (:issue:`4917`).
 - :py:meth:`DataArray.median` and :py:meth:`Dataset.median` no longer raise on
   ``datetime64`` data and return the median date, like :py:meth:`DataArray.mean`.
   For ``timedelta64`` data, ``median`` now skips ``NaT`` by default like ``mean``
