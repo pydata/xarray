@@ -731,6 +731,11 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- :py:meth:`Dataset.to_stacked_array` no longer copies the attributes of the first
+  data variable (e.g. ``units``) to the stacked array, from where
+  :py:meth:`DataArray.to_unstacked_dataset` put them on every variable.
+  Coordinate attributes are kept.
+  By `Asadullah Maliyawala <https://github.com/AsadullahMaliyawala>`_.
 - Reductions on :py:meth:`DataArray.coarsen` and :py:meth:`Dataset.coarsen`
   no longer pass their keyword arguments, e.g. ``min_count`` or ``skipna``, on to
   ``coord_func``.
