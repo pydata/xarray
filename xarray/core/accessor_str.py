@@ -1778,7 +1778,16 @@ class StringAccessor[T_DataArray: DataArray]:
         """
         ifunc = lambda x: textwrap.TextWrapper(width=x, **kwargs)
         tw = StringAccessor(width)._apply(func=ifunc, dtype=np.object_)  # type: ignore[type-var]  # hack?
-        func = lambda x, itw: "\n".join(itw.wrap(x))
+
+        def func(x, itw):
+            if isinstance(x, bytes):
+                # textwrap only handles str. Decoding as ASCII with surrogateescape
+                # round-trips every byte and keeps non-ASCII bytes from being read
+                # as whitespace.
+                text = x.decode("ascii", "surrogateescape")
+                return "\n".join(itw.wrap(text)).encode("ascii", "surrogateescape")
+            return "\n".join(itw.wrap(x))
+
         return self._apply(func=func, func_args=(tw,))
 
     # Mapping is only covariant in its values, maybe use a custom CovariantMapping?
