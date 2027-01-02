@@ -2215,6 +2215,15 @@ class TestDataArrayResample:
         expected = DataArray(array.reindex(time=new_times, method="nearest"))
         assert_identical(expected, actual)
 
+    @pytest.mark.parametrize("start", ["2000-01-01", "2000-01-01T00:03"])
+    def test_downsample_asfreq(self, start: str) -> None:
+        times = pd.date_range(start, freq="1h", periods=7)
+        array = DataArray([np.nan, 1, 2, 3, 4, 5, 6], [("time", times)])
+
+        actual = array.resample(time="3h").asfreq()
+        expected = DataArray(array.to_series().resample("3h").asfreq())
+        assert_identical(expected, actual)
+
     def test_upsample_nd(self) -> None:
         # Same as before, but now we try on multi-dimensional DataArrays.
         xs = np.arange(6)
@@ -2643,6 +2652,30 @@ class TestDatasetResample:
         # Up-sample - interpolation
         actual = ds.resample(time="1h").interpolate("linear")
         assert "tc" not in actual.coords
+
+    def test_resample_asfreq(self, use_dask: bool) -> None:
+        times = pd.date_range("2000-01-01", freq="1h", periods=7)
+        ds = xr.Dataset(
+            {
+                "foo": (("time", "x"), np.arange(14).reshape(7, 2)),
+                "bar": ("time", list("abcdefg")),
+                "baz": ("x", [1, 2]),
+            },
+            {"time": times, "tc": ("time", np.arange(7))},
+        )
+        if use_dask:
+            ds = ds.chunk(time=2)
+
+        # Down-sampling selects the original values
+        actual = ds.resample(time="3h").asfreq()
+        expected = ds.isel(time=slice(None, None, 3)).drop_vars("tc")
+        assert_identical(expected, actual)
+
+        # Up-sampling adds missing values
+        actual = ds.resample(time="30min").asfreq()
+        new_times = pd.date_range("2000-01-01", freq="30min", periods=13)
+        expected = ds.drop_vars("tc").reindex(time=new_times)
+        assert_identical(expected, actual)
 
     def test_resample_ds_da_are_the_same(self) -> None:
         time = pd.date_range("2000-01-01", freq="6h", periods=365 * 4)

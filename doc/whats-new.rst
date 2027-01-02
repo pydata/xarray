@@ -442,6 +442,12 @@ Bug Fixes
 - Fix decoding empty time arrays with non-standard calendars such as ``noleap``
   and ``360_day`` (:pull:`12244`).
   By `Ishan Shaurya Jaiswal <https://github.com/no-hup>`_.
+- ``asfreq`` on a resampled :py:class:`DataArray` or :py:class:`Dataset` now selects
+  the original values at the new times, like pandas, instead of computing the mean
+  of each interval. This changes the results when down-sampling, where
+  ``resample(...).mean()`` gives the previous result, keeps the dtype if no values
+  are missing and also works for non-numeric data (:issue:`3242`).
+  By `AI-Harbi <https://github.com/AI-Harbi>`_.
 
 
 Documentation
