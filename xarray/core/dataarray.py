@@ -7638,6 +7638,21 @@ class DataArray(
 
         :doc:`xarray-tutorial:fundamentals/03.4_weighted`
             Tutorial on Weighted Reduction using :py:func:`~xarray.DataArray.weighted`
+
+        Examples
+        --------
+        Average the temperature of three grid cells, where the last cell is twice
+        as large as the others.
+
+        >>> temperature = xr.DataArray([10.0, 20.0, 30.0], dims="x")
+        >>> area = xr.DataArray([1.0, 1.0, 2.0], dims="x")
+        >>> temperature.mean()
+        <xarray.DataArray ()> Size: 8B
+        array(20.)
+
+        >>> temperature.weighted(area).mean()
+        <xarray.DataArray ()> Size: 8B
+        array(22.5)
         """
         from xarray.computation.weighted import DataArrayWeighted
 
