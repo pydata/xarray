@@ -95,12 +95,12 @@ if TYPE_CHECKING:
         PadReflectOptions,
         QuantileMethods,
         Self,
-        T_Chunks,
         T_DuckArray,
         T_VarPadConstantValues,
     )
     from xarray.namedarray._typing import (
         AttrsLike,
+        ChunksLike,
         DimsLike,
         NestedList,
         Shape,
@@ -1363,7 +1363,7 @@ class Variable(
         self,
         indices: list[list[int]],
         dim: DimType_co,  # type: ignore[misc]
-        chunks: T_Chunks | None,
+        chunks: ChunksLike | None,
     ) -> Variable[Shape, DType_co, DimType_co]:
         # TODO (dcherian): consider making this public API
         array = self._data
@@ -2375,7 +2375,7 @@ class Variable(
 
         import bottleneck as bn
 
-        func = bn.nanrankdata if self.dtype.kind == "f" else bn.rankdata
+        func = bn.nanrankdata if self.dtype.kind in "fcmM" else bn.rankdata
         ranked = xr.apply_ufunc(
             func,
             self,
@@ -2954,7 +2954,7 @@ class Variable(
     @override
     def chunk(  # type: ignore[override]
         self,
-        chunks: T_Chunks = {},  # noqa: B006  # even though it's technically unsafe, it is being used intentionally here (#4667)
+        chunks: ChunksLike = {},  # noqa: B006  # even though it's technically unsafe, it is being used intentionally here (#4667)
         name: str | None = None,
         lock: bool | None = None,
         inline_array: bool | None = None,
@@ -3355,7 +3355,7 @@ class IndexVariable(Variable[ShapeType_co, DType_co, DimType_co]):
             # set default names for multi-index unnamed levels so that
             # we can safely rename dimension / coordinate later
             valid_level_names = [
-                name or f"{self.dims[0]}_level_{i}"
+                f"{self.dims[0]}_level_{i}" if name is None else name
                 for i, name in enumerate(index.names)
             ]
             index = index.set_names(valid_level_names)

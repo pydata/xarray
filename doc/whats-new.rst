@@ -38,7 +38,10 @@ New Features
   :py:class:`DataArray`, :py:class:`Dataset` and :py:class:`DataTree`, instead
   of raising a ``TypeError`` (:pull:`11985`).
   By `Sam Evans <https://github.com/Sevans711>`_.
-
+- Add the type aliases ``ChunksLike`` and ``DimsLike`` for ``chunks`` and ``dim``
+  arguments to the public ``xarray.typing`` module (:issue:`11086`, :pull:`12146`).
+  By `Om Satpute <https://github.com/omsatpute61-afk>`_ and
+  `Michael Niklas <https://github.com/headtr1ck>`_.
 
 Breaking Changes
 ~~~~~~~~~~~~~~~~
@@ -105,6 +108,11 @@ Breaking Changes
   since v2022.11.0, now raises a ``TypeError``. Use keyword arguments instead
   (:issue:`11721`, :pull:`12110`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:meth:`CFTimeIndex.to_datetimeindex` now returns a microsecond-resolution
+  :py:class:`pandas.DatetimeIndex` by default instead of a nanosecond-resolution
+  one, as announced in v2025.01.2. Pass ``time_unit="ns"`` to retain the previous
+  behavior (:issue:`11721`).
+  By `Jakub Omylak <https://github.com/jomylak>`_.
 
 
 Deprecations
@@ -117,6 +125,31 @@ Deprecations
 
 Bug Fixes
 ~~~~~~~~~
+- Fix the degrees-of-freedom adjustment in :py:func:`cov` when weights
+  cover only a subset of the data coordinates (:issue:`12232`).
+  By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
+- :py:meth:`DataArray.rank` and :py:meth:`Dataset.rank` now preserve missing
+  values when ranking datetime, timedelta and complex data. Previously, missing values
+  were incorrectly assigned a rank (:pull:`12144`).
+  By `Mallipeddi Bhavagna Sai <https://github.com/MBS-V>`_.
+- Names that are falsy, such as ``0`` or ``""``, are no longer treated as missing by
+  :py:meth:`DataArray.groupby`, the plotting methods, the Arrow export of
+  :py:class:`DataArray` and for the levels of a ``MultiIndex`` (:pull:`12237`).
+  By `Keerthana Mididoddi <https://github.com/keerthanam4>`_.
+- Aligning objects that have a ``MultiIndex`` with the same labels but different
+  level names raises an ``AlignmentError`` again, instead of mixing the levels of
+  both (regression in v2026.09.0).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Defer NetCDF3 integer narrowing checks until data is written for both chunked
+  and in-memory arrays, and avoid computing narrower integer arrays with
+  time-like units while preparing the write (:issue:`10826`, :pull:`11669`).
+  Unsafe casts still raise ``ValueError`` (now at write time rather than during
+  encoding).
+  By `Abhisek Behera <https://github.com/abhisek343>`_.
+- Pass variable names when encoding datastore variables, so backend encoding
+  warnings (such as Zarr's object-dtype warning) report the variable name
+  instead of ``None`` (:pull:`11669`).
+  By `Abhisek Behera <https://github.com/abhisek343>`_.
 - :py:meth:`Dataset.interpolate_na`, :py:meth:`Dataset.ffill`,
   :py:meth:`Dataset.bfill`, :py:meth:`Dataset.polyfit`,
   :py:meth:`Dataset.curvefit` and arithmetic with a ``dict`` no longer raise
@@ -135,6 +168,10 @@ Bug Fixes
   NaN where the window is not filled, like the other backends
   (:pull:`11977`).
   By `sohailshk <https://github.com/sohailshk>`_.
+- Support ``fill_value="extrapolate"`` in multidimensional interpolation with
+  :py:meth:`DataArray.interp` and :py:meth:`Dataset.interp`, including mixed
+  1-D and N-D interpolation stages (:issue:`9261`, :pull:`12020`).
+  By `Harshit Upadhyay <https://github.com/Harshit-2118>`_.
 - Empty slices with a negative step, such as ``slice(1, 1, -1)``, on lazily indexed
   backend arrays now select nothing, as in NumPy, instead of raising ``IndexError``
   or selecting the whole axis (:issue:`11981`).
@@ -152,6 +189,11 @@ Bug Fixes
   reducing over all dimensions and there are fewer than ``min_count`` valid values,
   instead of ignoring ``min_count`` (:pull:`11998`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- Assigning a :py:class:`DataArray` to a :py:class:`Dataset` now also aligns it by
+  label along a ``MultiIndex`` and along indexes of non-dimension coordinates,
+  instead of silently ignoring these indexes. Conflicting indexes raise an
+  ``AlignmentError`` (:issue:`7921`, :pull:`12040`).
+  By `Samarth Sharma <https://github.com/samarth-7-cpu>`_.
 - :py:meth:`Dataset.plot.quiver` now aligns hue values with the plotted vectors,
   so missing hue values mask the correct arrows (:issue:`8928`).
 - :py:meth:`DataArray.median` and :py:meth:`Dataset.median` no longer raise on
@@ -217,6 +259,14 @@ Bug Fixes
   drop the timezone; they return timezone-aware ``Timestamp`` objects, like
   ``.to_numpy()`` (:issue:`12030`, :pull:`12037`).
   By `Lucas Mateo Tabares Franco <https://github.com/iglm>`_.
+- Comparing attributes containing nested dictionaries of NumPy arrays no longer
+  raises ``ValueError`` in :py:meth:`DataArray.identical`,
+  :py:meth:`Dataset.identical`, and :py:func:`~xarray.testing.assert_identical`,
+  and preserves attributes when merging with ``combine_attrs="drop_conflicts"``
+  or ``combine_attrs="no_conflicts"``. A list is no longer considered equal to a
+  dict or string with the same elements, and comparing it with e.g. a number no
+  longer raises ``TypeError`` (:issue:`11777`, :pull:`11782`).
+  By `Soham Mitra <https://github.com/SohamXYZDev>`_.
 - String accessor methods on dask arrays no longer truncate their results to a
   single character or to the width of the first chunk. With dask, their string
   results are now variable-width ``StringDType`` strings (objects for bytes),
@@ -379,10 +429,28 @@ Bug Fixes
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- Fix :py:meth:`~xarray.core.groupby.DataArrayGroupBy.first` and
+  :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
+  when grouping by a chunked array (:issue:`12152`, :pull:`12153`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
+- Fix ``OverflowError`` when displaying a ``timedelta64`` array whose values are
+  outside the range of ``timedelta64[ns]``, e.g. a ``timedelta64[s]``
+  coordinate spanning more than ~292 years. The repr used to cast to
+  ``timedelta64[ns]`` to split values into a day and a time part, which overflowed
+  for values that are valid in a coarser unit (:issue:`11630`).
+  By `ANIRUDDHA ADAK <https://github.com/aniruddhaadak80>`_.
+- Fix :py:attr:`~xarray.core.accessor_dt.DatetimeAccessor.isocalendar` for dask
+  arrays whose chunks don't all have the same size (:pull:`12218`).
+  By `Ishan Shaurya Jaiswal <https://github.com/no-hup>`_.
+- Fix decoding empty time arrays with non-standard calendars such as ``noleap``
+  and ``360_day`` (:pull:`12244`).
+  By `Ishan Shaurya Jaiswal <https://github.com/no-hup>`_.
 
 
 Documentation
 ~~~~~~~~~~~~~
+- Convert the "How do I ..." page from reStructuredText to MyST markdown (:issue:`7924`).
+  By `Sufiyan Kazi <https://github.com/kazisufiyan-k2>`_.
 - Clarify when ``decode_timedelta=None`` decodes variables with timedelta
   units in the ``open_*`` functions and :py:func:`decode_cf` (:issue:`11507`, :pull:`11734`).
   By `zhaoruizhe81 <https://github.com/zhaoruizhe81>`_.
@@ -406,6 +474,9 @@ Documentation
   existing dimensions, and fix a docstring example that omitted
   ``combine="nested"`` (:issue:`3158`, :pull:`12059`).
   By `Bhavagna Sai Mallipeddi <https://github.com/MBS-V>`_.
+- Add an example to the docstrings of :py:meth:`DataArray.astype` and
+  :py:meth:`Dataset.astype` (:issue:`5816`, :pull:`12147`).
+  By `Om Satpute <https://github.com/omsatpute61-afk>`_.
 
 
 Performance
@@ -423,6 +494,11 @@ Performance
   that is lazily loaded from a file (not loaded into memory nor chunked) much
   slower and use much more memory (:issue:`12136`, :pull:`12140`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
+- :py:func:`date_range` with ``use_cftime=True`` and ``periods`` now applies
+  ``inclusive`` to the bound that was not given, like :py:func:`pandas.date_range`.
+  Previously ``inclusive="left"`` or ``"neither"`` kept the last date, and
+  ``periods=1`` with ``inclusive="neither"`` raised an ``IndexError`` (:pull:`12063`).
+  By `akashdeep <https://github.com/akashdeep62992-star>`_.
 
 
 Internal Changes

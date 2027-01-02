@@ -47,13 +47,13 @@ if TYPE_CHECKING:
         JoinOptions,
     )
 
-    DimsLike = Union[Hashable, Sequence[Hashable]]
+    VariableDims = Union[Hashable, Sequence[Hashable]]
     ArrayLike = Any
     VariableLike = Union[
         ArrayLike,
-        tuple[DimsLike, ArrayLike],
-        tuple[DimsLike, ArrayLike, Mapping],
-        tuple[DimsLike, ArrayLike, Mapping, Mapping],
+        tuple[VariableDims, ArrayLike],
+        tuple[VariableDims, ArrayLike, Mapping],
+        tuple[VariableDims, ArrayLike, Mapping, Mapping],
     ]
     XarrayValue = Union[DataArray, Variable, VariableLike]
     DatasetLike = Union[Dataset, Coordinates, Mapping[Any, XarrayValue]]
@@ -1204,22 +1204,25 @@ def dataset_merge_method(
 def dataset_update_method(dataset: Dataset, other: CoercibleMapping) -> _MergeResult:
     """Guts of the Dataset.update method.
 
-    This drops a duplicated coordinates from `other` if `other` is not an
-    `xarray.Dataset`, e.g., if it's a dict with DataArray values (GH2068,
-    GH2180).
+    This aligns `other` to the indexes of `dataset` and then drops duplicated
+    coordinates from it if `other` is not an `xarray.Dataset`, e.g., if it's a dict
+    with DataArray values (GH2068, GH2180).
     """
     from xarray.core.dataarray import DataArray
     from xarray.core.dataset import Dataset
 
+    indexes = dataset.xindexes
     if not isinstance(other, Dataset):
-        other = dict(other)
+        # align before dropping any coordinates, they might belong to an index (GH7921)
+        aligned = deep_align([dict(other)], join="outer", copy=False, indexes=indexes)
+        other = dict(aligned[0])
         for key, value in other.items():
             if isinstance(value, DataArray):
                 # drop conflicting coordinates
                 coord_names = [
                     c
                     for c in value.coords
-                    if c not in value.dims and c in dataset.coords
+                    if c in indexes or (c not in value.dims and c in dataset.coords)
                 ]
                 if coord_names:
                     value = value.drop_vars(coord_names)
@@ -1233,7 +1236,7 @@ def dataset_update_method(dataset: Dataset, other: CoercibleMapping) -> _MergeRe
         compat="broadcast_equals",
         join="outer",
         priority_arg=1,
-        indexes=dataset.xindexes,
+        indexes=indexes,
         combine_attrs="override",
     )
 

@@ -96,7 +96,8 @@ from xarray.namedarray.utils import (  # noqa: F401
 )
 
 if TYPE_CHECKING:
-    from xarray.core.types import Dims, ErrorOptionsWithWarn, NestedDict
+    from xarray.core.types import ErrorOptionsWithWarn, NestedDict
+    from xarray.namedarray._typing import DimsLike
 
 K = TypeVar("K")
 V = TypeVar("V")
@@ -223,7 +224,9 @@ def equivalent[T](first: T, second: T) -> bool:
     """Compare two objects for equivalence (identity or equality).
 
     Uses array_equiv if either object is an ndarray. If both objects are lists,
-    equivalent is sequentially called on all the elements.
+    equivalent is sequentially called on all the elements. A list is only
+    equivalent to another list or tuple. If both objects are dicts, dict_equiv is
+    called to compare the keys and values.
 
     Returns False for any comparison that doesn't return a boolean,
     making this function safer to use with objects that have non-standard
@@ -239,7 +242,12 @@ def equivalent[T](first: T, second: T) -> bool:
         return duck_array_ops.array_equiv(first, second)
 
     if isinstance(first, list) or isinstance(second, list):
-        return list_equiv(first, second)  # type: ignore[arg-type]
+        return (
+            is_list_like(first) and is_list_like(second) and list_equiv(first, second)
+        )
+
+    if isinstance(first, dict) and isinstance(second, dict):
+        return dict_equiv(first, second)
 
     # Check for NaN equivalence early (before equality comparison)
     # This handles both Python float NaN and NumPy scalar NaN (issue #10833)
@@ -987,7 +995,7 @@ def drop_dims_from_indexers(
 
 @overload
 def parse_dims_as_tuple(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: tuple[Hashable, ...],
     *,
     check_exists: bool = True,
@@ -997,7 +1005,7 @@ def parse_dims_as_tuple(
 
 @overload
 def parse_dims_as_tuple(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: tuple[Hashable, ...],
     *,
     check_exists: bool = True,
@@ -1006,7 +1014,7 @@ def parse_dims_as_tuple(
 
 
 def parse_dims_as_tuple(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: tuple[Hashable, ...],
     *,
     check_exists: bool = True,
@@ -1048,7 +1056,7 @@ def parse_dims_as_tuple(
 
 @overload
 def parse_dims_as_set(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: set[Hashable],
     *,
     check_exists: bool = True,
@@ -1058,7 +1066,7 @@ def parse_dims_as_set(
 
 @overload
 def parse_dims_as_set(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: set[Hashable],
     *,
     check_exists: bool = True,
@@ -1067,7 +1075,7 @@ def parse_dims_as_set(
 
 
 def parse_dims_as_set(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: set[Hashable],
     *,
     check_exists: bool = True,
@@ -1089,7 +1097,7 @@ def parse_dims_as_set(
 
 @overload
 def parse_ordered_dims(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: tuple[Hashable, ...],
     *,
     check_exists: bool = True,
@@ -1099,7 +1107,7 @@ def parse_ordered_dims(
 
 @overload
 def parse_ordered_dims(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: tuple[Hashable, ...],
     *,
     check_exists: bool = True,
@@ -1108,7 +1116,7 @@ def parse_ordered_dims(
 
 
 def parse_ordered_dims(
-    dim: Dims,
+    dim: DimsLike,
     all_dims: tuple[Hashable, ...],
     *,
     check_exists: bool = True,

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import datetime
-from collections.abc import Callable, Collection, Hashable, Iterator, Mapping, Sequence
-from types import EllipsisType, TracebackType
+from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
+from types import TracebackType
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -20,6 +20,8 @@ import numpy as np
 import pandas as pd
 from numpy._typing import _SupportsDType
 from numpy.typing import ArrayLike
+
+from xarray.namedarray._typing import T_ChunkDim
 
 if TYPE_CHECKING:
     from xarray.backends.common import BackendEntrypoint
@@ -197,20 +199,9 @@ DsCompatible = Union["Dataset", "DaCompatible", Mapping[Any, "DaCompatible"]]
 DtCompatible = Union["DataTree", "Dataset", "DaCompatible"]
 GroupByCompatible = Union["Dataset", "DataArray"]
 
-# Don't change to Hashable | Collection[Hashable]
-# Read: https://github.com/pydata/xarray/issues/6142
-Dims = Union[str, Collection[Hashable], EllipsisType, None]
-
-# FYI in some cases we don't allow `None`, which this doesn't take account of.
-# FYI the `str` is for a size string, e.g. "16MB", supported by dask.
-type T_ChunkDim = str | int | Literal["auto"] | tuple[int, ...] | None  # noqa: PYI051
 type T_ChunkDimFreq = Resampler | T_ChunkDim
 # Top-level tuples and None raise in all .chunk methods, so they are left out here.
 type T_ChunksFreq = str | int | Mapping[Any, T_ChunkDimFreq]
-# A top-level `None` is not allowed (use `T_Chunks | None` where it means "don't
-# chunk"), but `None` stays valid for single dimensions inside the mapping.
-# We allow the tuple form of this (though arguably we could transition to named dims only)
-type T_Chunks = str | int | Literal["auto"] | tuple[int, ...] | Mapping[Any, T_ChunkDim]  # noqa: PYI051
 T_NormalizedChunks = tuple[tuple[int, ...], ...]
 
 DataVars = Mapping[Any, Any]

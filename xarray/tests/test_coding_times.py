@@ -2445,3 +2445,19 @@ class TestInferDtypeOptIn:
         )
         assert decoded.dtype == np.dtype("datetime64[ms]")
         assert_identical(decoded.compute(), expected.load())
+
+
+@requires_cftime
+@pytest.mark.parametrize("shape", [(0,), (0, 2)])
+@pytest.mark.parametrize(
+    "units, calendar, dtype",
+    [
+        ("days since 2000-01-01", "noleap", "O"),
+        ("days since 2000-01-01", "360_day", "O"),
+        ("days since 0001-01-01", "standard", "datetime64[ns]"),
+    ],
+)
+def test_decode_cf_datetime_empty(shape, units, calendar, dtype) -> None:
+    actual = decode_cf_datetime(np.zeros(shape), units, calendar)
+    assert actual.shape == shape
+    assert actual.dtype == np.dtype(dtype)
