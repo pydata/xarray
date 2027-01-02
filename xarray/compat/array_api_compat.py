@@ -1,3 +1,6 @@
+from types import ModuleType
+from typing import Any
+
 import numpy as np
 
 from xarray.namedarray.pycompat import array_type
@@ -46,9 +49,13 @@ def result_type(*arrays_and_dtypes, xp) -> np.dtype:
         return _future_array_api_result_type(*arrays_and_dtypes, xp=xp)
 
 
-def get_array_namespace(*values):
-    def _get_single_namespace(x):
-        if hasattr(x, "__array_namespace__"):
+def get_array_namespace(*values: Any) -> ModuleType:
+    def _get_single_namespace(x: Any) -> ModuleType:
+        if isinstance(x, array_type("dask")):
+            # newer versions of dask expose __array_namespace__, but dask.array lacks
+            # some of numpy's functions, and numpy's functions dispatch to dask anyway
+            return np
+        elif hasattr(x, "__array_namespace__"):
             return x.__array_namespace__()
         elif isinstance(x, array_type("cupy")):
             # cupy is fully compliant from xarray's perspective, but will not expose

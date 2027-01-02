@@ -493,6 +493,10 @@ Performance
   Previously ``inclusive="left"`` or ``"neither"`` kept the last date, and
   ``periods=1`` with ``inclusive="neither"`` raised an ``IndexError`` (:pull:`12063`).
   By `akashdeep <https://github.com/akashdeep62992-star>`_.
+- Support the upcoming version of dask, whose arrays define ``__array_namespace__``:
+  some functions in ``xarray.ufuncs`` raised an ``AttributeError`` and rolling
+  reductions of dask arrays no longer used bottleneck (:issue:`12253`).
+  By `Michael Niklas <https://github.com/headtr1ck>`_.
 
 
 Internal Changes
