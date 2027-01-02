@@ -7354,6 +7354,19 @@ class TestDataset:
         expected = data.drop_vars("time")  # time is not used on a data var
         assert_equal(expected, actual)
 
+    def test_map_combine_coordinate_attrs(self) -> None:
+        ds = xr.Dataset({"a": ("x", [1]), "b": ("x", [2])}, coords={"x": [0]})
+
+        def annotate(arr):
+            return arr.assign_coords(x=arr.x.assign_attrs(source=arr.name, units="m"))
+
+        assert ds.map(annotate).x.attrs == {"source": "a", "units": "m"}
+        result = ds.map(annotate, combine_attrs="drop_conflicts")
+        assert result.x.attrs == {"units": "m"}
+        with pytest.raises(MergeError):
+            ds.map(annotate, combine_attrs="identical")
+        assert ds.x.attrs == {}
+
     def test_map_coords_attrs(self) -> None:
         ds = xr.Dataset(
             {

@@ -14,6 +14,11 @@ v2026.12.1 (unreleased)
 
 New Features
 ~~~~~~~~~~~~
+- :py:meth:`Dataset.map` now accepts ``combine_attrs`` to resolve conflicts
+  between shared coordinate attributes returned by the mapped function
+  (:issue:`11719`). To pass that keyword to the function itself, use
+  :py:func:`functools.partial`.
+  By `Siddhant Rajeev Kumar <https://github.com/srk0704>`_.
 - Facet grids now use matplotlib's constrained layout instead of ``tight_layout``,
   which avoids overlapping labels, colorbars and legends. Like 2D grids, 3D facet
   grids now only label the axes of the outer subplots, depending on the viewing
