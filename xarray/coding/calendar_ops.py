@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -340,6 +341,8 @@ def _decimal_year(times):
     Ex: '2000-03-01 12:00' is 2000.1653 in a standard calendar,
       2000.16301 in a "noleap" or 2000.16806 in a "360_day".
     """
+    function: Callable[..., Any]
+    kwargs: dict[str, Any]
     if times.dtype == "O":
         function = _decimal_year_cftime
         kwargs = {"date_class": get_date_type(times.dt.calendar, True)}

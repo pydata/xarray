@@ -210,9 +210,11 @@ def _check_fill_values(
         # Compare floating fill values at the precision of the stored data,
         # even when decoding later promotes the data for scale/offset handling.
         # Do not turn out-of-range finite fill values into matching infinities.
+        max_float = np.finfo(dtype).max
         encoded_fill_values = {
             dtype.type(fv)
-            if isinstance(fv, (float, np.floating)) and abs(fv) <= np.finfo(dtype).max
+            if (isinstance(fv, float) and abs(fv) <= max_float)
+            or (isinstance(fv, np.floating) and abs(fv) <= max_float)
             else fv
             for fv in encoded_fill_values
         }
@@ -638,7 +640,7 @@ class EndianCoder(VariableCoder):
     """Decode Endianness to native."""
 
     @override
-    def encode(self):
+    def encode(self, variable: Variable, name: T_Name = None) -> Variable:
         raise NotImplementedError()
 
     @override
@@ -690,13 +692,13 @@ class NonStringCoder(VariableCoder):
             return variable
 
     @override
-    def decode(self):
+    def decode(self, variable: Variable, name: T_Name = None) -> Variable:
         raise NotImplementedError()
 
 
 class ObjectVLenStringCoder(VariableCoder):
     @override
-    def encode(self):
+    def encode(self, variable: Variable, name: T_Name = None) -> Variable:
         raise NotImplementedError
 
     @override
@@ -712,7 +714,7 @@ class Numpy2StringDTypeCoder(VariableCoder):
     # Convert Numpy 2 StringDType arrays to object arrays for backwards compatibility
     # TODO: remove this if / when we decide to allow StringDType arrays in Xarray
     @override
-    def encode(self):
+    def encode(self, variable: Variable, name: T_Name = None) -> Variable:
         raise NotImplementedError
 
     @override

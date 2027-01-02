@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Hashable, Iterable, Mapping, Sequence
+from collections.abc import Hashable, Iterable, Mapping, MutableMapping, Sequence
 from collections.abc import Set as AbstractSet
 from typing import TYPE_CHECKING, Any, NamedTuple, Union, cast, overload
 
@@ -647,7 +647,7 @@ def merge_attrs(variable_attrs, combine_attrs, context=None):
     elif combine_attrs == "override":
         return dict(variable_attrs[0])
     elif combine_attrs == "no_conflicts":
-        result = dict(variable_attrs[0])
+        result: MutableMapping[Any, Any] = dict(variable_attrs[0])
         for attrs in variable_attrs[1:]:
             try:
                 result = compat_dict_union(result, attrs)

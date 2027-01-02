@@ -195,6 +195,10 @@ class BaseCFTimeOffset:
     def _get_offset_day(self, other):
         # subclass must implement `_day_option`; calling from the base class
         # will raise NotImplementedError.
+        if self._day_option is None:
+            raise NotImplementedError(
+                f"{type(self).__name__} must implement `_day_option`."
+            )
         return _get_day_of_month(other, self._day_option)
 
 
@@ -438,6 +442,7 @@ class QuarterOffset(BaseCFTimeOffset):
     """Quarter representation copied off of pandas/tseries/offsets.py."""
 
     _default_month: ClassVar[int]
+    _day_option: ClassVar[DayOption]
     month: int
 
     def __init__(self, n: int = 1, month: int | None = None) -> None:
@@ -552,6 +557,7 @@ class QuarterEnd(QuarterOffset):
 
 class YearOffset(BaseCFTimeOffset):
     _default_month: ClassVar[int]
+    _day_option: ClassVar[DayOption]
     month: int
 
     def __init__(self, n: int = 1, month: int | None = None) -> None:

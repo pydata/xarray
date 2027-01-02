@@ -485,7 +485,7 @@ def _check_timedelta_range(value, data_unit, time_unit):
     if not np.isnat(delta):
         # this will raise on overflow if delta cannot be represented with the
         # resolutions supported by pandas.
-        pd.to_timedelta(delta)
+        pd.Timedelta(delta)
 
 
 def _align_reference_date_and_unit(
@@ -1126,8 +1126,8 @@ def encode_cf_datetime(
 
 
 def _infer_needed_units_numpy(ref_date, data_units):
-    needed_units, data_ref_date = _unpack_time_unit_and_ref_date(data_units)
-    needed_units = _numpy_to_netcdf_timeunit(needed_units)
+    numpy_unit, data_ref_date = _unpack_time_unit_and_ref_date(data_units)
+    needed_units = _numpy_to_netcdf_timeunit(numpy_unit)
     ref_delta = abs(data_ref_date - ref_date).to_timedelta64()
     data_delta = _unit_timedelta_numpy(needed_units)
     if (ref_delta % data_delta) > np.timedelta64(0, "ns"):

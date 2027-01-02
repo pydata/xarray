@@ -189,7 +189,7 @@ def bytes_to_char(arr):
         return chunkmanager.map_blocks(
             _numpy_bytes_to_char,
             arr,
-            dtype="S1",
+            dtype=np.dtype("S1"),
             chunks=arr.chunks + ((arr.dtype.itemsize,)),
             new_axis=[arr.ndim],
         )
