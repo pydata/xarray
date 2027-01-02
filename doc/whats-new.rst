@@ -446,6 +446,8 @@ Bug Fixes
 
 Documentation
 ~~~~~~~~~~~~~
+- Convert the "How do I ..." page from reStructuredText to MyST markdown (:issue:`7924`).
+  By `Sufiyan Kazi <https://github.com/kazisufiyan-k2>`_.
 - Note in the docstrings of the weighted reductions and in the user guide that
   the weights are not normalized (:pull:`11895`).
   By `Michael Niklas <https://github.com/headtr1ck>`_.
