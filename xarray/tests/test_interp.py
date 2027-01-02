@@ -1273,6 +1273,50 @@ def test_interp_non_numeric_1d() -> None:
 
 
 @requires_scipy
+def test_interp_auxiliary_string_coord(use_dask: bool) -> None:
+    # GH8456
+    da = xr.DataArray([[0.0, 0.1], [0.0, 0.4]], coords={"x": [0, 1], "y": [0, 1]})
+    da["string_coord"] = da.x.astype(str)
+    if use_dask:
+        da = da.chunk(x=1)
+
+    actual = da.interp(y=da.mean("y"))
+    expected = xr.DataArray(
+        [0.005, 0.08],
+        dims="x",
+        coords={"x": da.x, "y": ("x", [0.05, 0.2]), "string_coord": da.string_coord},
+    )
+    assert_allclose(actual, expected)
+    assert_identical(actual.string_coord, expected.string_coord)
+    assert set(actual.xindexes) == {"x"}
+
+
+@requires_scipy
+@pytest.mark.parametrize("indexed", [False, True])
+@pytest.mark.parametrize(("x", "stations"), [([0.75], ["A"]), ([0, 1], ["A", "B"])])
+def test_interp_mixed_indexers_non_numeric_coords(
+    x: list[float], stations: list[str], indexed: bool, use_dask: bool
+) -> None:
+    ds = xr.Dataset(
+        {"value": (("x", "y"), [[0.0, 1.0], [2.0, 3.0]])},
+        coords={"x": [0, 1], "y": [0, 1], "z": [42], "station": ("x", ["A", "B"])},
+    )
+    if use_dask:
+        ds = ds.chunk(x=1)
+    y = xr.DataArray([[0.25, 0.5, 0.75]], dims=("u", "v"), coords={"u": [10]})
+    ds = ds.assign_coords(height=("y", [10.0, 20.0]))
+    expected = ds.drop_vars("station").interp(x=x, y=y)
+    expected = expected.assign_coords(station=("x", stations))
+    ds = ds.assign_coords(label=("y", ["low", "high"]), flag=ds.value > 1)
+    if indexed:
+        ds = ds.set_xindex("label").set_xindex("height").set_xindex("station")
+
+    actual = ds.interp(x=x, y=y, method_non_numeric="pad")
+    assert_identical(actual, expected)
+    assert set(actual.xindexes) == {"x", "u", "z"}
+
+
+@requires_scipy
 def test_interp_non_numeric_nd() -> None:
     # regression test for GH8099, GH9839
     ds = xr.Dataset({"x": ("a", np.arange(4))}, coords={"a": (np.arange(4) - 1.5)})
