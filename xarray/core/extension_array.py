@@ -227,13 +227,21 @@ def __extension_duck_array__ndim(x: PandasExtensionArray) -> int:
 
 @implements(np.reshape)
 def __extension_duck_array__reshape(
-    arr: T_ExtensionArray, shape: tuple
+    arr: T_ExtensionArray, shape: tuple | int, order: str = "C"
 ) -> T_ExtensionArray:
-    if (shape[0] == len(arr) and len(shape) == 1) or shape == (-1,):
+    if isinstance(shape, int):
+        shape = (shape,)
+    if arr.ndim == 1 and shape in ((len(arr),), (-1,)):
         return arr
-    raise NotImplementedError(
-        f"Cannot reshape 1d-only pandas extension array to: {shape}"
-    )
+    # Some extension arrays support multidimensional reshape, while others
+    # (such as categoricals) remain one-dimensional.
+    reshape = getattr(arr, "reshape", None)
+    if reshape is None:
+        raise NotImplementedError("Cannot reshape this pandas extension array.")
+    result = reshape(shape, order=order)
+    if not isinstance(result, ExtensionArray):
+        raise NotImplementedError("Reshaping would lose the pandas extension dtype.")
+    return cast(T_ExtensionArray, result)
 
 
 @dataclass(frozen=True)
@@ -306,7 +314,7 @@ class PandasExtensionArray[T_ExtensionArray: pd.api.extensions.ExtensionArray](
     @override
     @property
     def ndim(self) -> int:
-        return 1
+        return self.array.ndim
 
     def __array__(
         self, dtype: np.typing.DTypeLike | None = None, /, *, copy: bool | None = None

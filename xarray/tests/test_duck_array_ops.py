@@ -5,7 +5,7 @@ import datetime as dt
 import itertools
 import pickle
 import warnings
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -1270,6 +1270,20 @@ def test_push_dask(method, arr):
             with raise_if_dask_computes():
                 actual = push(da.from_array(arr, chunks=c), axis=0, n=n, method=method)
             np.testing.assert_equal(actual, expected)
+
+
+@pytest.mark.parametrize("dtype", ["Int64", "Float64", "boolean"])
+@pytest.mark.parametrize("order", ["C", "F"])
+def test_extension_array_reshape(dtype: str, order: Literal["C", "F"]) -> None:
+    values = [True, None, False, True] if dtype == "boolean" else [1, None, 2, 1]
+    array = pd.array(values, dtype=dtype)
+    reshaped = np.reshape(PandasExtensionArray(array), (2, 2), order=order)
+
+    assert isinstance(reshaped, PandasExtensionArray)
+    assert reshaped.ndim == 2
+    assert reshaped.shape == (2, 2)
+    flattened = np.reshape(reshaped, (-1,), order=order)
+    pd.testing.assert_extension_array_equal(flattened.array, array)
 
 
 def test_extension_array_equality(categorical1, int1):
