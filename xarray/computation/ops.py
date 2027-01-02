@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 
 from xarray.core import dtypes, duck_array_ops
-from xarray.core.options import OPTIONS
 
 if TYPE_CHECKING:
     from xarray.core.types import CompatOptions, JoinOptions
@@ -86,6 +85,7 @@ def fillna(
         conflicts. Defaults to the ``"arithmetic_compat"`` global option.
     """
     from xarray.computation.apply_ufunc import apply_ufunc
+    from xarray.core.options import OPTIONS
 
     if compat is None:
         compat = OPTIONS["arithmetic_compat"]
@@ -127,6 +127,7 @@ def where_method(
     Same type as caller.
     """
     from xarray.computation.apply_ufunc import apply_ufunc
+    from xarray.core.options import OPTIONS
 
     # alignment for three arguments is complicated, so don't support it yet
     join: Literal["inner", "exact"] = "inner" if other is dtypes.NA else "exact"
