@@ -429,6 +429,9 @@ Bug Fixes
   ``ddof`` is not smaller than the number of valid values, and ``std`` no longer
   raises a ``TypeError`` (:pull:`11987`).
   By `Manh Nguyen <https://github.com/parabol123654>`_.
+- Rolling reductions of chunked arrays now keep the input chunks along the
+  rolled dimensions (:issue:`11689`, :pull:`11759`).
+  By `inchang-ing <https://github.com/inchang-ing>`_.
 - Fix :py:meth:`~xarray.core.groupby.DataArrayGroupBy.first` and
   :py:meth:`~xarray.core.groupby.DataArrayGroupBy.last` returning the original object
   when grouping by a chunked array (:issue:`12152`, :pull:`12153`).
